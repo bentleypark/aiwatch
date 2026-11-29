@@ -10,6 +10,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isMain } from '../../scripts/is-main.mjs'
+import { sessionId } from './review-loop-gate.mjs'
 
 const AUDIT_FILE = process.env.HOOK_AUDIT_LOG
   ? path.resolve(process.env.HOOK_AUDIT_LOG)
@@ -25,26 +26,33 @@ const STEP0_ROW_RE = /\buptime\b|업타임|\bprobe\b|프로브|\bhistory\b|히�
 
 const EVIDENCE_LINE_RE = /^\s*(?:[-*]\s*)?\**근거\**\s*:\s*\**\s*(.*)$/gm
 
+// #2080 — a line that says part of its basis was not checked.
+const ADMITTED_RE = /미확인|추정|확인하지 않/
+
 export function classify(text) {
   const trigger = TRIGGER_RE.test(text)
   const counts = Object.fromEntries(EVIDENCE_KINDS.map((k) => [k, 0]))
   let lines = 0
   let untyped = 0
   let unmeasuredRows = 0
+  let admittedLines = 0
   for (const m of text.matchAll(EVIDENCE_LINE_RE)) {
     lines++
     const kind = EVIDENCE_KINDS.find((k) => m[1].startsWith(k))
     if (kind) counts[kind]++
     else untyped++
     if (kind === '미확인' && STEP0_ROW_RE.test(m[1])) unmeasuredRows++
+    if (kind === '미확인' ? trigger : (kind === '운영 데이터' || kind === '공식 기록') && ADMITTED_RE.test(m[1])) admittedLines++
   }
+  const missing = trigger && lines === 0
   const stepZero = trigger && unmeasuredRows > 0
-  return { trigger, lines, untyped, counts, missing: trigger && lines === 0, stepZero }
+  const admitted = !stepZero && admittedLines > 0
+  return { trigger, lines, untyped, counts, missing, stepZero, admitted }
 }
 
 export function auditNote(c) {
   const [ops, official, code, unverified] = EVIDENCE_KINDS.map((k) => c.counts[k])
-  return `trigger=${c.trigger ? 1 : 0} lines=${c.lines} ops=${ops} official=${official} code=${code} unverified=${unverified} untyped=${c.untyped} stepzero=${c.stepZero ? 1 : 0}`
+  return `trigger=${c.trigger ? 1 : 0} lines=${c.lines} ops=${ops} official=${official} code=${code} unverified=${unverified} untyped=${c.untyped} stepzero=${c.stepZero ? 1 : 0} admitted=${c.admitted ? 1 : 0}`
 }
 
 export const FEEDBACK =
@@ -59,6 +67,17 @@ export const STEP0_FEEDBACK =
   '(uptime / history / probe / gap / boundary) is `미확인`. If it concerns adding or holding a service, an unmeasured ' +
   'row means measuring it, not recommending: run `node scripts/service-step0.mjs measure …`, then re-send with the ' +
   'measured numbers, or withdraw the recommendation (#1974). Otherwise this note does not apply.'
+
+export const ADMITTED_FEEDBACK =
+  'A `근거:` line in this message says part of its basis was not checked (`미확인` / `추정` / `확인하지 않`). ' +
+  'If that part can be checked in this session, check it now and re-send with the result. If it cannot, drop the ' +
+  'claim or the proposal that rests on it and re-send. Do not only split or retype the line (#2080).'
+
+function feedbackFor(c) {
+  if (c.missing) return FEEDBACK
+  if (c.stepZero) return STEP0_FEEDBACK
+  return ADMITTED_FEEDBACK
+}
 
 function audit(decision, note) {
   try {
@@ -76,19 +95,24 @@ function main() {
   } catch {
     return
   }
-  if (input.stop_hook_active) return
   const text = typeof input.last_assistant_message === 'string' ? input.last_assistant_message : ''
+  const s = sessionId(input.transcript_path)
+  if (input.stop_hook_active) {
+    if (text) {
+      const r = classify(text)
+      audit('refire', `admitted=${r.admitted ? 1 : 0} missing=${r.missing ? 1 : 0} s=${s}`)
+    }
+    return
+  }
   if (!text) {
     audit('skip', 'no last_assistant_message')
     return
   }
   const c = classify(text)
-  const reprompt = c.missing || c.stepZero
-  audit(reprompt ? 'warn' : 'clean', auditNote(c))
+  const reprompt = c.missing || c.stepZero || c.admitted
+  audit(reprompt ? 'warn' : 'clean', `${auditNote(c)} s=${s}`)
   if (reprompt) {
-    process.stdout.write(
-      JSON.stringify({ hookSpecificOutput: { hookEventName: 'Stop', additionalContext: c.missing ? FEEDBACK : STEP0_FEEDBACK } }),
-    )
+    process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'Stop', additionalContext: feedbackFor(c) } }))
   }
 }
 
