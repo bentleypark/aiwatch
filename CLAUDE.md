@@ -185,7 +185,7 @@ the decision moment instead:
 | `workflow-gates-reminder.sh` | UserPromptSubmit | Re-injects the non-negotiable gates **every turn** (incl. gate 0 = invoke `ship-issue` first). Soft. |
 | `git-mutation-gate.sh` | PreToolUse/Bash | Warns before `git commit`/`push`/`gh pr create`/`merge` — step-3.5, `--no-verify`, docs-drift, methodology-drift (#937), truncated ids (#1053). Soft. |
 | `stop-nag-gate.sh` | Stop | Blocks a closing "shall I proceed / 진행할까요?" and re-prompts. |
-| `evidence-line-gate.mjs` | Stop | A proposal / decision / remaining-work list with no `근거:` line, or whose `미확인` line names a Step-0 row, gets one re-prompt (gate 5). Soft. |
+| `evidence-line-gate.mjs` | Stop | A proposal / decision / remaining-work list with no `근거:` line, or whose `미확인` line names a Step-0 row, gets one re-prompt (gate 5); so does a `운영 데이터`/`공식 기록` line admitting an unchecked part, or a cued `미확인` line (#2080). Soft. |
 | `service-add-gate.mjs` | PreToolUse/Edit\|Write\|MultiEdit | **HARD** — DENIES a new `id:` in `worker/src/services.ts` unless the branch's issue carries a Step-0 block the gate accepts (#1974). |
 | `tooling-trigger.sh` | PreToolUse/Edit\|Write\|MultiEdit | Reminds, by file path, to fetch the live upstream (parsers) / current docs (SDK, bindings) / modern-web-guidance (UI). Soft. |
 | `korean-copy-trigger.sh` | PreToolUse/Edit\|Write\|MultiEdit | On a Korean-copy file (ko.js / methodology·intro templates / LegalContent·AnalysisModal), reminds to run `lint:korean` + re-read the whole card (#1094/#1097). Soft. |

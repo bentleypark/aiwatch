@@ -55,7 +55,7 @@ test('each 근거: line is counted by the kind it starts with', () => {
   assert.deepEqual(c.counts, { '운영 데이터': 1, '공식 기록': 1, '코드 읽기만': 1, '미확인': 1 })
   assert.equal(c.lines, 5)
   assert.equal(c.untyped, 1)
-  assert.equal(auditNote(c), 'trigger=1 lines=5 ops=1 official=1 code=1 unverified=1 untyped=1 stepzero=0')
+  assert.equal(auditNote(c), 'trigger=1 lines=5 ops=1 official=1 code=1 unverified=1 untyped=1 stepzero=0 admitted=1')
 })
 
 test('the hook re-prompts through Stop additionalContext, never decision:block', () => {
@@ -77,7 +77,7 @@ test('the hook still re-prompts when run through a symlinked project path (#1360
   assert.deepEqual(r.audit.map((e) => [e.hook, e.decision]), [['evidence-line-gate', 'warn']])
 })
 
-test('the hook is silent when the line is present, when nothing triggers, and on the re-fire', () => {
+test('the hook is silent when the line is present and when nothing triggers; the re-fire only logs (#2080)', () => {
   for (const input of [
     { last_assistant_message: `${PROPOSAL}\n근거: 코드 읽기만 — alerts.ts:689` },
     { last_assistant_message: REPORT },
@@ -89,7 +89,8 @@ test('the hook is silent when the line is present, when nothing triggers, and on
   }
   const refire = runHook({ stop_hook_active: true, last_assistant_message: PROPOSAL })
   assert.equal(refire.stdout, '')
-  assert.equal(refire.audit.length, 0)
+  assert.deepEqual(refire.audit.map((e) => [e.decision, e.note]), [['refire', 'admitted=0 missing=1 s=unknown']])
+  assert.deepEqual(runHook({ stop_hook_active: true, last_assistant_message: '' }).audit, [])
 })
 
 test('a malformed or empty input never breaks the stop', () => {
@@ -166,4 +167,90 @@ test('a gated message resting on a measured row passes clean', () => {
   const r = runHook({ last_assistant_message: '서비스 추가를 권합니다.\n근거: 운영 데이터 — probe 5회, history n=12' })
   assert.equal(r.stdout, '')
   assert.equal(r.audit[0].decision, 'clean')
+})
+
+const STRONG_ADMITS = [
+  '근거: 운영 데이터 — 18건 KV 기록. 나머지 14건은 미확인',
+  '근거: 공식 기록 — 이슈 본문. 시작 시각은 추정',
+  '근거: 운영 데이터 — 로그 7일치, 그 이전은 확인하지 않았습니다',
+]
+
+test('a strong-typed line that admits an unchecked part is flagged, with or without a cue (#2080)', () => {
+  for (const line of STRONG_ADMITS) {
+    assert.equal(classify(`${PROPOSAL}\n${line}`).admitted, true, line)
+    assert.equal(classify(`${REPORT}\n${line}`).admitted, true, line)
+  }
+})
+
+test('a 미확인 line is flagged only in a message with a cue (#2080)', () => {
+  assert.equal(classify(`${DECISION}\n근거: 미확인 — 발생 기록을 조회하지 않음`).admitted, true)
+  assert.equal(classify(`${REPORT}\n근거: 미확인 — 발생 기록을 조회하지 않음`).admitted, false)
+})
+
+test('a clean strong line and a 코드 읽기만 line are not flagged, whatever they say (#2080)', () => {
+  for (const line of [
+    '근거: 운영 데이터 — discord-sent: 303건 중 11건',
+    '근거: 공식 기록 — incidents.json, 2026-11-19 읽음',
+    '근거: 코드 읽기만 — alerts.ts:689, 런타임은 미확인',
+    '근거: KV 기록 18건, 나머지는 추정',
+  ]) assert.equal(classify(`${PROPOSAL}\n${line}`).admitted, false, line)
+})
+
+test('a missing line and a Step-0 row keep their own re-prompt over the admitted one (#2080)', () => {
+  assert.equal(classify(PROPOSAL).admitted, false)
+  const c = classify(`${ADD_UNMEASURED}\n${STRONG_ADMITS[0]}`)
+  assert.equal(c.stepZero, true)
+  assert.equal(c.admitted, false)
+})
+
+test('the hook re-prompts once with the admitted-gap text, and the re-fire logs whether the line is still there (#2080)', () => {
+  const text = `${PROPOSAL}\n${STRONG_ADMITS[0]}`
+  const r = runHook({ last_assistant_message: text })
+  const out = JSON.parse(r.stdout)
+  assert.match(out.hookSpecificOutput.additionalContext, /check it now/)
+  assert.match(out.hookSpecificOutput.additionalContext, /drop the\s+claim or the proposal/)
+  assert.doesNotMatch(out.hookSpecificOutput.additionalContext, /carries no `근거:` line|service-step0/)
+  assert.deepEqual(r.audit.map((e) => e.decision), ['warn'])
+  assert.match(r.audit[0].note, /admitted=1/)
+  const transcript_path = '/x/projects/p/0096cd27-72d7-4b27.jsonl'
+  assert.match(runHook({ last_assistant_message: text, transcript_path }).audit[0].note, / s=0096cd27$/)
+  const still = runHook({ stop_hook_active: true, last_assistant_message: text, transcript_path })
+  assert.equal(still.stdout, '')
+  assert.deepEqual(still.audit.map((e) => [e.decision, e.note]), [['refire', 'admitted=1 missing=0 s=0096cd27']])
+  const fixed = runHook({ stop_hook_active: true, last_assistant_message: `${PROPOSAL}\n근거: 운영 데이터 — 32건 모두 KV 기록`, transcript_path })
+  assert.deepEqual(fixed.audit.map((e) => [e.decision, e.note]), [['refire', 'admitted=0 missing=0 s=0096cd27']])
+})
+
+test('npm run hook-audit pairs each admitted re-prompt with its own session\'s re-fire (#2080)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'evidence-admitted-'))
+  const log = join(dir, 'hook-audit.jsonl')
+  const at = (s) => new Date(Date.now() - 3_600_000 + s * 1000).toISOString()
+  const line = (s, decision, note) => JSON.stringify({ ts: at(s), hook: 'evidence-line-gate', decision, note })
+  const warnAdmitted = (s) => `trigger=1 lines=1 ops=1 official=0 code=0 unverified=0 untyped=0 stepzero=0 admitted=1 s=${s}`
+  const clean = (s) => `trigger=0 lines=0 ops=0 official=0 code=0 unverified=0 untyped=0 stepzero=0 admitted=0 s=${s}`
+  writeFileSync(
+    log,
+    [
+      line(1, 'warn', warnAdmitted('aaaa')),
+      line(2, 'clean', clean('bbbb')),
+      line(3, 'refire', 'admitted=0 s=aaaa'),
+      line(4, 'warn', warnAdmitted('cccc')),
+      line(5, 'warn', warnAdmitted('dddd')),
+      line(6, 'refire', 'admitted=0 s=dddd'),
+      line(7, 'refire', 'admitted=1 s=cccc'),
+      line(8, 'warn', warnAdmitted('eeee')),
+      line(9, 'clean', clean('eeee')),
+      line(10, 'warn', 'trigger=1 lines=0 ops=0 official=0 code=0 unverified=0 untyped=0 stepzero=0 admitted=0 s=ffff'),
+      line(11, 'refire', 'admitted=0 s=ffff'),
+      line(12, 'warn', warnAdmitted('gggg')),
+      line(13, 'refire', 'admitted=0 missing=1 s=gggg'),
+    ].join('\n') + '\n',
+  )
+  const out = execFileSync('node', ['scripts/hook-audit-summary.mjs', '--days', '30'], {
+    cwd: REPO,
+    encoding: 'utf8',
+    env: { ...process.env, HOOK_AUDIT_LOG: log },
+  })
+  assert.match(out, /8 final message\(s\) checked · 6 had a proposal\/decision\/remaining-work cue · 1 re-prompted for a missing 근거: line/)
+  assert.match(out, /admitted-gap re-prompts \(#2080\): 5 — continuation dropped the line 2 · still carries it 1 · deleted the 근거: line but kept the cue 1 · no re-fire logged 1/)
 })

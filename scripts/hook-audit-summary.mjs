@@ -312,16 +312,30 @@ if (svcGate.length) {
   if (n('skip')) out.push(`  ❗ skip=${n('skip')} — the gate could not check and let the edit through: instrument health, not a clean pass.`)
   out.push('')
 }
-const evidence = entries.filter((e) => e.hook === 'evidence-line-gate' && e.decision !== 'skip')
+const evidenceAll = entries.filter((e) => e.hook === 'evidence-line-gate' && e.decision !== 'skip')
+const evidence = evidenceAll.filter((e) => e.decision !== 'refire')
 if (evidence.length) {
   const sum = { trigger: 0, lines: 0, ops: 0, official: 0, code: 0, unverified: 0, untyped: 0 }
   for (const e of evidence) {
     for (const m of String(e.note ?? '').matchAll(/(\w+)=(\d+)/g)) if (m[1] in sum) sum[m[1]] += Number(m[2])
   }
-  const warned = evidence.filter((e) => e.decision === 'warn' && !/\bstepzero=1\b/.test(String(e.note ?? ''))).length
+  const note = (e) => String(e.note ?? '')
+  const warned = evidence.filter((e) => e.decision === 'warn' && !/\bstepzero=1\b/.test(note(e)) && !/\badmitted=1\b/.test(note(e))).length
+  const admitted = { sent: 0, dropped: 0, unchanged: 0, lineDeleted: 0, unread: 0 }
+  evidenceAll.forEach((e, i) => {
+    if (e.decision !== 'warn' || !/\badmitted=1\b/.test(note(e))) return
+    admitted.sent++
+    const session = note(e).match(/\bs=(\S+)/)?.[1]
+    const next = evidenceAll.slice(i + 1).find((x) => note(x).includes(` s=${session}`))
+    if (next?.decision !== 'refire') admitted.unread++
+    else if (/\badmitted=1\b/.test(note(next))) admitted.unchanged++
+    else if (/\bmissing=1\b/.test(note(next))) admitted.lineDeleted++
+    else admitted.dropped++
+  })
   out.push('🧾 evidence lines (gate 5):')
   out.push(`  ${evidence.length} final message(s) checked · ${sum.trigger} had a proposal/decision/remaining-work cue · ${warned} re-prompted for a missing 근거: line`)
   out.push(`  근거: lines=${sum.lines} — 운영 데이터 ${sum.ops} · 공식 기록 ${sum.official} · 코드 읽기만 ${sum.code} · 미확인 ${sum.unverified} · untyped ${sum.untyped}`)
+  out.push(`  admitted-gap re-prompts (#2080): ${admitted.sent} — continuation dropped the line ${admitted.dropped} · still carries it ${admitted.unchanged} · deleted the 근거: line but kept the cue ${admitted.lineDeleted} · no re-fire logged ${admitted.unread}`)
   out.push('')
 }
 out.push(`Most recent ${LAST_N}:`)
