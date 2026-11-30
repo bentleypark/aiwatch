@@ -1,7 +1,6 @@
 // #1959 — the Overview "Affected now" block: affected services ordered by incident start, grouped
 // by shared incident id.
 import { displayStatusOf, isDisplayAffected, groupWorstStatus } from './statusDisplay.js'
-import { isMonitoringOnly } from './liveIncident.js'
 
 const STATUS_PRIORITY = { down: 0, degraded: 1, partial: 2, operational: 3, unknown: 4 }
 
@@ -60,9 +59,9 @@ export function buildAffectedEntries(services) {
   return groupIntoEntries((services ?? []).filter(isDisplayAffected))
 }
 
-/** #2082 — the operational services whose only open incidents are `monitoring`, in the same entry shape. */
-export function buildMonitoringEntries(services) {
-  return groupIntoEntries((services ?? []).filter((s) => s.status === 'operational' && isMonitoringOnly(s) && anchorIncidentOf(s)))
+/** #2082 — the operational services that still carry a dated open incident, in the same entry shape. */
+export function buildOpenIncidentEntries(services) {
+  return groupIntoEntries((services ?? []).filter((s) => s.status === 'operational' && anchorIncidentOf(s)))
 }
 
 function groupIntoEntries(list) {

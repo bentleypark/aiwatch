@@ -87,7 +87,6 @@ const MOCK_WORDING: Array<[label: string, text: (t: Strings) => string]> = [
   ['Affected now heading', (t) => t['overview.affected.title']],
   ['Affected now scope', (t) => `· ${t['overview.affected.scope']}`],
   ['affected count', (t) => t['overview.affected.degraded'].replace('{n}', '1')],
-  ['view incident details', (t) => t['overview.banner.viewIncidents']],
   ['suggested fallback', (t) => t['overview.banner.fallback']],
   ['entry start line', (t) => `${t['incidents.time.started']} 14:23 UTC · ${t['incidents.status.ongoing']}`],
   ['recent incidents title', (t) => `${t['overview.incidents.title']} <span`],

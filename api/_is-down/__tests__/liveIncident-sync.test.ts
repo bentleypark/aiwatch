@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { hasLiveIncident as edgeHasLive, isMonitoringOnly as edgeMonOnly } from '../html-template'
+import { hasLiveIncident as edgeHasLive } from '../html-template'
 // @ts-expect-error — JS module, no types
-import { hasLiveIncident as spaHasLive, isMonitoringOnly as spaMonOnly } from '../../../src/utils/liveIncident.js'
+import { hasLiveIncident as spaHasLive } from '../../../src/utils/liveIncident.js'
 
 // #1104 — "does this service still carry a live incident?" is answered independently on two surfaces:
 // the Edge is-down template and the SPA (AnalysisModal pill, Overview + ServiceDetails chips). They
@@ -44,10 +44,6 @@ describe('hasLiveIncident Edge↔SPA parity (#1104)', () => {
     const edge = edgeHasLive(service as never)
     const spa = spaHasLive(service)
     expect({ edge, spa }).toEqual({ edge: spa, spa })
-  })
-
-  it.each(cases)('%s — isMonitoringOnly copies agree (#2082)', (_label, service) => {
-    expect(edgeMonOnly(service as never)).toBe(spaMonOnly(service))
   })
 
   it('agrees that the #1104 state IS live and a monitoring-only service is NOT', () => {

@@ -91,16 +91,15 @@ describe('#1959 the banner and the list are one block', () => {
     expect(summaryOf(await rootOf(['claude'], down))).toBe('🔴 Down 1')
   })
 
-  it('holds the incident link, the fallback line and every entry in one container', async () => {
+  it('holds the fallback line and every entry in one container', async () => {
     const root = await rootOf(ALL)
-    expect(root.textContent).toContain('View incident details')
     expect(root.textContent).toContain('Suggested fallback:')
     expect(root.querySelectorAll('[data-testid="affected-entry"]').length).toBe(3)
   })
 
-  it('keeps the subscribe row, the Investigating line and the monitoring section inside it', async () => {
+  it('keeps the subscribe row and the open-incident section inside it', async () => {
     const root = await rootOf(ALL_WITH_QUIET, WITH_QUIET)
-    for (const text of ['Investigating (1):', en['overview.affected.monitoring'], en['slack.install.cta'], en['rss.copy.subscribe']]) {
+    for (const text of [en['overview.affected.open'], 'Groq notice', 'Mistral fix', en['slack.install.cta'], en['rss.copy.subscribe']]) {
       expect(root.textContent, `${text} should be inside the block`).toContain(text)
     }
   })
@@ -108,9 +107,9 @@ describe('#1959 the banner and the list are one block', () => {
   it('runs in the designed order, with the entries last', async () => {
     const root = await rootOf(ALL_WITH_QUIET, WITH_QUIET)
     const text = root.textContent
-    const order = ['Affected now', '🔴 Down 1', 'Investigating (1):', 'View incident details',
+    const order = ['Affected now', '🔴 Down 1',
       en['slack.install.cta'], en['rss.copy.subscribe'], en['overview.banner.regionSwitch'], 'Suggested fallback:', root.querySelector('[data-testid="affected-entry"]').textContent.slice(0, 20),
-      en['overview.affected.monitoring'], 'Mistral fix']
+      en['overview.affected.open']]
     const at = order.map((needle) => text.indexOf(needle))
     order.forEach((needle, i) => expect(at[i], `${needle} is missing`).toBeGreaterThan(-1))
     for (let i = 1; i < order.length; i++) expect(at[i], `${order[i]} should come after ${order[i - 1]}`).toBeGreaterThan(at[i - 1])
@@ -125,9 +124,10 @@ describe('#1959 the banner and the list are one block', () => {
 })
 
 describe('#1959 with incidents on operational services only', () => {
-  it('keeps the Investigating line and shows no Affected now header or block', async () => {
+  it('shows the open-incident section and no Affected now header or block', async () => {
     const html = await renderOverview(['openai', 'cohere'], quiet)
-    expect(html).toContain('Investigating (1):')
+    expect(html).toContain(en['overview.affected.open'])
+    expect(html).toContain('OpenAI notice')
     expect(html).not.toContain('Affected now')
     expect(html).not.toContain('data-testid="affected-now"')
   })
@@ -156,10 +156,11 @@ describe('#1959 the left stripe', () => {
     expect(root.querySelector('[data-testid="affected-entry"]').getAttribute('style')).toContain('border-left')
   })
 
-  it('stays blue on a banner that has only an Investigating line', async () => {
+  it('stays on the cards when the banner holds only open-incident cards', async () => {
     const host = parse(await renderOverview(['openai', 'cohere'], quiet))
-    const banner = [...host.querySelectorAll('span')].find((e) => e.textContent === 'Investigating (1):').closest('.rounded-lg')
-    expect(banner.getAttribute('style')).toContain('border-left:3px solid var(--blue)')
+    const block = host.querySelector('[data-testid="affected-open"]').parentElement
+    expect(block.getAttribute('style')).not.toContain('border-left')
+    expect(block.querySelector('[data-testid="affected-entry"]').getAttribute('style')).toContain('border-left:3px solid var(--blue)')
   })
 })
 

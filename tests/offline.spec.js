@@ -82,12 +82,9 @@ test.describe('Offline / API failure (dev mode)', () => {
 
     // Banner should show degraded label
     await expect(page.locator('main').getByText(/Degraded|성능 저하/).first()).toBeVisible()
-
-    // "View incident details" link should NOT appear (no incidents)
-    await expect(page.locator('main').getByText(/View incident details|인시던트 상세 확인/)).not.toBeVisible()
   })
 
-  test('action banner shows incident link when investigating service has active incidents', async ({ page }) => {
+  test('action banner shows the investigating incident of an operational service as a card', async ({ page }) => {
     // Intercept API and return an operational service with an unresolved incident
     await page.route('**/api/status**', (route) =>
       route.fulfill({
@@ -107,11 +104,10 @@ test.describe('Offline / API failure (dev mode)', () => {
     await page.goto('/')
     await expect(page.locator('main').getByText('GitHub Copilot').first()).toBeVisible({ timeout: 15000 })
 
-    // Banner should show investigating label
-    await expect(page.locator('main').getByText(/Investigating|조사 중/).first()).toBeVisible()
-
-    // "View incident details" link SHOULD appear (has active incident)
-    await expect(page.locator('main').getByText(/View incident details|인시던트 상세 확인/).first()).toBeVisible()
+    // Banner should show the incident as a card in the open-incident section, labelled in progress
+    const open = page.locator('main [data-testid="affected-open"] [data-testid="affected-entry"]')
+    await expect(open).toContainText('Billing issues')
+    await expect(open).toContainText(/In Progress|진행 중/)
 
     // "No direct fallback" should NOT appear for investigating-only state
     await expect(page.locator('main').getByText(/No direct fallback|대체 서비스 없음/)).not.toBeVisible()
@@ -140,9 +136,11 @@ test.describe('Offline / API failure (dev mode)', () => {
     await page.goto('/')
     await expect(page.locator('main').getByText('GitHub Copilot').first()).toBeVisible({ timeout: 15000 })
 
-    // Banner should show Monitoring label, not Investigating
-    await expect(page.locator('main').getByText(/Monitoring|모니터링/).first()).toBeVisible()
-    await expect(page.locator('main').getByText(/Investigating|조사 중/)).not.toBeVisible()
+    // Banner should show the incident's card labelled Monitoring, not In Progress
+    const open = page.locator('main [data-testid="affected-open"] [data-testid="affected-entry"]')
+    await expect(open).toContainText('Code Completion Degraded')
+    await expect(open).toContainText(/Monitoring|모니터링 중/)
+    await expect(open).not.toContainText(/In Progress|진행 중/)
 
     // "No direct fallback" should NOT appear
     await expect(page.locator('main').getByText(/No direct fallback|대체 서비스 없음/)).not.toBeVisible()

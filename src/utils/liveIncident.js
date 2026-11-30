@@ -24,11 +24,6 @@ export function hasLiveIncident(service) {
   return list.some(i => i?.status !== 'resolved' && i?.status !== 'monitoring')
 }
 
-export function isMonitoringOnly(service) {
-  const list = Array.isArray(service?.incidents) ? service.incidents : []
-  return !hasLiveIncident(service) && list.some(i => i?.status === 'monitoring')
-}
-
 /** May this group of services be presented as resolved (the AI-analysis "Resolved" pill, the service
  *  header's "Recently Resolved" chip)? Every member must be operational AND free of a live incident.
  *

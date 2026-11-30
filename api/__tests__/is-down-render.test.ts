@@ -526,26 +526,28 @@ describe('the analysis card asks the INCIDENT, not the badge (#1104)', () => {
     // the explanation cannot depend on the analysis being there.
     const html = renderPage('junie', { ...base, status: 'operational', incidents: [ongoing] } as never, seo, [] as never, null as never)
     expect(html).not.toContain('Post-Incident Analysis')
-    expect(html).toContain("are operational, but the provider's incident below is still open")
+    expect(html).toContain(`No &mdash; Junie is operational, <span style="color:#d29922">but the provider's incident is still open</span></p>`)
+    expect(html.match(/<title>[^<]*<\/title>/)![0]).not.toContain('still open')
   })
 
   it('does not explain a state that is not happening', () => {
     // The control: the note is conditional, not unconditional decoration.
-    expect(render({ ...base, status: 'operational', incidents: [done] })).not.toContain('incident below is still open')
-    expect(render({ ...base, status: 'degraded', incidents: [ongoing] })).not.toContain('incident below is still open')
+    expect(render({ ...base, status: 'operational', incidents: [done] })).not.toContain('incident is still open')
+    expect(render({ ...base, status: 'degraded', incidents: [ongoing] })).not.toContain('incident is still open')
   })
 
   it('says in the headline that the provider is still monitoring, and keeps the title and meta on the plain answer (#2082)', () => {
     const html = render({ ...base, status: 'operational', incidents: [{ ...ongoing, status: 'monitoring' }] })
-    expect(html).toContain('No &mdash; Junie is operational<span style="color:#58a6ff">, but the provider is still monitoring an incident</span></p>')
-    expect(html).not.toContain('incident below is still open')
+    expect(html).toContain('No &mdash; Junie is operational, <span style="color:#58a6ff">but the provider is still monitoring an incident</span></p>')
+    expect(html).not.toContain('incident is still open')
     expect(html.match(/<title>[^<]*<\/title>/)![0]).not.toContain('monitoring')
     expect(html.match(/<meta name="description" content="[^"]*"/)![0]).toContain('No — Junie is operational.')
   })
 
-  it('keeps the plain headline when a live incident or a non-operational verdict answers instead (#2082)', () => {
+  it('withholds the monitoring clause when a live incident or a non-operational verdict answers instead (#2082)', () => {
     const monitoring = { ...ongoing, id: 'm1', status: 'monitoring' }
     expect(render({ ...base, status: 'operational', incidents: [monitoring, ongoing] })).not.toContain('but the provider is still monitoring')
+    expect(render({ ...base, status: 'operational', incidents: [monitoring, ongoing] })).toContain("but the provider's incident is still open")
     expect(render({ ...base, status: 'degraded', incidents: [monitoring] })).not.toContain('but the provider is still monitoring')
     expect(render({ ...base, status: 'operational', partialCount: 2, incidents: [monitoring] })).not.toContain('but the provider is still monitoring')
     expect(render({ ...base, status: 'operational', sourceDead: true, incidents: [monitoring] })).not.toContain('but the provider is still monitoring')
@@ -559,7 +561,7 @@ describe('the analysis card asks the INCIDENT, not the badge (#1104)', () => {
     // BetterStack per-model churn makes this state MORE common than the #1104 one the note is for.
     const html = render({ ...base, status: 'operational', partialCount: 2, incidents: [ongoing] })
     expect(html).toContain('components affected')
-    expect(html).not.toContain('incident below is still open')
+    expect(html).not.toContain('incident is still open')
   })
 
   it('withholds the note when the source is unreadable — we publish no verdict then (#1004)', () => {
@@ -568,7 +570,7 @@ describe('the analysis card asks the INCIDENT, not the badge (#1104)', () => {
     // field still reads 'operational' while the page answers "Unknown". Gating on `service.status`
     // would print "our components are operational" under a header that refuses to say so (#1004).
     const html = render({ ...base, status: 'operational', sourceDead: true, incidents: [ongoing] })
-    expect(html).not.toContain('incident below is still open')
+    expect(html).not.toContain('incident is still open')
   })
 
   it('lists an out-of-window monitoring incident but does not call it still open (#1104)', () => {
@@ -586,16 +588,15 @@ describe('the analysis card asks the INCIDENT, not the badge (#1104)', () => {
 
   it('drops the still-open qualifier on a stale source (#591)', () => {
     // A frozen array's "open" incident is frozen too; claiming it is CURRENTLY open is the false
-    // currency the stale branch exists to avoid. The header note above is excluded for the same
+    // currency the stale branch exists to avoid. The headline clause is excluded for the same
     // reason — both are pinned here because they are two separate conditions with one rationale.
     const old = { ...ongoing, id: 'i7', startedAt: new Date(Date.now() - 12 * 86_400_000).toISOString() }
     const html = render({ ...base, status: 'operational', incidentSourceStale: true, incidents: [old] })
     expect(html).toContain('Incident history unavailable')
     expect(html).not.toContain('+ still open')
-    // …and the header note is excluded for the SAME reason, not just the heading. It says "the
-    // provider's incident below is still open" and there is no row below to point at, so it would be
-    // both dangling and a present-tense claim about a frozen array.
-    expect(html).not.toContain('incident below is still open')
+    // …and the headline clause is excluded for the SAME reason: "the provider's incident is still
+    // open" is a present-tense claim about a frozen array.
+    expect(html).not.toContain('incident is still open')
   })
 
   it('hasLiveIncident excludes monitoring — the same cut the worker makes for active analyses', () => {
@@ -801,7 +802,14 @@ describe('#1622 — a status_history day row on the is-down page', () => {
   it('#1623 — the operational-but-open note never calls a today-row the provider\'s incident', () => {
     const today = { ...day, id: 'bs-hist:7615061:today', status: 'investigating', resolvedAt: null, duration: null }
     const html = renderPage('helicone', { ...base, status: 'operational', incidents: [today] } as never, seo, [], null)
-    expect(html).not.toContain("the provider's incident below is still open")
+    expect(html).not.toContain("the provider's incident is still open")
+  })
+
+  it('#1623 — a today-row beside a provider monitoring incident reads as monitoring (#2082)', () => {
+    const today = { ...day, id: 'bs-hist:7615061:today', status: 'investigating', resolvedAt: null, duration: null }
+    const monitoring = { ...day, id: 'p1', derived: undefined, status: 'monitoring', resolvedAt: null, duration: null, startedAt: new Date(Date.now() - 7_200_000).toISOString() }
+    const html = renderPage('helicone', { ...base, status: 'operational', incidents: [today, monitoring] } as never, seo, [], null)
+    expect(html).toContain('but the provider is still monitoring an incident')
   })
 
   it('CONTROL — a provider-published incident gets no qualifier and keeps its own status', () => {
