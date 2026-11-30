@@ -1028,6 +1028,11 @@ export function hasLiveIncident(service: ServiceData | null | undefined): boolea
     .some(i => i?.status !== 'resolved' && i?.status !== 'monitoring')
 }
 
+export function isMonitoringOnly(service: ServiceData | null | undefined): boolean {
+  return !hasLiveIncident(service)
+    && (Array.isArray(service?.incidents) ? service.incidents : []).some(i => i?.status === 'monitoring')
+}
+
 // #926 — accepts a SINGLE insight or the full per-incident LIST and renders ONE card for the service,
 // mirroring the dashboard AnalysisModal (which groups a service's incidents into a single card, NOT one
 // card per incident): a single "🤖 AI Analysis" header, one 🔄 Alternatives block, and one disclaimer,
@@ -1313,16 +1318,18 @@ function renderStatusHeader(service: ServiceData | null, seo: ServiceSEO): strin
   const displayStatus = asserted === 'unknown' ? 'unknown' : isPartial ? 'partial' : service.status
   const color = statusColor(displayStatus)
   const compStr = `${partialCount} component${partialCount > 1 ? 's' : ''}`
+  const stale = !!service.incidentSourceStale
   const answer = displayStatus === 'partial'
     ? { yesno: 'Partial', phrase: `has ${compStr} affected (operational overall)` }
-    : statusAnswer(displayStatus) // #566 — on-page direct answer (feeds Google's auto-snippet)
+    : displayStatus === 'operational' && !stale && isMonitoringOnly(service)
+      ? { yesno: 'No', phrase: 'is operational', qualifier: ', but the provider is still monitoring an incident' }
+      : statusAnswer(displayStatus) // #566 — on-page direct answer (feeds Google's auto-snippet)
   const hasUptime = typeof service.uptime30d === 'number' && !Number.isNaN(service.uptime30d)
   const gradeStr = service.scoreGrade ? ` (${service.scoreGrade.charAt(0).toUpperCase() + service.scoreGrade.slice(1)})` : ''
   // #591 — a stale-source service carries a frozen uptime30d + an inflated score; omit both here
   // (the ⚠️ note below explains why). Status/last-checked stay — they are the freshest verdict we have,
   // which is NOT the same as a measurement (#1268): depending on which writer set the flag the badge may
   // be a live feed, a probe override, or an unmeasured default, and this file cannot tell them apart.
-  const stale = !!service.incidentSourceStale
   const metaParts = [`Last checked: ${lastCheckedTime(service.lastChecked)}`]
   if (hasUptime && !stale) metaParts.push(`Uptime: ${service.uptime30d!.toFixed(2)}%`)
   if (service.aiwatchScore != null && !stale) metaParts.push(`AIWatch Score: ${service.aiwatchScore}${esc(gradeStr)}`)
@@ -1331,7 +1338,7 @@ function renderStatusHeader(service: ServiceData | null, seo: ServiceSEO): strin
 
   return `<div class="header">
 <h1>${statusEmoji(displayStatus)} Is ${esc(seo.displayName)} Down?</h1>
-<p style="font-size:20px;font-weight:600;color:${color};margin:12px 0">${answer.yesno} &mdash; ${esc(seo.displayName)} ${answer.phrase}</p>
+<p style="font-size:20px;font-weight:600;color:${color};margin:12px 0">${answer.yesno} &mdash; ${esc(seo.displayName)} ${answer.phrase}${'qualifier' in answer ? `<span style="color:#58a6ff">${answer.qualifier}</span>` : ''}</p>
 ${/* #1268 — this note sits directly under the ANSWER, not at the foot of the header. It used to render
       last, below "No recent incidents" and the ranking line, so the first thing a reader (or a search
       snippet) took from the page was a flat green verdict about a service whose status source we cannot

@@ -98,9 +98,9 @@ describe('#1959 the banner and the list are one block', () => {
     expect(root.querySelectorAll('[data-testid="affected-entry"]').length).toBe(3)
   })
 
-  it('keeps the subscribe row and the Investigating and Monitoring lines inside it', async () => {
+  it('keeps the subscribe row, the Investigating line and the monitoring section inside it', async () => {
     const root = await rootOf(ALL_WITH_QUIET, WITH_QUIET)
-    for (const text of ['Investigating (1):', 'Monitoring (1):', en['slack.install.cta'], en['rss.copy.subscribe']]) {
+    for (const text of ['Investigating (1):', en['overview.affected.monitoring'], en['slack.install.cta'], en['rss.copy.subscribe']]) {
       expect(root.textContent, `${text} should be inside the block`).toContain(text)
     }
   })
@@ -108,8 +108,9 @@ describe('#1959 the banner and the list are one block', () => {
   it('runs in the designed order, with the entries last', async () => {
     const root = await rootOf(ALL_WITH_QUIET, WITH_QUIET)
     const text = root.textContent
-    const order = ['Affected now', '🔴 Down 1', 'Investigating (1):', 'Monitoring (1):', 'View incident details',
-      en['slack.install.cta'], en['rss.copy.subscribe'], en['overview.banner.regionSwitch'], 'Suggested fallback:', root.querySelector('[data-testid="affected-entry"]').textContent.slice(0, 20)]
+    const order = ['Affected now', '🔴 Down 1', 'Investigating (1):', 'View incident details',
+      en['slack.install.cta'], en['rss.copy.subscribe'], en['overview.banner.regionSwitch'], 'Suggested fallback:', root.querySelector('[data-testid="affected-entry"]').textContent.slice(0, 20),
+      en['overview.affected.monitoring'], 'Mistral fix']
     const at = order.map((needle) => text.indexOf(needle))
     order.forEach((needle, i) => expect(at[i], `${needle} is missing`).toBeGreaterThan(-1))
     for (let i = 1; i < order.length; i++) expect(at[i], `${order[i]} should come after ${order[i - 1]}`).toBeGreaterThan(at[i - 1])
@@ -155,7 +156,7 @@ describe('#1959 the left stripe', () => {
     expect(root.querySelector('[data-testid="affected-entry"]').getAttribute('style')).toContain('border-left')
   })
 
-  it('stays blue on a banner that has only Investigating and Monitoring lines', async () => {
+  it('stays blue on a banner that has only an Investigating line', async () => {
     const host = parse(await renderOverview(['openai', 'cohere'], quiet))
     const banner = [...host.querySelectorAll('span')].find((e) => e.textContent === 'Investigating (1):').closest('.rounded-lg')
     expect(banner.getAttribute('style')).toContain('border-left:3px solid var(--blue)')

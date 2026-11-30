@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { readsResolved, hasLiveIncident, showRecoveredChip } from './liveIncident'
+import { readsResolved, hasLiveIncident, showRecoveredChip, isMonitoringOnly } from './liveIncident'
 
 // #1104 — the worker now keeps an incident whose impact on our component ended while the incident
 // stays open, so "operational badge + live incident" is an ordinary state rather than a rare one. The
@@ -76,5 +76,21 @@ describe('showRecoveredChip (#1104)', () => {
 
   it('survives a missing service', () => {
     expect(showRecoveredChip({ openai: ['done'] }, undefined)).toBe(false)
+  })
+})
+
+describe('isMonitoringOnly (#2082)', () => {
+  const svc = (...statuses) => ({ incidents: statuses.map((status) => ({ status })) })
+  it.each([
+    [svc('monitoring'), true],
+    [svc('monitoring', 'resolved'), true],
+    [svc('monitoring', 'identified'), false],
+    [svc('monitoring', 'ongoing'), false],
+    [svc('resolved'), false],
+    [svc(), false],
+    [{ incidents: 'oops' }, false],
+    [null, false],
+  ])('%j → %s', (service, expected) => {
+    expect(isMonitoringOnly(service)).toBe(expected)
   })
 })

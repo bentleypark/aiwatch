@@ -535,6 +535,24 @@ describe('the analysis card asks the INCIDENT, not the badge (#1104)', () => {
     expect(render({ ...base, status: 'degraded', incidents: [ongoing] })).not.toContain('incident below is still open')
   })
 
+  it('says in the headline that the provider is still monitoring, and keeps the title and meta on the plain answer (#2082)', () => {
+    const html = render({ ...base, status: 'operational', incidents: [{ ...ongoing, status: 'monitoring' }] })
+    expect(html).toContain('No &mdash; Junie is operational<span style="color:#58a6ff">, but the provider is still monitoring an incident</span></p>')
+    expect(html).not.toContain('incident below is still open')
+    expect(html.match(/<title>[^<]*<\/title>/)![0]).not.toContain('monitoring')
+    expect(html.match(/<meta name="description" content="[^"]*"/)![0]).toContain('No — Junie is operational.')
+  })
+
+  it('keeps the plain headline when a live incident or a non-operational verdict answers instead (#2082)', () => {
+    const monitoring = { ...ongoing, id: 'm1', status: 'monitoring' }
+    expect(render({ ...base, status: 'operational', incidents: [monitoring, ongoing] })).not.toContain('but the provider is still monitoring')
+    expect(render({ ...base, status: 'degraded', incidents: [monitoring] })).not.toContain('but the provider is still monitoring')
+    expect(render({ ...base, status: 'operational', partialCount: 2, incidents: [monitoring] })).not.toContain('but the provider is still monitoring')
+    expect(render({ ...base, status: 'operational', sourceDead: true, incidents: [monitoring] })).not.toContain('but the provider is still monitoring')
+    expect(render({ ...base, status: 'operational', incidentSourceStale: true, incidents: [monitoring] })).not.toContain('but the provider is still monitoring')
+    expect(render({ ...base, status: 'operational', incidents: [done] })).not.toContain('but the provider is still monitoring')
+  })
+
   it('withholds the note in the partial state, whose header already answers otherwise', () => {
     // A `partial` header reads "Partial — X has N components affected (operational overall)". A note
     // saying our components are operational would deny the line directly above it — and sub-threshold
