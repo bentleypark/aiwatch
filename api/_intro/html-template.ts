@@ -658,9 +658,6 @@ ${announcementHtml}
       <div style="background:var(--bg1);border:1px solid var(--border);border-radius:8px;padding:10px 14px;margin-bottom:16px;line-height:1.5;">
         <div style="font-size:10px;font-family:var(--font-mono);letter-spacing:0.1em;text-transform:uppercase;color:var(--text2);margin-bottom:4px;"><span style="color:var(--red);font-weight:600;">//</span> Affected now <span style="text-transform:none;letter-spacing:0;">· all categories</span></div>
         <div style="font-size:13px;font-weight:500;color:var(--amber);">⚠️ Degraded 1</div>
-        <div style="font-size:11px;font-family:var(--font-mono);margin-top:3px;">
-          👉 <span style="color:var(--blue);cursor:pointer;">View incident details</span>
-        </div>
         <div style="font-size:11px;color:var(--text2);font-family:var(--font-mono);margin-top:4px;">
           Suggested fallback: <span style="color:var(--text2);">API → </span><span style="color:var(--green);">OpenAI API (88)</span>, <span style="color:var(--green);">Gemini API (78)</span>
         </div>

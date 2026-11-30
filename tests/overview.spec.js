@@ -174,17 +174,6 @@ test.describe('Overview page', () => {
     await expect(analyzeBtn.first()).toBeAttached()
   })
 
-  test('action banner navigates to Incidents page on click', async ({ page }) => {
-    // Banner only shows when services are degraded/down — check if it exists
-    const banner = page.locator('main').getByText(/인시던트 상세 확인|View incident details/)
-    if (await banner.isVisible({ timeout: 3000 }).catch(() => false)) {
-      await banner.click()
-      // Should navigate to Incidents page
-      // Incidents page has filter selects
-      await expect(page.locator('main select').first()).toBeVisible({ timeout: 5000 })
-    }
-  })
-
   test('Recent Incidents shows all affected services for bulk-linked incident (#285)', async ({ page }) => {
     // Regression: Anthropic bulk-links one incident ID to claude.ai + Claude API + Claude Code.
     // Overview previously showed only the first service's name via Set-based dedup.

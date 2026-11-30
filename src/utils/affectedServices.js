@@ -56,9 +56,18 @@ export function hasPopoverApi(proto = globalThis.HTMLElement?.prototype) {
  * @returns {{ key: string, incident: object|null, status: string, members: object[] }[]}
  */
 export function buildAffectedEntries(services) {
+  return groupIntoEntries((services ?? []).filter(isDisplayAffected))
+}
+
+/** #2082 — the operational services that still carry a dated open incident, in the same entry shape. */
+export function buildOpenIncidentEntries(services) {
+  return groupIntoEntries((services ?? []).filter((s) => s.status === 'operational' && anchorIncidentOf(s)))
+}
+
+function groupIntoEntries(list) {
   const byIncident = new Map()
   const undated = []
-  for (const svc of (services ?? []).filter(isDisplayAffected)) {
+  for (const svc of list) {
     const anchor = anchorIncidentOf(svc)
     if (!anchor) { undated.push(svc); continue }
     const entry = byIncident.get(anchor.id)

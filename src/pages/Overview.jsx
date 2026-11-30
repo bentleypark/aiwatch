@@ -30,7 +30,7 @@ import { showRecoveredChip } from '../utils/liveIncident'
 import { rankedByLatency } from '../utils/latencyRanking'
 import { latencyCardState, overviewLatencyCell, latestProbeData } from '../utils/latencyCard'
 import { mergeReferenceRows, openReferenceRows } from '../utils/referenceIncidents'
-import { buildAffectedEntries, hasPopoverApi, isEntryExpandable, issueSort, otherOpenIncidentsOf } from '../utils/affectedServices'
+import { buildAffectedEntries, buildOpenIncidentEntries, hasPopoverApi, isEntryExpandable, issueSort, otherOpenIncidentsOf } from '../utils/affectedServices'
 import { sharedUpstreamGroups } from '../../worker/src/shared-upstream'
 import { rowHighlight } from '../utils/rowHighlight'
 import { formatMaintenanceRange, maintenancePhaseKey, maintenanceWindowsOf } from '../utils/maintenance'
@@ -535,7 +535,7 @@ function AffectedEntry({ entry, lang, t, onSelect }) {
     <li
       data-testid="affected-entry"
       className="bg-[var(--bg1)] border border-[var(--border)] rounded-lg"
-      style={{ borderLeft: `3px solid ${entry.status === 'down' ? 'var(--red)' : 'var(--amber)'}`, padding: '10px 12px' }}
+      style={{ borderLeft: `3px solid ${entry.status === 'down' ? 'var(--red)' : entry.status === 'degraded' ? 'var(--amber)' : 'var(--blue)'}`, padding: '10px 12px' }}
     >
       {incident && (
         <ExpandableDetail
@@ -721,10 +721,8 @@ export function ActionBanner({ services, setPage, t, lang }) {
   // neutral "Unknown" pill, so it must not also appear here as "Degraded — try X instead" (AIWatch
   // recommending users abandon a service it just admitted it cannot read).
   const affected = services.filter(isDisplayAffected)
-  const withActiveIncidents = services.filter(s => s.status === 'operational' && (s.incidents ?? []).some(i => i.status !== 'resolved'))
-  const monitoring = withActiveIncidents.filter(s => (s.incidents ?? []).some(i => i.status === 'monitoring') && !(s.incidents ?? []).some(i => i.status === 'investigating' || i.status === 'identified'))
-  const investigating = withActiveIncidents.filter(s => !monitoring.includes(s))
-  if (affected.length === 0 && withActiveIncidents.length === 0) return null
+  const openEntries = buildOpenIncidentEntries(services)
+  if (affected.length === 0 && openEntries.length === 0) return null
 
   const entries = buildAffectedEntries(services)
   const referenceRows = openReferenceRows(services)
@@ -732,13 +730,6 @@ export function ActionBanner({ services, setPage, t, lang }) {
   const downList = affected.filter(s => displayStatusOf(s) === 'down')
   const degradedList = affected.filter(s => displayStatusOf(s) === 'degraded')
 
-  // Render clickable service names
-  const renderNames = (list) => list.map((svc, i) => (
-    <span key={svc.id}>
-      {i > 0 && ', '}
-      <span className="hover:underline cursor-pointer" onClick={() => setPage({ name: 'service', serviceId: svc.id })}>{svc.name}</span>
-    </span>
-  ))
 
   // Region-switch recommendations (refs #422 Phase 1). For each affected service
   // whose status page reports per-region incidents AND has at least one healthy
@@ -774,7 +765,7 @@ export function ActionBanner({ services, setPage, t, lang }) {
     <div
       data-testid={entries.length > 0 ? 'affected-now' : undefined}
       className="bg-[var(--bg1)] border border-[var(--border)] rounded-lg"
-      style={{ padding: '10px 14px', lineHeight: 1.5, ...(entries.length === 0 && { borderLeft: '3px solid var(--blue)' }) }}
+      style={{ padding: '10px 14px', lineHeight: 1.5 }}
     >
       {entries.length > 0 && (
         <h2 className="mono text-[10px] text-[var(--text2)] uppercase flex items-center gap-2" style={{ letterSpacing: '0.1em', marginBottom: '4px' }}>
@@ -788,16 +779,6 @@ export function ActionBanner({ services, setPage, t, lang }) {
           {downList.length > 0 && <span>🔴 <span className="text-[var(--red)]">{t('overview.affected.down').replace('{n}', downList.length)}</span></span>}
           {downList.length > 0 && degradedList.length > 0 && ' · '}
           {degradedList.length > 0 && <span>⚠️ <span className="text-[var(--amber)]">{t('overview.affected.degraded').replace('{n}', degradedList.length)}</span></span>}
-        </div>
-      )}
-      {investigating.length > 0 && (
-        <div className="text-[13px] font-medium text-[var(--text0)]">
-          🔍 <span className="text-[var(--blue)]">{t('overview.banner.investigatingCount').replace('{n}', investigating.length)}</span> {renderNames(investigating)}
-        </div>
-      )}
-      {monitoring.length > 0 && (
-        <div className="text-[13px] font-medium text-[var(--text0)]">
-          👀 <span className="text-[var(--blue)]">{t('overview.banner.monitoringCount').replace('{n}', monitoring.length)}</span> {renderNames(monitoring)}
         </div>
       )}
       {sharedCauses.map((grp) => (
@@ -815,17 +796,6 @@ export function ActionBanner({ services, setPage, t, lang }) {
           </a>
         </div>
       ))}
-      {(withActiveIncidents.length > 0 || affected.some(s => (s.incidents ?? []).some(i => i.status !== 'resolved'))) && (
-        <div className="mono text-[11px]" style={{ marginTop: '4px' }}>
-          <button
-            onClick={() => setPage({ name: 'incidents' })}
-            className="text-[var(--blue)] hover:underline cursor-pointer"
-            style={{ background: 'none', border: 'none', padding: 0, font: 'inherit' }}
-          >
-            👉 {t('overview.banner.viewIncidents')}
-          </button>
-        </div>
-      )}
       {/* Subscribe CTA at the visitor's peak-intent moment (#433) — an incident
           is active, so motivation is highest. Labeled links (not bare corner glyphs,
           which got lost) in the action row: Add to Slack (#1581), then the RSS copy. */}
@@ -924,6 +894,16 @@ export function ActionBanner({ services, setPage, t, lang }) {
         <ul role="list" className="grid grid-cols-1 lg:grid-cols-2" style={{ gap: '8px', marginTop: '10px' }}>
           {entries.map((entry) => <AffectedEntry key={entry.key} entry={entry} lang={lang} t={t} onSelect={selectService} />)}
         </ul>
+      )}
+      {openEntries.length > 0 && (
+        <div data-testid="affected-open" style={{ marginTop: '10px' }}>
+          <span id="affected-open-label" className="mono text-[10px] text-[var(--text2)] uppercase" style={{ letterSpacing: '0.1em' }}>
+            {t('overview.affected.open')}
+          </span>
+          <ul role="list" aria-labelledby="affected-open-label" className="grid grid-cols-1 lg:grid-cols-2" style={{ gap: '8px', marginTop: '6px' }}>
+            {openEntries.map((entry) => <AffectedEntry key={entry.key} entry={entry} lang={lang} t={t} onSelect={selectService} />)}
+          </ul>
+        </div>
       )}
       {referenceRows.length > 0 && (
         <div data-testid="affected-reference" style={{ marginTop: '10px' }}>

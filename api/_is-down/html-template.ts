@@ -1313,25 +1313,30 @@ function renderStatusHeader(service: ServiceData | null, seo: ServiceSEO): strin
   const displayStatus = asserted === 'unknown' ? 'unknown' : isPartial ? 'partial' : service.status
   const color = statusColor(displayStatus)
   const compStr = `${partialCount} component${partialCount > 1 ? 's' : ''}`
+  const stale = !!service.incidentSourceStale
+  const incidents = Array.isArray(service.incidents) ? service.incidents : []
+  const providerOpen = incidents.filter((i) => i?.status !== 'resolved' && !isDailyRecordIncident(i))
   const answer = displayStatus === 'partial'
     ? { yesno: 'Partial', phrase: `has ${compStr} affected (operational overall)` }
-    : statusAnswer(displayStatus) // #566 — on-page direct answer (feeds Google's auto-snippet)
+    : displayStatus === 'operational' && !stale && providerOpen.some((i) => i.status !== 'monitoring')
+      ? { yesno: 'No', phrase: 'is operational', qualifier: "but the provider's incident is still open", qualifierColor: '#d29922' }
+      : displayStatus === 'operational' && !stale && providerOpen.length > 0
+        ? { yesno: 'No', phrase: 'is operational', qualifier: 'but the provider is still monitoring an incident', qualifierColor: '#58a6ff' }
+        : statusAnswer(displayStatus) // #566 — on-page direct answer (feeds Google's auto-snippet)
   const hasUptime = typeof service.uptime30d === 'number' && !Number.isNaN(service.uptime30d)
   const gradeStr = service.scoreGrade ? ` (${service.scoreGrade.charAt(0).toUpperCase() + service.scoreGrade.slice(1)})` : ''
   // #591 — a stale-source service carries a frozen uptime30d + an inflated score; omit both here
   // (the ⚠️ note below explains why). Status/last-checked stay — they are the freshest verdict we have,
   // which is NOT the same as a measurement (#1268): depending on which writer set the flag the badge may
   // be a live feed, a probe override, or an unmeasured default, and this file cannot tell them apart.
-  const stale = !!service.incidentSourceStale
   const metaParts = [`Last checked: ${lastCheckedTime(service.lastChecked)}`]
   if (hasUptime && !stale) metaParts.push(`Uptime: ${service.uptime30d!.toFixed(2)}%`)
   if (service.aiwatchScore != null && !stale) metaParts.push(`AIWatch Score: ${service.aiwatchScore}${esc(gradeStr)}`)
-  const incidents = Array.isArray(service.incidents) ? service.incidents : []
   const lastIncident = incidents.length > 0 ? incidents[0] : null
 
   return `<div class="header">
 <h1>${statusEmoji(displayStatus)} Is ${esc(seo.displayName)} Down?</h1>
-<p style="font-size:20px;font-weight:600;color:${color};margin:12px 0">${answer.yesno} &mdash; ${esc(seo.displayName)} ${answer.phrase}</p>
+<p style="font-size:20px;font-weight:600;color:${color};margin:12px 0">${answer.yesno} &mdash; ${esc(seo.displayName)} ${answer.phrase}${'qualifier' in answer ? `, <span style="color:${answer.qualifierColor}">${answer.qualifier}</span>` : ''}</p>
 ${/* #1268 — this note sits directly under the ANSWER, not at the foot of the header. It used to render
       last, below "No recent incidents" and the ranking line, so the first thing a reader (or a search
       snippet) took from the page was a flat green verdict about a service whose status source we cannot
@@ -1364,23 +1369,8 @@ ${/* #1268 — a stale source with NOTHING behind it asserts neither branch. "No
       an AGING Flashduty feed (past the 1h soft-stale window, inside the 3h TTL) re-asserts the flag
       while still serving a live badge AND live incidents — `readFlashdutyStatus` preserves them
       deliberately. Withholding on bare `stale` deleted the only surviving description of what was wrong
-      from a page answering "Yes — down": `renderIncidents` is stale-gated too, and the #1104 note is
+      from a page answering "Yes — down": `renderIncidents` is stale-gated too, and the #1104 headline clause is
       `!stale`-gated, so the page said an outage was happening and named nothing. */''}${stale && incidents.length === 0 ? '' : lastIncident ? `<p class="meta">Last incident: ${dateHtml(lastIncident.startedAt, isDailyRecordIncident(lastIncident), lastIncident.derivedDay)} &mdash; ${esc(lastIncident.title)}${lastIncident.duration ? ` (${esc(incidentDurationEn(lastIncident)!)}${isDailyRecordIncident(lastIncident) && lastIncident.continuing ? ', ongoing' : ''})` : lastIncident.status === 'resolved' ? ' (duration unknown)' : ' (ongoing)'}${isDailyRecordIncident(lastIncident) ? ' &mdash; start time not published by the provider' : lastIncident.startUnknown ? ' &mdash; no usable time range for this incident' : ''}</p>` : '<p class="meta">No recent incidents</p>'}
-${/* #1104 — withholding the "Resolved" label stopped the false claim but left the page answering
-      "Operational" directly above an Investigating row with nothing reconciling the two. The AI card
-      cannot do that job: it renders '' whenever no analysis exists, which is the state right after a
-      new incident and whenever the cron's 15s budget ran out. Hence a header line that does not
-      depend on the analysis.
-      Wording is "are operational", NOT "have recovered": a live incident is also present for the #970
-      `impact: none` keep and the `unjudgeable` fail-open, where our component never left operational
-      and there was no recovery to report. The current reading is true in every keep path.
-      Four exclusions, each because the note's claim would otherwise be FALSE, not merely noisy:
-      `asserted` (not raw `status`) because an unreadable source publishes no verdict at all (#1004),
-      so "our components have recovered" is exactly what we cannot say; `!isPartial` because that
-      header answers "N components affected" and the note would deny the line above it; `!stale`
-      because a frozen array's open incident is frozen too, and asserting it is CURRENTLY open is the
-      same #591 false-currency `renderIncidents` refuses a few hundred lines below; and a #1623 daily
-      record row, because the provider published no incident to call "the provider's". */''}${asserted === 'operational' && !isPartial && !stale && (Array.isArray(service?.incidents) ? service.incidents : []).some((i) => i?.status !== 'resolved' && i?.status !== 'monitoring' && !isDailyRecordIncident(i)) ? `<p class="meta" style="color:#d29922">&#x26A0;&#xFE0F; The components AIWatch tracks for ${esc(seo.displayName)} are operational, but the provider's incident below is still open.</p>` : ''}
 ${'' /* #857 — this meta line always renders. When the service is ranked it leads with the rank clause;
    when it's unranked (score withheld during a new service's coverage/confidence ramp, e.g. turbopuffer)
    it leads with a monthly-report context sentence instead of the rank — so the reports pointer keeps a
