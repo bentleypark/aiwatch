@@ -158,9 +158,9 @@ export const PROVIDER_CHANGE_SOURCES: ProviderChangeSource[] = [
 
 const PRICE_AMOUNT = /\$\s?\d[\d,]*(?:\.\d+)?\s*(?:USD\s*)?(?:\/\s*|per\s+)(?:1\s?M\b|M\b|MTok|million|1,000|1K|thousand|image|min(?:ute)?|sec(?:ond)?|hour|call|request|search|session)/i
 const PRICE_MULTIPLE = /\b\d+x\b[^.]{0,30}\bprice\b/i
-const PRICE_WORD = /\b(?:priced at|pricing (?:per|is)\b)|\b(?:pric(?:e|es|ed|ing)|costs)\b[^.]{0,60}\b(?:cut|drop|reduc|increas|lower|higher|chang|now|standard|introductory|discount|less)/i
+const PRICE_WORD = /\b(?:priced at|pricing (?:per|is)\b)|\b(?:pric(?:e|es|ed|ing)|costs)\b[^.]{0,60}\b(?:cut|drop|reduc|increas|lower|higher|chang|now|standard|introductory|discount|less)|\btoken rates?\b[^.]{0,40}?\b\d+(?:\.\d+)?% (?:lower|higher)\b/i
 const BILLING = /\bbilled\b|\bresum\w*\s+billing\b|\bbilling\s+begin\w*|\bnow\b[^.]{0,60}\bAPI credits\b/i
-const DEPRECATION = /\b(?:deprecat\w*|retire[ds]?|retirement|retiring|sunset\w*)\b/i
+const DEPRECATION = /\b(?:deprecat\w*|retire[ds]?|retirement|retiring|sunset\w*|wind(?:s|ing)? down)\b/i
 const BREAKING = /\b(?:returns? (?:an? )?(?:4\d\d )?error(?! result\b)|can break|(?<!non-)breaking changes?|no longer returns?|(?:isn['’]t|aren['’]t|is not|are not) supported|we['’]ve removed|now defaults? to|changes how)\b/i
 const LIMITS = /\b(?:rais|increas|lower|reduc|updat|remov)\w*\b[^.]{0,60}\brate limits?\b|\bsimplif\w*\b[^.]{0,40}\busage tiers\b/i
 
