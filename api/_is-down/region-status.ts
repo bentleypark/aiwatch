@@ -123,6 +123,16 @@ export function classifyIncident(title: unknown): IncidentType {
   return 'incident'
 }
 
+// Mirrors src/utils/regionStatus.js regionTitleText (#2085).
+export function regionTitleText(title: unknown): string {
+  const lower = String(title || '').toLowerCase()
+  const tags = (lower.match(/^(?:\s*\[[^\]]*\])+/)?.[0].match(/\[[^\]]*\]/g) ?? []).map((t) => t.slice(1, -1).trim())
+  if (tags[0]?.startsWith('pod')) return lower
+  const cloud = tags.findIndex((t) => t === 'aws' || t === 'gcp' || t === 'azure')
+  if (cloud < 0) return lower
+  return [lower, ...tags.slice(cloud + 1).map((r) => `${tags[cloud]} ${r}`)].join('\n')
+}
+
 export function regionStatusOf(service: ServiceLike | null | undefined): RegionStatusResult | null {
   if (!service || typeof service !== 'object') return null
   const regionDefs = service.id ? SERVICE_REGIONS[service.id] : undefined
@@ -132,7 +142,7 @@ export function regionStatusOf(service: ServiceLike | null | undefined): RegionS
   // True when an incident names one of THIS service's tracked regions (title or
   // componentNames substring) — same match the main loop uses below.
   const mentionsRegion = (inc: IncidentLike): boolean => {
-    const t = String(inc.title || '').toLowerCase() // title is typed `unknown` (#533 Phase 2 — coerce, never throw)
+    const t = regionTitleText(inc.title) // title is typed `unknown` (#533 Phase 2 — coerce, never throw)
     const comp = (Array.isArray(inc.componentNames) ? inc.componentNames : []).map((n) => String(n).toLowerCase())
     return regionDefs.some((r) => {
       const k = r.key.toLowerCase()
@@ -174,7 +184,7 @@ export function regionStatusOf(service: ServiceLike | null | undefined): RegionS
   // Per-incident global detection — see SPA copy src/utils/regionStatus.js (#422).
   let hasGlobalIncident = false
   for (const inc of ongoing) {
-    const titleLower = (inc.title as string).toLowerCase()
+    const titleLower = regionTitleText(inc.title)
     const compNames = Array.isArray(inc.componentNames)
       ? (inc.componentNames as unknown[]).map((n) => String(n).toLowerCase())
       : []
