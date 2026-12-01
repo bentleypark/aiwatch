@@ -24,7 +24,9 @@ import {
   SERVICE_REGIONS as frontendRegions,
   REGION_DOCS_URL as frontendDocs,
   REGION_SWITCHABLE as frontendSwitchable,
+  regionTitleText as frontendTitleText,
 } from '../../../src/utils/regionStatus'
+import { regionTitleText as edgeTitleText } from '../../../api/_is-down/region-status'
 
 const REPO_ROOT = join(__dirname, '..', '..', '..')
 const EDGE_FILE = readFileSync(join(REPO_ROOT, 'api/_is-down/region-status.ts'), 'utf-8')
@@ -133,3 +135,13 @@ function sliceObjectLiteral(name: string): string {
   const close = EDGE_FILE.indexOf('\n}', open)
   return EDGE_FILE.slice(open, close).replace(/^\s*\/\/.*$/gm, '')
 }
+
+describe('regionTitleText SPA ≡ Edge (#2085)', () => {
+  it.each([
+    '[Serverless][GCP][us-central1] Newly created indexes failing to initialize',
+    '[GCP][us-central1][europe-west4] Errors on some read operations',
+    '[Pods][AWS][us-east-1] Write failures and high latency',
+  ])('%s', (title) => {
+    expect(edgeTitleText(title)).toBe(frontendTitleText(title))
+  })
+})

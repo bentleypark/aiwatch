@@ -117,6 +117,19 @@ export function classifyIncident(title) {
   return 'incident'
 }
 
+// Lowercased title for the region-key substring test. Pinecone names regions in leading
+// brackets (`[Serverless][GCP][us-central1][europe-west4]`), which never contain a key like
+// `GCP us-central1`, so each bracket after the cloud is appended as `<cloud> <region>` (#2085).
+// A Pod-index title (`[Pods]…`) is left as-is: the map lists Serverless regions.
+export function regionTitleText(title) {
+  const lower = String(title || '').toLowerCase()
+  const tags = (lower.match(/^(?:\s*\[[^\]]*\])+/)?.[0].match(/\[[^\]]*\]/g) ?? []).map((t) => t.slice(1, -1).trim())
+  if (tags[0]?.startsWith('pod')) return lower
+  const cloud = tags.findIndex((t) => t === 'aws' || t === 'gcp' || t === 'azure')
+  if (cloud < 0) return lower
+  return [lower, ...tags.slice(cloud + 1).map((r) => `${tags[cloud]} ${r}`)].join('\n')
+}
+
 // ── Main computation ─────────────────────────────────────────
 //
 // Returns `null` when there's nothing to render — either the service has no
@@ -150,7 +163,7 @@ export function regionStatusOf(service, opts = {}) {
   // True when an incident names one of THIS service's tracked regions (title or
   // componentNames substring) — same match the main loop uses below.
   const mentionsRegion = (inc) => {
-    const t = (inc.title || '').toLowerCase()
+    const t = regionTitleText(inc.title)
     const comp = (inc.componentNames ?? []).map((n) => String(n).toLowerCase())
     return regionDefs.some((r) => {
       const k = r.key.toLowerCase()
@@ -198,7 +211,7 @@ export function regionStatusOf(service, opts = {}) {
   // (Worker Discord hint, #422 Phase 2) read this flag. See buildRegionHint.
   let hasGlobalIncident = false
   for (const inc of ongoing) {
-    const titleLower = (inc.title || '').toLowerCase()
+    const titleLower = regionTitleText(inc.title)
     const compNames = (inc.componentNames ?? []).map((n) => String(n).toLowerCase())
     let incMatched = false
     for (const r of regionDefs) {
