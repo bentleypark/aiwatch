@@ -313,7 +313,7 @@ ${clarityInitScript(nonce)}
     <div class="chain-step">
       <div class="cs-num">1 · <span data-i18n="s2.1.tag">worst-of</span></div>
       <div class="cs-title" data-i18n="s2.1.title">멀티 컴포넌트 worst-of</div>
-      <div class="cs-body" data-i18n="s2.1.body">하나의 서비스가 여러 컴포넌트로 구성된 경우(예: Cursor의 IDE + Cloud Agents + CLI), 그중 가장 심각한 상태를 서비스 배지에 표시합니다 (Down &gt; Degraded &gt; Operational).</div>
+      <div class="cs-body" data-i18n="s2.1.body">하나의 서비스가 여러 컴포넌트로 구성된 경우(예: Grok Build (Cursor)의 IDE + Cloud Agents + Terminal UI), 그중 가장 심각한 상태를 서비스 배지에 표시합니다 (Down &gt; Degraded &gt; Operational).</div>
     </div>
     <div class="chain-step">
       <div class="cs-num">2 · <span data-i18n="s2.2.tag">component match</span></div>
@@ -494,7 +494,7 @@ ${clarityInitScript(nonce)}
     <p data-i18n="s4.resp.desc">5분 간격 health-check probe로 실제 엔드포인트의 응답 속도와 안정성을 측정합니다(38개 AI 서비스). 응답 속도와 일관성을 함께 반영합니다.</p>
     <div class="formula"><span class="fl-sub" data-i18n="s4.resp.speed">Speed (0~10) — p50 RTT 지수 감쇠</span><br>10 × exp(−max(p50, 50ms) / 400ms)</div>
     <div class="formula"><span class="fl-sub" data-i18n="s4.resp.stability">Stability (0~10) — 결합 변동계수 지수 감쇠</span><br>10 × exp(−CV_combined / 0.5)</div>
-    <p data-i18n="s4.resp.na1">대부분의 앱은 측정할 공개 API 엔드포인트가 없어 probe 대상이 아닙니다. Character.AI는 예외로, 상태 페이지 폐지 후 백엔드 health 엔드포인트로 probe합니다(상세 페이지에만 표시하고 레이턴시 랭킹에서는 제외). 코딩 에이전트는 대표성 있는 엔드포인트가 있으면 직접 probe하며(예: Cursor), Claude Code·Codex는 기반 API(Claude·OpenAI)의 응답성을 상속받습니다. probe 세트(38개)에 들지 않는 나머지 2개 AI 서비스(Azure OpenAI · Modal)도 probe하지 않습니다.</p>
+    <p data-i18n="s4.resp.na1">대부분의 앱은 측정할 공개 API 엔드포인트가 없어 probe 대상이 아닙니다. Character.AI는 예외로, 상태 페이지 폐지 후 백엔드 health 엔드포인트로 probe합니다(상세 페이지에만 표시하고 레이턴시 랭킹에서는 제외). 코딩 에이전트는 대표성 있는 엔드포인트가 있으면 직접 probe하며(예: Grok Build (Cursor)), Claude Code·Codex는 기반 API(Claude·OpenAI)의 응답성을 상속받습니다. probe 세트(38개)에 들지 않는 나머지 2개 AI 서비스(Azure OpenAI · Modal)도 probe하지 않습니다.</p>
     <p data-i18n="s4.resp.na2">이 경우 80점 만점을 100점으로 환산합니다(가용 컴포넌트만으로 산정).</p>
     <div class="formula">Score = (Uptime + Incidents + Recovery) / 80 × 100<br><span class="fl-sub" data-i18n="s4.resp.naFormula">probe-less: base 80 → 100 환산</span></div>
     <p class="note" data-i18n="s4.resp.insufficient">새로 추가된 probe 대상 서비스는 7일치 데이터가 쌓이기 전까지 5% 페널티를 적용합니다.</p>
@@ -582,7 +582,7 @@ const i18n = {
     's1.sec.osv': '— SDK 취약점 (PyPI · npm 24개 추적 패키지), GitHub Advisories로 상세 보강', 's1.sec.nvd': '— 자사 제품 CVE (Claude Code · Codex · ChatGPT 앱 등)', 's1.sec.hn': '— AI 서비스 관련 보안 뉴스 (Algolia 검색 API)',
     's2.title': '상태 결정',
     's2.lead': '서비스별 상태는 계층화된 우선순위 체인으로 결정되며, 화면에는 <strong>Operational · Partial · Degraded · Down · Unknown</strong> 로 표기됩니다. Unknown은 서비스에 장애가 있다는 뜻이 아니라, AIWatch가 해당 서비스의 공식 상태 페이지를 읽지 못해 확인할 수 없다는 뜻입니다. 규칙은 위에서부터 순서대로 확인하며, 처음 일치하는 규칙에서 상태가 결정됩니다.',
-    's2.1.tag': 'worst-of', 's2.1.title': '멀티 컴포넌트 worst-of', 's2.1.body': '하나의 서비스가 여러 컴포넌트로 구성된 경우(예: Cursor의 IDE + Cloud Agents + CLI), 그중 가장 심각한 상태를 서비스 배지에 표시합니다 (Down > Degraded > Operational).',
+    's2.1.tag': 'worst-of', 's2.1.title': '멀티 컴포넌트 worst-of', 's2.1.body': '하나의 서비스가 여러 컴포넌트로 구성된 경우(예: Grok Build (Cursor)의 IDE + Cloud Agents + Terminal UI), 그중 가장 심각한 상태를 서비스 배지에 표시합니다 (Down > Degraded > Operational).',
     's2.2.tag': 'component match', 's2.2.title': '컴포넌트 매칭', 's2.2.body': '해당 서비스의 주요 컴포넌트가 지정되어 있으면 그 컴포넌트의 상태를 사용합니다.',
     's2.3.tag': 'overall indicator', 's2.3.title': '전체 인디케이터 폴백', 's2.3.body': '컴포넌트를 찾지 못하면 상태 페이지의 전체 인디케이터로 폴백합니다. 단, 필터링 후 관련된 미해결 인시던트가 없으면 정상으로 간주해, 공유 상태 페이지에서 다른 서비스의 인시던트가 섞이는 것을 막습니다(예: ChatGPT 인시던트가 OpenAI API 상태에 영향을 주지 않도록).',
     's2.4.tag': 'title-based exclude bypass', 's2.4.title': '제목 기반 제외 패턴 우회', 's2.4.body': '제목 기반 제외 패턴에 걸리더라도, 인시던트의 컴포넌트 태그가 해당 서비스의 주요 컴포넌트로 시작하거나 인시던트의 컴포넌트 ID가 해당 서비스의 배지 컴포넌트에 포함되면 포함합니다. 제공사가 우리가 보는 컴포넌트에 직접 태깅했다는 것은 영향을 받는다는 제공사 자신의 선언이므로, 제목 문자열 매칭보다 우선합니다. (컴포넌트 이름이 서로 겹칠 수 있어 — 예: 한 페이지에 "Login"이 둘 — ID 대조가 필요합니다.)',
@@ -623,7 +623,7 @@ const i18n = {
     's4.resp.desc': '5분 간격 health-check probe로 실제 엔드포인트의 응답 속도와 안정성을 측정합니다(38개 AI 서비스). 응답 속도와 일관성을 함께 반영합니다.',
     's4.resp.speed': 'Speed (0~10) — p50 RTT 지수 감쇠',
     's4.resp.stability': 'Stability (0~10) — 결합 변동계수 지수 감쇠',
-    's4.resp.na1': '대부분의 앱은 측정할 공개 API 엔드포인트가 없어 probe 대상이 아닙니다. Character.AI는 예외로, 상태 페이지 폐지 후 백엔드 health 엔드포인트로 probe합니다(상세 페이지에만 표시하고 레이턴시 랭킹에서는 제외). 코딩 에이전트는 대표성 있는 엔드포인트가 있으면 직접 probe하며(예: Cursor), Claude Code·Codex는 기반 API(Claude·OpenAI)의 응답성을 상속받습니다. probe 세트(38개)에 들지 않는 나머지 2개 AI 서비스(Azure OpenAI · Modal)도 probe하지 않습니다.',
+    's4.resp.na1': '대부분의 앱은 측정할 공개 API 엔드포인트가 없어 probe 대상이 아닙니다. Character.AI는 예외로, 상태 페이지 폐지 후 백엔드 health 엔드포인트로 probe합니다(상세 페이지에만 표시하고 레이턴시 랭킹에서는 제외). 코딩 에이전트는 대표성 있는 엔드포인트가 있으면 직접 probe하며(예: Grok Build (Cursor)), Claude Code·Codex는 기반 API(Claude·OpenAI)의 응답성을 상속받습니다. probe 세트(38개)에 들지 않는 나머지 2개 AI 서비스(Azure OpenAI · Modal)도 probe하지 않습니다.',
     's4.resp.na2': '이 경우 80점 만점을 100점으로 환산합니다(가용 컴포넌트만으로 산정).',
     's4.resp.naFormula': 'probe-less: base 80 → 100 환산',
     's4.resp.insufficient': '새로 추가된 probe 대상 서비스는 7일치 데이터가 쌓이기 전까지 5% 페널티를 적용합니다.',
@@ -679,7 +679,7 @@ const i18n = {
     's1.sec.osv': '— SDK vulnerabilities (24 tracked PyPI · npm packages), enriched via GitHub Advisories', 's1.sec.nvd': '— first-party product CVEs (Claude Code, Codex, ChatGPT app, …)', 's1.sec.hn': '— security news about AI services (Algolia search API)',
     's2.title': 'Status determination',
     's2.lead': 'Per-service status is resolved by a layered priority chain and shown as <strong>Operational · Partial · Degraded · Down · Unknown</strong>. Unknown does not mean the service is impaired — it means AIWatch could not read the official status page for that provider, so it cannot confirm the status either way. Rules apply top-to-bottom and stop at the first match.',
-    's2.1.tag': 'worst-of', 's2.1.title': 'Multi-component worst-of', 's2.1.body': 'When a user-facing surface spans multiple components (e.g. Cursor IDE + Cloud Agents + CLI), the worst of their statuses becomes the badge (Down > Degraded > Operational).',
+    's2.1.tag': 'worst-of', 's2.1.title': 'Multi-component worst-of', 's2.1.body': 'When a user-facing surface spans multiple components (e.g. Grok Build (Cursor) IDE + Cloud Agents + Terminal UI), the worst of their statuses becomes the badge (Down > Degraded > Operational).',
     's2.2.tag': 'component match', 's2.2.title': 'Component match', 's2.2.body': 'If the service has a designated primary component, use that component\\\'s status.',
     's2.3.tag': 'overall indicator', 's2.3.title': 'Overall-indicator fallback', 's2.3.body': 'If no component is found, fall back to the page\\\'s overall indicator — but if no relevant unresolved incidents remain after filtering, treat as operational. This prevents cross-contamination on shared status pages (e.g. a ChatGPT incident shouldn\\\'t affect OpenAI API status).',
     's2.4.tag': 'title-based exclude bypass', 's2.4.title': 'Title-based exclude bypass', 's2.4.body': 'Even when a title-based exclude pattern matches, the incident is kept if its component tag starts with the service\\\'s primary component, or if its component IDs are among the service\\\'s badge components. The provider tagging an incident onto a component we watch is the provider\\\'s own assertion that it affects us, so it outranks title substring matching. (Component names can collide — one page carries two named "Login" — so IDs are what settle it.)',
@@ -720,7 +720,7 @@ const i18n = {
     's4.resp.desc': 'Measures actual endpoint speed and stability via 5-minute health-check probes (38 AI services). Combines response speed and consistency.',
     's4.resp.speed': 'Speed (0–10) — exp decay on p50 RTT',
     's4.resp.stability': 'Stability (0–10) — exp decay on combined coefficient of variation',
-    's4.resp.na1': 'Most apps have no public API endpoint to measure, so they aren\\'t probed. Character.AI is an exception — probed on its backend health endpoint after its status page was retired (shown on its detail page only, excluded from the latency ranking). Coding agents are probed directly when they expose a representative endpoint (e.g. Cursor), and Claude Code / Codex inherit the responsiveness of their underlying API (Claude, OpenAI). 2 other AI services outside the 38-service probe set (Azure OpenAI, Modal) are not probed either.',
+    's4.resp.na1': 'Most apps have no public API endpoint to measure, so they aren\\'t probed. Character.AI is an exception — probed on its backend health endpoint after its status page was retired (shown on its detail page only, excluded from the latency ranking). Coding agents are probed directly when they expose a representative endpoint (e.g. Grok Build (Cursor)), and Claude Code / Codex inherit the responsiveness of their underlying API (Claude, OpenAI). 2 other AI services outside the 38-service probe set (Azure OpenAI, Modal) are not probed either.',
     's4.resp.na2': 'Their score is rescaled from the 80-point base to 100 (computed on the available components).',
     's4.resp.naFormula': 'probe-less: rescale base 80 → 100',
     's4.resp.insufficient': 'Newly added probed services receive a 5% penalty until 7 days of probe data accumulate.',

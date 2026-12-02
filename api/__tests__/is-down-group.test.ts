@@ -110,7 +110,7 @@ describe('is-down-group.ts', () => {
     ]))
     const html = await (await handler(makeReq('xai'))).text()
     const card = html.slice(html.indexOf('Maintenance in progress'), html.indexOf('Recent Incidents'))
-    expect(card).toContain('Services: Grok Bot, Cursor')
+    expect(card).toContain('Services: Grok Bot, Grok Build (Cursor)')
   })
 
   it('#2062 — ships the local-time script, hashed into script-src', async () => {

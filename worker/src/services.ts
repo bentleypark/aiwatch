@@ -613,7 +613,7 @@ export const SERVICES: ServiceConfig[] = [
   //   settings) are Reference; Grok Bot is another product, so its incidents are scoped off this card.
   // #1916 — Third-party models is Counted by the same criterion.
   // #1998 — uptime30d is null by decision (#1814), so the "uptime has stopped publishing" alert is skipped.
-  { id: 'cursor', name: 'Cursor', provider: 'Anysphere', category: 'agent', statusUrl: 'https://status.cursor.com', apiUrl: 'https://status.cursor.com/api/v2/summary.json', statusComponent: 'IDE', statusComponentId: 'rflc60xp5jp2', statusComponentIds: ['rflc60xp5jp2', 'mwv1g9sc7kdh', 'k0trcq273dr6', 'vsny1qv7v86c', 'cursor-ios', '2x2chyqwmkzl', 'xwjpvdf81qh9', 'third-party-models'], scopeIncidentsToComponent: true, rosterAuditExclude: ['sm5wkcnqkvr9', 'jh0714rgjgt4', 'enterprise-dashboard'], referenceComponentIds: ['jh0714rgjgt4', 'enterprise-dashboard'], uptimeKnownAbsent: true },
+  { id: 'cursor', name: 'Grok Build (Cursor)', provider: 'Anysphere', category: 'agent', statusUrl: 'https://status.cursor.com', apiUrl: 'https://status.cursor.com/api/v2/summary.json', statusComponent: 'IDE', statusComponentId: 'rflc60xp5jp2', statusComponentIds: ['rflc60xp5jp2', 'mwv1g9sc7kdh', 'k0trcq273dr6', 'vsny1qv7v86c', 'cursor-ios', '2x2chyqwmkzl', 'xwjpvdf81qh9', 'third-party-models'], scopeIncidentsToComponent: true, rosterAuditExclude: ['sm5wkcnqkvr9', 'jh0714rgjgt4', 'enterprise-dashboard'], referenceComponentIds: ['jh0714rgjgt4', 'enterprise-dashboard'], componentNamePrefix: 'Grok Build: ', uptimeKnownAbsent: true },
   // copilot badge reflects worst-of: Copilot + Copilot AI Model Providers (direct upstream) (#379).
   // #1518 — the other 10 components on this page are GitHub's own platform (Git/Webhooks/API Requests/
   // Issues/PRs/Actions/Packages/Pages/Codespaces/the www redirect notice), not Copilot's — the same
@@ -1012,6 +1012,11 @@ export function resolveSvcStatus(
     ? summaryData.components?.find((c) => c.name.startsWith(config.statusComponent!))
     : summaryData.components?.find((c) => c.id === config.statusComponentId)
   return comp ? normalizeStatus(comp.status) : overall
+}
+
+export function stripComponentPrefix<T extends { name: string }>(components: T[], prefix: string | undefined): T[] {
+  if (!prefix) return components
+  return components.map((c) => (c.name.startsWith(prefix) && c.name.length > prefix.length ? { ...c, name: c.name.slice(prefix.length) } : c))
 }
 
 /**
@@ -3441,7 +3446,7 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
         ...(liveIncidentsActiveOnly ? { liveIncidentsActiveOnly: true as const } : {}),
         ...(feedDepthStart ? { feedDepthStart } : {}),
         ...(feedDepthGap ? { feedDepthGap } : {}),
-        ...(components.length > 0 ? { components } : {}),
+        ...(components.length > 0 ? { components: stripComponentPrefix(components, config.componentNamePrefix) } : {}),
         ...(dailyImpact && Object.keys(dailyImpact).length > 0 ? { dailyImpact, dailyImpactComplete } : {}),
         ...(uptimeValue != null ? { uptime30d: uptimeValue, uptimeSource: uptimeSrc } : {}),
         ...(uptimeWindow != null ? { uptimeWindowDays: uptimeWindow } : {}),

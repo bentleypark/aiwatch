@@ -14,7 +14,7 @@ export const SLUG_TO_SERVICE: Record<string, { id: string; name: string; provide
   'chatgpt':         { id: 'chatgpt',    name: 'ChatGPT',          provider: 'OpenAI',      category: 'app', group: 'apps' },
   'gemini':          { id: 'gemini',     name: 'Gemini API',       provider: 'Google',      category: 'api', group: 'llm' },
   'github-copilot':  { id: 'copilot',    name: 'GitHub Copilot',   provider: 'GitHub',        category: 'agent', group: 'agents' },
-  'cursor':          { id: 'cursor',     name: 'Cursor',           provider: 'Anysphere',   category: 'agent', group: 'agents' },
+  'cursor':          { id: 'cursor',     name: 'Grok Build (Cursor)', provider: 'Anysphere', category: 'agent', group: 'agents' },
   'claude-code':     { id: 'claudecode', name: 'Claude Code',      provider: 'Anthropic',   category: 'agent', group: 'agents' },
   'openai-api':      { id: 'openai',     name: 'OpenAI API',       provider: 'OpenAI',      category: 'api', group: 'llm' },
   // #1430 — Windsurf was renamed Devin Desktop; slug 'devin-desktop' ≠ worker id 'windsurf' (mirrored in
@@ -179,12 +179,10 @@ export const FAMILY_GROUPS: Record<string, ServiceFamily> = {
   // families ("is xai down" / "is grok down" both plausibly mean either surface).
   // Cursor added per explicit product decision after SpaceX's June 2026 agreement to acquire
   // Anysphere (Cursor's parent) — mirrors claude/openai already grouping their coding-agent surface
-  // (claudecode/codex) under the parent provider's family. NOTE: the SpaceX↔Anysphere deal had not
-  // closed as of this writing (agreed 2026-06-16, expected close Q3 2026, subject to regulatory
-  // approval) — `provider` below is intentionally left as 'Anysphere' (slug-map line ~18) since that
-  // remains factually accurate even after this grouping change.
+  // (claudecode/codex) under the parent provider's family. `provider` of the cursor row stays
+  // 'Anysphere' (#2094).
   // #1837 — Grok Bot (x.ai/bot) added per explicit product decision.
-  xai: { slug: 'xai', name: 'SpaceXSI (Grok, Grok Bot, Cursor)', members: ['xai', 'grok', 'grokbot', 'cursor'] },
+  xai: { slug: 'xai', name: 'SpaceXSI (Grok, Grok Bot, Grok Build)', members: ['xai', 'grok', 'grokbot', 'cursor'] },
 }
 
 // #842 — outbound referral wedge. Product/homepage URL per service that can be RECOMMENDED as a

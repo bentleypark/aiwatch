@@ -646,7 +646,7 @@ export const MOCK_SERVICES = [
     incidents: [],
   },
   {
-    id: 'cursor', category: 'agent', name: 'Cursor', provider: 'Anysphere', status: 'operational',
+    id: 'cursor', category: 'agent', name: 'Grok Build (Cursor)', provider: 'Anysphere', status: 'operational',
     latency: null, uptime30d: 99.20,
     history30d: hist(),
     history3m: [{ month: '2026-01', uptime: 99.40 }, { month: '2026-02', uptime: 99.30 }, { month: '2026-03', uptime: 99.20 }],

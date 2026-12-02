@@ -96,7 +96,7 @@ Grouped by the dashboard's category taxonomy (sidebar filters / Overview section
 |---------|----------|
 | Claude Code | Anthropic |
 | Codex | OpenAI |
-| Cursor | Anysphere |
+| Grok Build (Cursor) | Anysphere |
 | GitHub Copilot | GitHub |
 | Windsurf (Devin Desktop) | Cognition |
 | Junie | JetBrains |
@@ -327,7 +327,7 @@ Embed real-time status badges in your README, docs, or blog.
 [![OpenAI API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/openai)](https://ai-watch.dev/is-openai-down)
 [![Gemini API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/gemini)](https://ai-watch.dev/is-gemini-down)
 [![Claude API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/claude?uptime=true)](https://ai-watch.dev/is-claude-down)
-[![Cursor](https://aiwatch-worker.p2c2kbf.workers.dev/badge/cursor?style=flat-square)](https://ai-watch.dev/is-cursor-down)
+[![Grok Build (Cursor)](https://aiwatch-worker.p2c2kbf.workers.dev/badge/cursor?style=flat-square)](https://ai-watch.dev/is-cursor-down)
 
 ### Available Service IDs
 
@@ -353,7 +353,7 @@ Every monitored service — the same ids `/api/v1/status` returns.
 | `openrouter` | OpenRouter | `luma` | Luma (Dream Machine) |
 | `claudecode` | Claude Code | `stability` | Stability AI |
 | `codex` | Codex | `bfl` | Black Forest Labs (FLUX) |
-| `cursor` | Cursor | `claudeai` | claude.ai |
+| `cursor` | Grok Build (Cursor) | `claudeai` | claude.ai |
 | `copilot` | GitHub Copilot | `chatgpt` | ChatGPT |
 | `windsurf` | Windsurf (Devin Desktop) | `characterai` | Character.AI |
 | `junie` | Junie | `deepseekapp` | DeepSeek App |

@@ -47,6 +47,6 @@ describe('FAMILY_GROUPS (#1164)', () => {
     expect(FAMILY_GROUPS.claude.members.slice().sort()).toEqual(['claude', 'claudeai', 'claudecode'])
     expect(FAMILY_GROUPS.openai.members.slice().sort()).toEqual(['chatgpt', 'codex', 'openai'])
     expect(FAMILY_GROUPS.xai.members.slice().sort()).toEqual(['cursor', 'grok', 'grokbot', 'xai'])
-    expect(FAMILY_GROUPS.xai.name).toBe('SpaceXSI (Grok, Grok Bot, Cursor)')
+    expect(FAMILY_GROUPS.xai.name).toBe('SpaceXSI (Grok, Grok Bot, Grok Build)')
   })
 })
