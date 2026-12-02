@@ -55,7 +55,8 @@ Both go through the same confidence floor and the four-item shape below.
    run put two of four findings on an issue body and a PR body.
 2. **The defect, in one sentence.** What is false, broken, or in violation. Not what to write instead.
 3. **Reproduction, or an explicit "judgement call".** A reproduction is a concrete input → wrong output,
-   a failing check, or a mutation you ran that stayed green. If you have none, write
+   a failing check, a mutation you ran that stayed green, or two passages retrieved by a command that
+   state the same fact oppositely. If you have none, write
    `judgement call` — do not dress an opinion as evidence. A judgement call is never Critical or
    Important: it goes under **Judgement calls** (see Report shape) and does not count toward the verdict.
 4. **Round attribution.** State whether the text the finding lands on was **added or changed by a

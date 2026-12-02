@@ -93,7 +93,7 @@ Then run the Monthly Reports command from the table above.
     the relevant reference documents.
 11. Follow the [code-review policy](code-review-policy.md): report only findings at the 80
     confidence floor or above, each with a precise locator (`file:line` for a file, or a retrieval command for a non-file
-    target), reproduction, and round plus branch attribution. A finding without a reproduction is a
+    target), a reproduction or `judgement call`, and round plus branch attribution. A finding without a reproduction is a
     judgement call: it is listed separately, does not count as Critical or Important, and is
     adjudicated with a check or shown to the user.
     If the previous fix causes the finding in two consecutive rounds, change the fix class: delete
