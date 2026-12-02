@@ -641,6 +641,7 @@ describe('#1797 — a stuck row is re-added under its own id with the provider\'
   const cases = [
     { name: '2026-09-chatgpt', startedAt: '2026-09-30T02:20:32Z', durationMin: 2725 },
     { name: '2026-08-openai', startedAt: '2026-08-31T22:27:56Z', durationMin: 1238 },
+    { name: '2026-11-cursor', startedAt: '2026-11-30T15:12:35Z', durationMin: 1517 },
   ] as const
   for (const c of cases) {
     it(c.name, () => {
