@@ -424,6 +424,13 @@ export const ROW_REPLACEMENTS: Record<string, RowReplacement> = {
     ],
     add: [],
   },
+  '2026-07-openrouter-retraction': {
+    period: '2026-07',
+    service: 'openrouter',
+    source: 'status.openrouter.ai rNB9qLkp-dOw "Erroneous outage status", quoted in #1154 on 2026-07-24: "We briefly reported a major service outage on our Chat (/api/v1/chat/completions) and other inference endpoints. This was in error." A retraction notice, not an incident (#2087)',
+    remove: ['rNB9qLkp-dOw'],
+    add: [],
+  },
   '2026-10-deepgram-moved': {
     period: '2026-10',
     service: 'deepgram',
