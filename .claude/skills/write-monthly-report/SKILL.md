@@ -55,6 +55,22 @@ Heed both; they exist precisely because a prose rule gets only probabilistic com
    (or the generator's draft PR branch). Never author on `main`. `git status` must show only the intended
    `NNNN-NN/` files — this repo often carries an in-progress `report/YYYY-MM` narrative on another branch.
 
+1.3. **Decide the rows that may not be incidents at all (aiwatch#2087).** Every later check takes
+   `incidentList` as given. From the reports checkout (it reads the live archive):
+   ```bash
+   node scripts/list-incident-candidates.js NNNN-NN
+   ```
+   It lists rows whose whole title is a status word or placeholder (`Test`, `Resolved`) or whose title
+   retracts the post (`Erroneous outage status`). For each row, read the provider's own record and run the
+   `gh search issues` line it prints (closed issues included), then write the outcome per row in the report
+   PR body:
+   - **kept** — the provider's record describes a real incident (Cerebras `Resolved`, 2026-08, did);
+   - **suppressed** — from the aiwatch checkout,
+     `node scripts/suppress-incident.mjs add --scope incident --incId <id> --svc <svc> --reason "..."`, then
+     apply it to the archive as `docs/reference/operator-tools.md` describes ("After adding a suppression
+     for a month already archived"), and start this report again from step 0;
+   - **already decided** — link the issue that holds the decision (ElevenLabs `Test`, 2026-10: #1757).
+
 1.5. **List the month's status-source changes (interim, until the archive records them).** The archive
    has no field saying a provider moved its status page, so the generated tables show the effect (a
    service leaving the ranking, an uptime source changing) and never the cause. Find candidates by issue
@@ -330,6 +346,12 @@ Heed both; they exist precisely because a prose rule gets only probabilistic com
      "none", "first") against every peer in scope; any claim about individual services inferred from
      a net tally; and each figure written beside a Score change against both months'
      `monthlyScoreBreakdown`, so that it sits on the component that moved most.
+   - Two claims point outside `_data`, so give the reviewer what they point at too (aiwatch#2090):
+     - each `../resilience/#…` link in Observations: give it the reports repo's `resilience.md`, and
+       ask it to quote the pattern sentence that supports the bullet, or report the bullet;
+     - each reason given for a 30-Day Uptime figure moving or not with an incident (rule (5) above):
+       point it at that service's uptime path in this repo's `worker/src/services.ts` and at the
+       incident's own page on the provider's status page (the components it tagged and their statuses).
    - An uptime figure in prose is `officialUptime` — what the 30-Day Uptime table renders
      (`officialUptimeFor`) — never the archive's daily-counter `uptime` (aiwatch#951).
    - Loop fix → re-review until a round has 0 Critical/Important, as in `ship-issue` steps 5–6. Re-run it
