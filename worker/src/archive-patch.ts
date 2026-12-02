@@ -296,6 +296,19 @@ export const ROW_REPLACEMENTS: Record<string, RowReplacement> = {
       impact: 'minor',
     }],
   },
+  '2026-11-cursor': {
+    period: '2026-11',
+    service: 'cursor',
+    source: 'https://status.cursor.com/api/v2/incidents.json read 2026-12-02: ps_5cb862f6c27e93ae status resolved, resolved_at 2026-12-01T16:29:05Z (#1797)',
+    remove: ['ps_5cb862f6c27e93ae'],
+    add: [{
+      id: 'ps_5cb862f6c27e93ae',
+      title: 'Origin Webhooks and PR Page Impacted',
+      startedAt: '2026-11-30T15:12:35.000Z',
+      resolvedAt: '2026-12-01T16:29:05.000Z',
+      impact: 'minor',
+    }],
+  },
   '2026-09-fal': {
     period: '2026-09',
     service: 'fal',
