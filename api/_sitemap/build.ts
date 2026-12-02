@@ -15,8 +15,8 @@ const ORIGIN = 'https://ai-watch.dev'
 export const STATIC_PATHS = [
   '/intro', '/methodology', '/badges', '/plugin',
   '/reports/', '/reports/resilience/',
-  '/reports/2026-09/', '/reports/2026-08/', '/reports/2026-07/', '/reports/2026-06/',
-  '/reports/2026-05/', '/reports/2026-04/', '/reports/2026-03/',
+  '/reports/2026-10/', '/reports/2026-09/', '/reports/2026-08/', '/reports/2026-07/',
+  '/reports/2026-06/', '/reports/2026-05/', '/reports/2026-04/', '/reports/2026-03/',
 ]
 
 /** service id → ISO instant. Entries that are not a parseable string are dropped. */
