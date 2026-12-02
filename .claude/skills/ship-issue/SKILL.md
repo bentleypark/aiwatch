@@ -127,8 +127,9 @@ is the *procedure* — follow it top to bottom.
    - **Ask one question of fact about each finding before acting on it: did it arrive with a reproduction,
      a failing check, or a mutation that goes red? (#1245)** Per finding, not per round.
      - **Yes → work it.** A behavioural reproduction becomes a failing test before the fix.
-     - **No → do not carry it into another round.** Build the thing that would adjudicate it first, or —
-       when nothing could — drop the claim instead of rewording it.
+     - **No → it is a judgement call, not Critical or Important, and is not carried into another round.**
+       Build the thing that would adjudicate it first, or — when nothing could — show it to the user
+       instead of acting on it.
    - **A fix adds no prose, from round 1 (#1412).** No new docblock, doc paragraph, `KNOWN LIMIT` note
      or explanatory comment to justify a fix — the test name and the commit message carry the why. A
      mechanical correction (escaping, a typo, a renamed identifier) is not an addition; deleting is always

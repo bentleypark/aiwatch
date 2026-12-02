@@ -91,10 +91,11 @@ Then run the Monthly Reports command from the table above.
 
 10. Review the complete diff against `AGENTS.md`, this runbook, `CLAUDE.md` where applicable, and
     the relevant reference documents.
-11. Follow the [code-review policy](code-review-policy.md): report only Critical or Important
-    findings with a precise locator (`file:line` for a file, or a retrieval command for a non-file
-    target), reproduction or explicit judgement call, and round plus branch attribution. A finding
-    without evidence must be adjudicated with a check or dropped.
+11. Follow the [code-review policy](code-review-policy.md): report only findings at the 80
+    confidence floor or above, each with a precise locator (`file:line` for a file, or a retrieval command for a non-file
+    target), reproduction, and round plus branch attribution. A finding without a reproduction is a
+    judgement call: it is listed separately, does not count as Critical or Important, and is
+    adjudicated with a check or shown to the user.
     If the previous fix causes the finding in two consecutive rounds, change the fix class: delete
     a non-load-bearing construct or weaken the conclusion instead of rewriting it again. Re-test
     and re-review until no Critical or Important findings remain. For Codex, invoke the project-local
