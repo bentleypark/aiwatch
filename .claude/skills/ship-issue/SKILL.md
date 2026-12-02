@@ -125,7 +125,7 @@ is the *procedure* — follow it top to bottom.
      fix in this diff. A finding filed as an issue — here or below — stops counting toward 0
      Critical/Important; list it with its issue number in the next round's prompt.
    - **Ask one question of fact about each finding before acting on it: did it arrive with a reproduction,
-     a failing check, or a mutation that goes red? (#1245)** Per finding, not per round.
+     as item 3 of `review-findings-only` defines it? (#1245)** Per finding, not per round.
      - **Yes → work it.** A behavioural reproduction becomes a failing test before the fix.
      - **No → it is a judgement call, not Critical or Important, and is not carried into another round.**
        Build the thing that would adjudicate it first, or — when nothing could — show it to the user

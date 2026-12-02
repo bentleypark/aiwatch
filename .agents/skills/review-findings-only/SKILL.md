@@ -30,7 +30,8 @@ For every reported finding, provide:
 
 1. A precise locator: `file:line`, or the command that retrieves a non-file target.
 2. One sentence identifying the defect, without a remedy.
-3. A concrete reproduction, failing check, or mutation that remained green; otherwise state `judgement call`.
+3. A concrete reproduction, failing check, mutation that remained green, or two passages retrieved by a
+   command that state the same fact oppositely; otherwise state `judgement call`.
    A judgement call is never Critical or Important and does not count toward the verdict.
 4. Round attribution: whether it lands on the prior round's fix when that history is supplied, and whether
    this branch introduced it or it predates the merge base.
