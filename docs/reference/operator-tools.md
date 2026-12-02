@@ -46,6 +46,8 @@ some (policy/operational) reason must be un-exposed" case (e.g. OpenAI's FedRAMP
 which is gov-compliance-scoped, not general-API availability). It is a SEPARATE layer from
 `incidentExclude` (which is compile-time **source attribution** — "this belongs to another service");
 suppression says "this IS ours but hide it". See [status-determination.md](status-determination.md).
+Whether a row that may not be an incident at all is suppressed is decided in the `write-monthly-report`
+skill, step 1.3.
 
 Two entry scopes:
 - **`incident`** — hide ONE specific incident by id (ad-hoc one-off). `{ scope:'incident', incId }`. With `svcId` (`--svc`) it is hidden on that service only, for an incident two cards read from one page (#1814). Add and remove name the same `svcId`.
@@ -104,7 +106,10 @@ archive's own functions (refusing the whole run if any such service's stored fig
 it — it never writes KV. A service whose stored figures predate a change to the aggregation code can be patched anyway with `--accept-drift <id>` (#1731); the drift is printed per service. (The CURRENT month's 90-day view + weekly briefing filter the raw accumulator live — no
 patch needed there.) **Do not rebuild for this:** a rebuild re-snapshots every service in the month from today's
 data — on 2026-10-19 one did it to 37 / 38 scores and reverted #1580's patched uptimes — so a rebuild over a
-stored month now answers `409` unless the body carries `resnapshot: true`.
+stored month now answers `409` unless the body carries `resnapshot: true`. The run is refused as a whole when
+another service in that month also has suppressed rows whose stored figures do not reproduce; to patch only the
+row you suppressed, add a remove-only `ROW_REPLACEMENTS` entry and run `--correction` (as
+`2026-07-openrouter-retraction` does).
 
 **To compare a month archived before #1505 with one after it**, run
 `npx tsx scripts/patch-archive-derived-dupes.ts --period YYYY-MM --recount-downtime` (aiwatch-reports#161). It

@@ -64,8 +64,11 @@ Heed both; they exist precisely because a prose rule gets only probabilistic com
    retracts the post (`Erroneous outage status`). For each row, read the provider's own record and run the
    `gh search issues` line it prints (closed issues included), then write the outcome per row in the report
    PR body:
-   - **kept** — the provider's record describes a real incident (Cerebras `Resolved`, 2026-08, did);
-   - **suppressed** — from the aiwatch checkout,
+   - **kept** — the provider has not said the post was not an incident. A title, a post time or a length
+     alone does not make a row suppressible: ElevenLabs `Test` (2026-10, #1757) was published with a
+     53-second Speech to Text impact and is kept. Cerebras `Resolved` (2026-08) described a real incident;
+   - **suppressed** — only when the provider itself says the post was not an incident, e.g. OpenRouter
+     `rNB9qLkp-dOw` "Erroneous outage status" (2026-07): "This was in error". From the aiwatch checkout,
      `node scripts/suppress-incident.mjs add --scope incident --incId <id> --svc <svc> --reason "..."`, then
      apply it to the archive as `docs/reference/operator-tools.md` describes ("After adding a suppression
      for a month already archived"), and start this report again from step 0;
