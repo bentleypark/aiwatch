@@ -19,10 +19,11 @@ scope-appropriate lint, build, unit, E2E, worker typecheck, and dry-run deployme
 
 Review the complete diff against `AGENTS.md`, the development workflow, and relevant references. In
 every review round, round 1 included, invoke `$review-findings-only`. Supply the round number,
-prior-round findings and fixes, and the running Critical/Important total. It reports only
-evidence-backed Critical or Important findings with a locator, reproduction or `judgement call`, and
-round plus branch attribution; it does not provide replacement prose. Re-test after fixes and re-review
-until no such findings remain. In every round, also ask what is excessive: name any non-load-bearing
+prior-round findings and fixes, and the running Critical/Important total. It reports
+Critical or Important findings with a locator, reproduction, and round plus branch attribution, and lists
+findings without a reproduction separately as judgement calls; it does not provide replacement prose.
+Build a check that adjudicates a judgement call, or show it to the user instead of acting on it. Re-test
+after fixes and re-review until no Critical or Important findings remain. In every round, also ask what is excessive: name any non-load-bearing
 construct in the diff that can be deleted while the relevant tests remain green, with the evidence for
 that conclusion. `$review-findings-only` remains read-only and reports a qualifying deletion candidate
 as a finding. A review fix adds no explanatory docblock, documentation paragraph, or comment; use the
