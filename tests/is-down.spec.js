@@ -16,7 +16,7 @@ const PAGES = [
   { slug: 'chatgpt', title: 'Is ChatGPT Down?', displayName: 'ChatGPT' },
   { slug: 'gemini', title: 'Is Gemini Down?', displayName: 'Gemini' },
   { slug: 'github-copilot', title: 'Is GitHub Copilot Down?', displayName: 'GitHub Copilot' },
-  { slug: 'cursor', title: 'Is Cursor Down?', displayName: 'Cursor' },
+  { slug: 'cursor', title: 'Is Grok Build \\(Cursor\\) Down', displayName: 'Grok Build (Cursor)' },
   { slug: 'claude-ai', title: 'Is claude.ai Down?', displayName: 'claude.ai' },
   // Phase B — representative samples per category (#263)
   // Skip exhaustive 19-page coverage to keep CI fast; spot-check covers each parser/branch

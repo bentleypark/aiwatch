@@ -44,11 +44,11 @@ export function renderLandingPage(opts: LandingOptions = {}): string {
 ${CONSENT_INIT_COMMENT}
 ${consentInitScript(nonce)}
 ${clarityInitScript(nonce)}
-<meta name="description" content="Track Claude, OpenAI, Gemini, Cursor and more. AI analyzes incidents and recommends fallback options instantly. Free.">
+<meta name="description" content="Track Claude, OpenAI, Gemini, Grok Build (Cursor) and more. AI analyzes incidents and recommends fallback options instantly. Free.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://ai-watch.dev/intro">
 <meta property="og:title" content="AIWatch — Real-time AI Service Monitoring">
-<meta property="og:description" content="Track Claude, OpenAI, Gemini, Cursor and more. AI analyzes incidents and recommends fallback options instantly. Free.">
+<meta property="og:description" content="Track Claude, OpenAI, Gemini, Grok Build (Cursor) and more. AI analyzes incidents and recommends fallback options instantly. Free.">
 <meta property="og:image" content="https://ai-watch.dev/og-intro.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -56,7 +56,7 @@ ${clarityInitScript(nonce)}
 <meta property="og:site_name" content="AIWatch">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="AIWatch — Real-time AI Service Monitoring">
-<meta name="twitter:description" content="Track Claude, OpenAI, Gemini, Cursor and more. AI analyzes incidents and recommends fallback options instantly. Free.">
+<meta name="twitter:description" content="Track Claude, OpenAI, Gemini, Grok Build (Cursor) and more. AI analyzes incidents and recommends fallback options instantly. Free.">
 <meta name="twitter:image" content="https://ai-watch.dev/og-intro.png">
 <link rel="canonical" href="https://ai-watch.dev/intro">
 <meta name="theme-color" content="#080c10">
@@ -66,7 +66,7 @@ ${clarityInitScript(nonce)}
   "@type": "WebApplication",
   "name": "AIWatch",
   "url": "https://ai-watch.dev",
-  "description": "Real-time status monitoring for 51 AI services including Claude, ChatGPT, Gemini, Cursor, and Codex. AI-powered incident analysis with fallback recommendations.",
+  "description": "Real-time status monitoring for 51 AI services including Claude, ChatGPT, Gemini, Grok Build (Cursor), and Codex. AI-powered incident analysis with fallback recommendations.",
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "Web",
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },

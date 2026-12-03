@@ -2044,6 +2044,10 @@ ${anyOutbound ? `<p class="mono fallback-disclosure">Open &#8599; goes to the pr
 </div>`
 }
 
+export function downHashtag(displayName: string): string {
+  return `#${displayName.replace(/[^\p{L}\p{N}]/gu, '')}Down`
+}
+
 export function renderShareButtons(seo: ServiceSEO, service: ServiceData | null, canonical: string, ogImageUrl: string, aiInsight?: { summary: string; estimatedRecovery: string; affectedScope: string[]; estimatedRecoveryHours?: number; startedAt?: string; resolvedAt?: string } | null): string {
   // #1004 — the ASSERTABLE status, not the raw one: an unreadable source shipped "Degraded Performance"
   // (and would have shipped "Operational" for a dead source) into the share/copy payload — the Web Share
@@ -2103,7 +2107,7 @@ export function renderShareButtons(seo: ServiceSEO, service: ServiceData | null,
     : pick(operationalTexts)
 
   // X hashtag from display name (e.g. "Claude" → "#Claude", "GitHub Copilot" → "#GitHubCopilot")
-  const tag = `#${n.replace(/[\s.]/g, '')}Down`
+  const tag = downHashtag(n)
   const xDownTexts = [
     `Is ${n} down? \uD83D\uDEA8`,
     `\uD83D\uDEA8 ${n} major outage detected`,

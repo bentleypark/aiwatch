@@ -51,7 +51,7 @@ describe('upstreamNote → renderPage wiring (#1053)', () => {
     const html = renderPage('cursor', SERVICE, seo, [], null, null, [], null, null, null, null, note)
     expect(html).toContain('Related Upstream Incident')
     expect(html).toContain('Elevated errors on Sonnet 5 and Haiku 4.5')
-    expect(html).toContain('29m before Cursor&rsquo;s report')
+    expect(html).toContain('29m before Grok Build (Cursor)&rsquo;s report')
     expect(html).toMatch(/Started \S+ ago/) // the clause, not just its ` · Nm before …` tail
   })
 

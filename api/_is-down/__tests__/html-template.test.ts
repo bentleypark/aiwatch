@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { renderEstimateAccuracy, RSS_ICON_SVG, buildMetaDescription, renderIncidents, renderErrors, renderFooter, renderRegionRecommendation, renderComponents, renderShareButtons, renderBadgeEmbed, renderPage, renderScheduledMaintenance, linkifyFaqAnswer, FOOTER_CATEGORY_ORDER, type ServiceData } from '../html-template'
+import { renderEstimateAccuracy, RSS_ICON_SVG, buildMetaDescription, renderIncidents, renderErrors, renderFooter, renderRegionRecommendation, renderComponents, renderShareButtons, downHashtag, renderBadgeEmbed, renderPage, renderScheduledMaintenance, linkifyFaqAnswer, FOOTER_CATEGORY_ORDER, type ServiceData } from '../html-template'
 import type { ServiceSEO } from '../seo-content'
 import { SLUG_TO_SERVICE, RELATED_SLUGS, outboundReferralUrl, SERVICE_SITE_URL } from '../slug-map'
 import { getSEOContent } from '../seo-content'
@@ -1281,6 +1281,28 @@ describe('renderShareButtons share GA4 (#482 — data-ga, no inline onclick)', (
     }
     // the old entity-escaped wire format is gone
     expect(html).not.toContain('item_id:&quot;')
+  })
+
+  it.each([
+    ['Claude API', '#ClaudeAPIDown'],
+    ['Character.AI', '#CharacterAIDown'],
+    ['Grok Build (Cursor)', '#GrokBuildCursorDown'],
+    ['Windsurf (Devin Desktop)', '#WindsurfDevinDesktopDown'],
+    ['Black Forest Labs (FLUX)', '#BlackForestLabsFLUXDown'],
+  ])('downHashtag(%s) is one X hashtag token: %s', (name, tag) => {
+    expect(downHashtag(name)).toBe(tag)
+    expect(downHashtag(name)).toMatch(/^#[\p{L}\p{N}]+$/u)
+  })
+
+  it('the cursor page share text carries the one-token hashtag, not a parenthesised one', () => {
+    const cursorSeo = getSEOContent('cursor')!
+    const html = renderShareButtons(cursorSeo, mkService({ status: 'down' }), 'https://ai-watch.dev/is-cursor-down', 'https://x.test/og')
+    const container = document.createElement('div')
+    container.innerHTML = html
+    const href = container.querySelector('a.share-x')!.getAttribute('href')!
+    const text = new URL(href.replace(/&amp;/g, '&')).searchParams.get('text')!
+    expect(text).toContain('#GrokBuildCursorDown #AIWatch')
+    expect(text).not.toMatch(/#\S*[()]/)
   })
 })
 

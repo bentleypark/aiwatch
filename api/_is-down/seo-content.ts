@@ -91,20 +91,21 @@ const SEO_CONTENT: Record<string, ServiceSEO> = {
     faqs: [
       { q: 'Is GitHub Copilot down right now?', a: 'Check the live status indicator at the top of this page. AIWatch monitors GitHub Copilot every 5 minutes using GitHub Status data.' },
       { q: 'Why is Copilot not suggesting code?', a: 'Copilot may be experiencing service issues. Check this page for current status. Also verify your subscription is active and your IDE extension is up to date.' },
-      { q: 'What can I use instead of GitHub Copilot?', a: 'When Copilot is down, Cursor and Windsurf (Devin Desktop) are alternative AI coding assistants. Claude Code by Anthropic is another option for terminal-based AI coding.' },
+      { q: 'What can I use instead of GitHub Copilot?', a: 'When Copilot is down, Grok Build (Cursor) and Windsurf (Devin Desktop) are alternative AI coding assistants. Claude Code by Anthropic is another option for terminal-based AI coding.' },
       { q: 'Does GitHub Copilot downtime affect GitHub?', a: 'Copilot outages may coincide with broader GitHub infrastructure issues. Check the incidents section for details on whether the outage is Copilot-specific or platform-wide.' },
     ],
   },
   cursor: {
-    displayName: 'Cursor',
-    description: 'Cursor is a coding agent built on the VS Code codebase, integrating multiple LLM providers for code editing, chat, and codebase understanding.',
-    insight: 'Cursor depends on upstream model providers as well as its own models, so outages can originate from either Cursor infrastructure or its AI backends. AIWatch monitors Cursor independently — when Cursor reports an issue, check the AIWatch dashboard to see whether a provider it uses is also down.',
-    whenDown: 'When Cursor is down, developers cannot use AI features including code completions, chat, and intelligent editing.',
+    displayName: 'Grok Build (Cursor)',
+    description: 'Grok Build is SpaceXSI\'s AI coding product: a desktop app for working with coding agents, plus cloud agents and a companion terminal product. SpaceXSI announced on 2026-11-30 that Cursor is now Grok Build.',
+    insight: 'Grok Build depends on upstream model providers as well as its own models, so outages can originate from either its own infrastructure or its AI backends. AIWatch monitors it independently — when Grok Build (Cursor) reports an issue, check the AIWatch dashboard to see whether a provider it uses is also down.',
+    whenDown: 'When Grok Build (Cursor) is down, developers cannot use AI features including code completions, chat, and intelligent editing.',
     faqs: [
-      { q: 'Is Cursor down right now?', a: 'Check the live status indicator at the top of this page. AIWatch monitors Cursor every 5 minutes and shows real-time operational status.' },
-      { q: 'Why is Cursor AI not working?', a: 'Cursor AI features may be down due to server issues or an upstream model provider outage. Check this page for current status details.' },
-      { q: 'What are alternatives to Cursor?', a: 'When Cursor is down, GitHub Copilot, Windsurf (Devin Desktop), or Claude Code are alternative AI coding tools. AIWatch shows which are currently operational.' },
-      { q: 'Is Cursor down because of an upstream model provider?', a: 'Cursor relies on external model providers as well as its own models. Check the AIWatch dashboard at ai-watch.dev to see whether a provider it uses is also experiencing issues.' },
+      { q: 'Is Grok Build (Cursor) down right now?', a: 'Check the live status indicator at the top of this page. AIWatch monitors Grok Build (Cursor) every 5 minutes and shows real-time operational status.' },
+      { q: 'Why is Grok Build (Cursor) not working?', a: 'Its AI features may be down due to server issues or an upstream model provider outage. Check this page for current status details.' },
+      { q: 'What are alternatives to Grok Build (Cursor)?', a: 'When Grok Build (Cursor) is down, GitHub Copilot, Windsurf (Devin Desktop), or Claude Code are alternative AI coding tools. AIWatch shows which are currently operational.' },
+      { q: 'Is Grok Build (Cursor) down because of an upstream model provider?', a: 'It relies on external model providers as well as its own models. Check the AIWatch dashboard at ai-watch.dev to see whether a provider it uses is also experiencing issues.' },
+      { q: 'Are Cursor and Grok Build the same product?', a: 'Yes. SpaceXSI announced on 2026-11-30 that Cursor is now Grok Build. cursor.com still answers, and status.cursor.com now redirects to status.x.ai. Incidents the official feed tags "Grok (Build)" are listed on the Grok page, not here.' },
     ],
   },
   'claude-code': {
@@ -115,7 +116,7 @@ const SEO_CONTENT: Record<string, ServiceSEO> = {
     faqs: [
       { q: 'Is Claude Code down right now?', a: 'Check the live status indicator at the top of this page. AIWatch monitors Claude Code every 5 minutes and shows real-time operational status, uptime percentage, and recent incidents.' },
       { q: 'Why is Claude Code not working?', a: 'Claude Code\'s default backend is Anthropic\'s Claude API, so a Claude API incident (model errors, rate limiting) can reach Claude Code too. Check this page for current status.' },
-      { q: 'What can I use instead of Claude Code?', a: 'When Claude Code is down, GitHub Copilot, Cursor, or Windsurf (Devin Desktop) are alternative AI coding tools. AIWatch shows which are currently operational.' },
+      { q: 'What can I use instead of Claude Code?', a: 'When Claude Code is down, GitHub Copilot, Grok Build (Cursor), or Windsurf (Devin Desktop) are alternative AI coding tools. AIWatch shows which are currently operational.' },
       { q: 'Is Claude Code down because of Claude API?', a: 'Not always — enterprise deployments can route inference through a cloud provider instead. Check the AIWatch dashboard at ai-watch.dev to see if Claude API is also experiencing issues — they often share the same incidents.' },
       { q: 'What does "API Error: Repeated 529 Overloaded errors" mean in Claude Code?', a: 'The API is temporarily at capacity across all users, and Claude Code has already retried several times. It is not your usage limit. Try again in a few minutes or switch models with /model, and check this page for an active incident.' },
       { q: 'What does "API Error: 500 Internal server error" mean in Claude Code?', a: 'It is a server-side failure inside the API, not caused by your prompt, settings, or account. Wait a minute and send your message again, and check this page for an active incident.' },
@@ -177,7 +178,7 @@ const SEO_CONTENT: Record<string, ServiceSEO> = {
     faqs: [
       { q: 'Is Windsurf down right now?', a: 'Check the live status indicator at the top of this page. AIWatch checks it every 5 minutes.' },
       { q: 'Why is Windsurf not working?', a: 'If this page shows an open incident, the problem is on Cognition\'s side.' },
-      { q: 'What are alternatives to Windsurf?', a: 'Cursor, GitHub Copilot, and Claude Code are other AI coding tools. AIWatch shows which are currently operational.' },
+      { q: 'What are alternatives to Windsurf?', a: 'Grok Build (Cursor), GitHub Copilot, and Claude Code are other AI coding tools. AIWatch shows which are currently operational.' },
       { q: 'Are Windsurf and Devin Desktop the same product?', a: 'Yes. Cognition renamed Windsurf to Devin Desktop, and windsurf.com now redirects to devin.ai/desktop.' },
     ],
   },
@@ -189,7 +190,7 @@ const SEO_CONTENT: Record<string, ServiceSEO> = {
     faqs: [
       { q: 'Is Junie down right now?', a: 'Check the live status indicator at the top of this page. AIWatch monitors Junie every 5 minutes via the JetBrains Cloud Platform status feed and shows real-time operational status.' },
       { q: 'Why are Junie\'s AI features not working?', a: 'Junie may be down due to JetBrains-specific issues or an upstream model provider outage.' },
-      { q: 'What are alternatives to Junie?', a: 'When Junie is down, Cursor, Claude Code, GitHub Copilot, Codex, or Windsurf (Devin Desktop) are alternative AI coding agents. AIWatch shows which are currently operational.' },
+      { q: 'What are alternatives to Junie?', a: 'When Junie is down, Grok Build (Cursor), Claude Code, GitHub Copilot, Codex, or Windsurf (Devin Desktop) are alternative AI coding agents. AIWatch shows which are currently operational.' },
       { q: 'Does Junie work in every JetBrains IDE?', a: 'No — JetBrains ships the Junie plugin for a subset of its IDEs, each with its own minimum version. Check JetBrains\' documentation for the one you use.' },
     ],
   },
@@ -201,7 +202,7 @@ const SEO_CONTENT: Record<string, ServiceSEO> = {
     faqs: [
       { q: 'Is Kimi Code down right now?', a: 'Check the live status indicator at the top of this page. AIWatch monitors Kimi Code every 5 minutes via the Moonshot AI status page and shows real-time operational status.' },
       { q: 'Why is Kimi Code slow today?', a: 'Moonshot AI\'s status page records Kimi Code slowdowns as incidents on the affected model, such as elevated time to first token or reduced output speed. Check this page for active incidents.' },
-      { q: 'What are alternatives to Kimi Code?', a: 'When Kimi Code is down, Claude Code, Codex, Cursor, GitHub Copilot, or Windsurf (Devin Desktop) are alternative AI coding agents. AIWatch shows which are currently operational.' },
+      { q: 'What are alternatives to Kimi Code?', a: 'When Kimi Code is down, Claude Code, Codex, Grok Build (Cursor), GitHub Copilot, or Windsurf (Devin Desktop) are alternative AI coding agents. AIWatch shows which are currently operational.' },
       { q: 'Is Kimi Code the same as the Kimi API or the Kimi app?', a: 'No. Moonshot AI lists Kimi Code as its own group on the shared status page, separate from the Kimi API and the Kimi app, and AIWatch tracks it as a separate service.' },
     ],
   },
@@ -626,9 +627,9 @@ const SEO_CONTENT: Record<string, ServiceSEO> = {
   // connection) and the `grokbot` config (Cursor's status page, Grok Bot component, no uptime, no probe).
   'grok-bot': {
     displayName: 'Grok Bot',
-    description: 'Grok Bot is SpaceXSI\'s personal assistant agent. Each bot has its own computer in the cloud, which users reach from their phone or desktop. It is a separate product from the Grok chat app and from Cursor.',
-    insight: 'Grok Bot is listed as a component on Cursor\'s status page (status.cursor.com, which now redirects to status.x.ai). AIWatch reads the Grok Bot component and its incidents from that page.',
-    whenDown: 'When Grok Bot is down, bots may respond slowly or not at all, routines may not run, and bot computers may be unreachable or fail to reset. The Grok chat app and Cursor are tracked on their own pages and can stay operational.',
+    description: 'Grok Bot is SpaceXSI\'s personal assistant agent. Each bot has its own computer in the cloud, which users reach from their phone or desktop. It is a separate product from the Grok chat app and from Grok Build (Cursor).',
+    insight: 'Grok Bot is listed as a component on Grok Build (Cursor)\'s status page (status.cursor.com, which now redirects to status.x.ai). AIWatch reads the Grok Bot component and its incidents from that page.',
+    whenDown: 'When Grok Bot is down, bots may respond slowly or not at all, routines may not run, and bot computers may be unreachable or fail to reset.',
     faqs: [
       { q: 'Is Grok Bot down right now?', a: 'Check the live status indicator at the top of this page. AIWatch checks the Grok Bot component on the official status page every 5 minutes.' },
       { q: 'Is this the same as Grok?', a: 'No. Grok is the chat app on grok.com, mobile and X, and has its own page on AIWatch. Grok Bot is an agent with its own cloud computer, tracked on this page.' },
@@ -647,7 +648,7 @@ const SEO_CONTENT: Record<string, ServiceSEO> = {
       { q: 'Is Codex down right now?', a: 'Check the live status indicator at the top of this page. AIWatch monitors Codex every 5 minutes across its published surfaces and shows real-time operational status.' },
       { q: 'Is this the old Codex code-generation API?', a: 'No. This page tracks the current OpenAI Codex coding agent. The older code-generation API was retired in 2023 and is not what AIWatch monitors here.' },
       { q: 'Why is Codex not working?', a: 'Check the Recent Incidents section for current context.' },
-      { q: 'What are alternatives to Codex?', a: 'When Codex is down, Claude Code, GitHub Copilot, Cursor, or Windsurf (Devin Desktop) are alternative coding agents. AIWatch shows which are currently operational.' },
+      { q: 'What are alternatives to Codex?', a: 'When Codex is down, Claude Code, GitHub Copilot, Grok Build (Cursor), or Windsurf (Devin Desktop) are alternative coding agents. AIWatch shows which are currently operational.' },
     ],
   },
   twelvelabs: {

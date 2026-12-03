@@ -212,7 +212,7 @@ When adding a new monitored service, files across worker, frontend, docs, SEO me
 **AIWatch** is a React SPA that monitors 51 AI services in real time:
 - **37 API services**: Claude, OpenAI, Gemini, Mistral, Cohere, Groq, Together, Fireworks, Cerebras, Perplexity, HuggingFace, Replicate, fal.ai, ElevenLabs, AssemblyAI, Deepgram, Fish Audio, Speechmatics, SpaceXSI, DeepSeek, Kimi, OpenRouter, Bedrock, Azure OpenAI, Pinecone, turbopuffer, Stability AI, Black Forest Labs (FLUX), Voyage AI, Jina AI, Modal, Twelve Labs, LangChain (LangSmith), Helicone, Langfuse, Runway, Luma (Dream Machine)
 - **7 AI apps**: claude.ai, ChatGPT, Character.AI, DeepSeek App, Grok, Kimi App, Grok Bot
-- **7 coding agents**: Claude Code, Codex, Cursor, GitHub Copilot, Windsurf, Junie, Kimi Code
+- **7 coding agents**: Claude Code, Codex, Grok Build (Cursor), GitHub Copilot, Windsurf, Junie, Kimi Code
 
 ### Tech Stack
 - **React 19 + Vite 8** — SPA, no router library

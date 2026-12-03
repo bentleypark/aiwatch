@@ -533,6 +533,8 @@ export interface ServiceConfig {
   // #1669 — page component ids that are not a service (a developer console, a dashboard). An incident
   // tagged ONLY to these ids goes to `ServiceStatus.referenceIncidents`, never `incidents`.
   referenceComponentIds?: string[]
+  // #2094 — Atlassian-compat pages only: removed from `components[].name`; matching and every other row keep the raw name.
+  componentNamePrefix?: string
   // #1518 — set when this service's uptime scope is a fixed list of anchor component(s) on a page
   // whose OWN roster is structurally unbounded — a per-model catalog
   // (`displayAllComponents`: cohere/groq's incident.io pages, bfl's Atlassian one) rather than a curated
