@@ -59,6 +59,19 @@ Both go through the same confidence floor and the four-item shape below.
    state the same fact oppositely. If you have none, write
    `judgement call` — do not dress an opinion as evidence. A judgement call is never Critical or
    Important: it goes under **Judgement calls** (see Report shape) and does not count toward the verdict.
+   A reproduction that runs as one command is also written as a block of plain lines — no markdown, no
+   backticks — numbered `F<round>.<n>` in the order reported:
+
+   ```
+   repro F2.1
+   cmd: <one command that runs from the repo root as written>
+   expect: <text its output contains>
+   control_cmd: <the same probe on a known-good input>
+   control_expect: <text that output contains>
+   ```
+
+   The caller must run `cmd` and `control_cmd` before filing the finding as an issue, and a block missing
+   any line cannot be cited (#2102).
 4. **Round attribution.** State whether the text the finding lands on was **added or changed by a
    previous round's fix**, when the caller has told you what those fixes were. This is the signal the
    causal stop trigger runs on — when two consecutive rounds both land on the prior round's fixes, the

@@ -130,6 +130,9 @@ is the *procedure* — follow it top to bottom.
      - **No → it is a judgement call, not Critical or Important, and is not carried into another round.**
        Build the thing that would adjudicate it first, or — when nothing could — show it to the user
        instead of acting on it.
+     - **A finding that becomes a follow-up issue (#2102):** cite its `F<round>.<n>` id in the issue, after you ran
+       its `cmd` and `control_cmd` yourself with Bash, as written.
+       A finding with no block is not cited; show it to the user instead.
    - **A fix adds no prose, from round 1 (#1412).** No new docblock, doc paragraph, `KNOWN LIMIT` note
      or explanatory comment to justify a fix — the test name and the commit message carry the why. A
      mechanical correction (escaping, a typo, a renamed identifier) is not an addition; deleting is always

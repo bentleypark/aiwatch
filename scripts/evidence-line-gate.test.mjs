@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, writeFileSync, existsSync, symlinkSync } fro
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { classify, auditNote } from '../.claude/hooks/evidence-line-gate.mjs'
+import { classify, auditNote, hasStackedRun, STACKED_MIN_PROSE, STACKED_FEEDBACK, STEP0_FEEDBACK } from '../.claude/hooks/evidence-line-gate.mjs'
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..')
 const HOOK = join(REPO, '.claude', 'hooks', 'evidence-line-gate.mjs')
@@ -55,7 +55,7 @@ test('each 근거: line is counted by the kind it starts with', () => {
   assert.deepEqual(c.counts, { '운영 데이터': 1, '공식 기록': 1, '코드 읽기만': 1, '미확인': 1 })
   assert.equal(c.lines, 5)
   assert.equal(c.untyped, 1)
-  assert.equal(auditNote(c), 'trigger=1 lines=5 ops=1 official=1 code=1 unverified=1 untyped=1 stepzero=0 admitted=1')
+  assert.equal(auditNote(c), 'trigger=1 lines=5 ops=1 official=1 code=1 unverified=1 untyped=1 stepzero=0 admitted=1 stacked=0')
 })
 
 test('the hook re-prompts through Stop additionalContext, never decision:block', () => {
@@ -89,7 +89,7 @@ test('the hook is silent when the line is present and when nothing triggers; the
   }
   const refire = runHook({ stop_hook_active: true, last_assistant_message: PROPOSAL })
   assert.equal(refire.stdout, '')
-  assert.deepEqual(refire.audit.map((e) => [e.decision, e.note]), [['refire', 'admitted=0 missing=1 s=unknown']])
+  assert.deepEqual(refire.audit.map((e) => [e.decision, e.note]), [['refire', 'admitted=0 missing=1 stacked=0 s=unknown']])
   assert.deepEqual(runHook({ stop_hook_active: true, last_assistant_message: '' }).audit, [])
 })
 
@@ -216,9 +216,9 @@ test('the hook re-prompts once with the admitted-gap text, and the re-fire logs 
   assert.match(runHook({ last_assistant_message: text, transcript_path }).audit[0].note, / s=0096cd27$/)
   const still = runHook({ stop_hook_active: true, last_assistant_message: text, transcript_path })
   assert.equal(still.stdout, '')
-  assert.deepEqual(still.audit.map((e) => [e.decision, e.note]), [['refire', 'admitted=1 missing=0 s=0096cd27']])
+  assert.deepEqual(still.audit.map((e) => [e.decision, e.note]), [['refire', 'admitted=1 missing=0 stacked=0 s=0096cd27']])
   const fixed = runHook({ stop_hook_active: true, last_assistant_message: `${PROPOSAL}\n근거: 운영 데이터 — 32건 모두 KV 기록`, transcript_path })
-  assert.deepEqual(fixed.audit.map((e) => [e.decision, e.note]), [['refire', 'admitted=0 missing=0 s=0096cd27']])
+  assert.deepEqual(fixed.audit.map((e) => [e.decision, e.note]), [['refire', 'admitted=0 missing=0 stacked=0 s=0096cd27']])
 })
 
 test('npm run hook-audit pairs each admitted re-prompt with its own session\'s re-fire (#2080)', () => {
@@ -253,4 +253,133 @@ test('npm run hook-audit pairs each admitted re-prompt with its own session\'s r
   })
   assert.match(out, /8 final message\(s\) checked · 6 had a proposal\/decision\/remaining-work cue · 1 re-prompted for a missing 근거: line/)
   assert.match(out, /admitted-gap re-prompts \(#2080\): 5 — continuation dropped the line 2 · still carries it 1 · deleted the 근거: line but kept the cue 1 · no re-fire logged 1/)
+})
+
+const prose = (n) => Array.from({ length: n }, (_, i) => `설명 ${i + 1}.`).join('\n')
+const EV = ['근거: 코드 읽기만 — a.ts:1', '근거: 운영 데이터 — 12건', '근거: 공식 기록 — 이슈 본문']
+
+test('evidence lines in a row under a block of prose are stacked, and the edge is STACKED_MIN_PROSE lines (#2102)', () => {
+  assert.equal(STACKED_MIN_PROSE, 6)
+  assert.equal(hasStackedRun(`${prose(6)}\n${EV[0]}\n${EV[1]}`), true)
+  assert.equal(hasStackedRun(`${prose(5)}\n${EV[0]}\n${EV[1]}`), false)
+  assert.equal(hasStackedRun(`${prose(12)}\n${EV.join('\n')}`), true)
+})
+
+test('a line under each item, a single line, and two lines under one short paragraph are not stacked (#2102)', () => {
+  const perItem = [prose(8), EV[0], prose(8), EV[1], prose(8), EV[2]].join('\n')
+  assert.equal(hasStackedRun(perItem), false)
+  assert.equal(hasStackedRun(`${prose(30)}\n${EV[0]}`), false)
+  assert.equal(hasStackedRun(`${prose(3)}\n${EV[0]}\n${EV[1]}\n${prose(10)}`), false)
+  assert.equal(hasStackedRun(''), false)
+})
+
+test('the prose count is read from the first line of the run, a later run is judged on its own gap (#2102)', () => {
+  assert.equal(hasStackedRun([prose(8), EV[0], prose(1), EV[1], EV[2]].join('\n')), false)
+  assert.equal(hasStackedRun([prose(2), EV[0], EV[1], prose(9), EV[2], EV[0]].join('\n')), true)
+})
+
+test('blank lines are neither prose nor a break, and a bulleted or bold line counts as an evidence line (#2102)', () => {
+  assert.equal(hasStackedRun(`${prose(6).replaceAll('\n', '\n\n')}\n\n${EV[0]}\n\n${EV[1]}`), true)
+  assert.equal(hasStackedRun(`${prose(6)}\n- ${EV[0]}\n- **근거:** 운영 데이터 — 12건`), true)
+  assert.equal(hasStackedRun(`${prose(5).replaceAll('\n', '\n\n')}\n\n${EV[0]}\n\n${EV[1]}`), false)
+})
+
+test('classify reports stacked beside the other flags and the audit note carries it (#2102)', () => {
+  const text = `${DECISION}\n${prose(7)}\n${EV.join('\n')}`
+  const c = classify(text)
+  assert.equal(c.stacked, true)
+  assert.equal(c.missing, false)
+  assert.match(auditNote(c), / stacked=1$/)
+  assert.equal(classify(`${DECISION}\n${EV[0]}\n${prose(7)}`).stacked, false)
+})
+
+test('the hook re-prompts once for stacked lines with a cue or without one, and the re-fire only logs (#2102)', () => {
+  for (const text of [`${DECISION}\n${prose(7)}\n${EV.join('\n')}`, `${REPORT}\n${prose(7)}\n${EV.join('\n')}`]) {
+    const r = runHook({ last_assistant_message: text })
+    assert.equal(r.status, 0)
+    const out = JSON.parse(r.stdout)
+    assert.equal(out.hookSpecificOutput.hookEventName, 'Stop')
+    assert.equal(out.hookSpecificOutput.additionalContext, STACKED_FEEDBACK)
+    assert.deepEqual(r.audit.map((e) => e.decision), ['warn'])
+    assert.match(r.audit[0].note, /stacked=1/)
+  }
+  const text = `${DECISION}\n${prose(7)}\n${EV.join('\n')}`
+  const refire = runHook({ stop_hook_active: true, last_assistant_message: text })
+  assert.equal(refire.stdout, '')
+  assert.deepEqual(refire.audit.map((e) => [e.decision, e.note]), [['refire', 'admitted=0 missing=0 stacked=1 s=unknown']])
+})
+
+test('a message with a line under each item is not re-prompted for stacking (#2102)', () => {
+  const r = runHook({ last_assistant_message: [DECISION, prose(8), EV[0], prose(8), EV[1]].join('\n') })
+  assert.equal(r.stdout, '')
+  assert.equal(r.audit[0].decision, 'clean')
+  assert.match(r.audit[0].note, /stacked=0/)
+})
+
+test('an admitted gap keeps its own text when the same message is also stacked (#2102)', () => {
+  const text = `${DECISION}\n${prose(7)}\n${STRONG_ADMITS[0]}\n${EV[1]}`
+  const c = classify(text)
+  assert.equal(c.stacked, true)
+  assert.equal(c.admitted, true)
+  const r = runHook({ last_assistant_message: text })
+  const out = JSON.parse(r.stdout)
+  assert.match(out.hookSpecificOutput.additionalContext, /check it now/)
+  assert.notEqual(out.hookSpecificOutput.additionalContext, STACKED_FEEDBACK)
+  assert.match(r.audit[0].note, /admitted=1 stacked=1/)
+})
+
+test('a Step-0 gap keeps its own text when the same message is also stacked (#2102)', () => {
+  const text = `이 서비스 추가를 권합니다.\n${prose(6)}\n근거: 미확인 — uptime 소스 확인 안 함\n${EV[1]}`
+  const c = classify(text)
+  assert.equal(c.stacked, true)
+  assert.equal(c.stepZero, true)
+  const r = runHook({ last_assistant_message: text })
+  assert.equal(JSON.parse(r.stdout).hookSpecificOutput.additionalContext, STEP0_FEEDBACK)
+  assert.match(r.audit[0].note, /stepzero=1 admitted=0 stacked=1/)
+})
+
+test('npm run hook-audit counts a stacked re-prompt on its own line, not as a missing 근거: line (#2102)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'evidence-stacked-'))
+  const log = join(dir, 'hook-audit.jsonl')
+  const ts = new Date(Date.now() - 3_600_000).toISOString()
+  const line = (decision, note) => JSON.stringify({ ts, hook: 'evidence-line-gate', decision, note })
+  writeFileSync(
+    log,
+    [
+      line('warn', 'trigger=1 lines=0 ops=0 official=0 code=0 unverified=0 untyped=0 stepzero=0 admitted=0 stacked=0'),
+      line('warn', 'trigger=0 lines=3 ops=1 official=1 code=1 unverified=0 untyped=0 stepzero=0 admitted=0 stacked=1'),
+      line('clean', 'trigger=0 lines=0 ops=0 official=0 code=0 unverified=0 untyped=0 stepzero=0 admitted=0 stacked=0'),
+    ].join('\n') + '\n',
+  )
+  const out = execFileSync('node', ['scripts/hook-audit-summary.mjs', '--days', '30'], {
+    cwd: REPO,
+    encoding: 'utf8',
+    env: { ...process.env, HOOK_AUDIT_LOG: log },
+  })
+  assert.match(out, /3 final message\(s\) checked · 1 had a proposal\/decision\/remaining-work cue · 1 re-prompted for a missing 근거: line/)
+  assert.match(out, /stacked-line re-prompts \(#2102\): 1/)
+})
+
+test('a stacked re-prompt that sent the Step-0 or admitted text is not counted on the stacked line (#2102)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'evidence-stacked-both-'))
+  const log = join(dir, 'hook-audit.jsonl')
+  const ts = new Date(Date.now() - 3_600_000).toISOString()
+  const warn = (flags, s) => JSON.stringify({ ts, hook: 'evidence-line-gate', decision: 'warn', note: `trigger=1 lines=2 ops=1 official=0 code=1 unverified=0 untyped=0 ${flags} s=${s}` })
+  writeFileSync(
+    log,
+    [
+      warn('stepzero=0 admitted=1 stacked=1', 'aaaa'),
+      warn('stepzero=1 admitted=0 stacked=1', 'bbbb'),
+      warn('stepzero=0 admitted=0 stacked=1', 'cccc'),
+      warn('stepzero=0 admitted=0 stacked=1', 'dddd'),
+    ].join('\n') + '\n',
+  )
+  const out = execFileSync('node', ['scripts/hook-audit-summary.mjs', '--days', '30'], {
+    cwd: REPO,
+    encoding: 'utf8',
+    env: { ...process.env, HOOK_AUDIT_LOG: log },
+  })
+  assert.match(out, /stacked-line re-prompts \(#2102\): 2\n/)
+  assert.match(out, /4 final message\(s\) checked · 4 had a proposal\/decision\/remaining-work cue · 0 re-prompted for a missing 근거: line/)
+  assert.match(out, /admitted-gap re-prompts \(#2080\): 1 /)
 })

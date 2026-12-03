@@ -33,6 +33,19 @@ For every reported finding, provide:
 3. A concrete reproduction, failing check, mutation that remained green, or two passages retrieved by a
    command that state the same fact oppositely; otherwise state `judgement call`.
    A judgement call is never Critical or Important and does not count toward the verdict.
+   A reproduction that runs as one command is also written as a block of plain lines (no markdown, no
+   backticks), numbered `F<round>.<n>` in the order reported:
+
+   ```
+   repro F2.1
+   cmd: <one command that runs from the repo root as written>
+   expect: <text its output contains>
+   control_cmd: <the same probe on a known-good input>
+   control_expect: <text that output contains>
+   ```
+
+   The caller must run `cmd` and `control_cmd` before filing the finding as an issue, and a block missing
+   any line cannot be cited (#2102).
 4. Round attribution: whether it lands on the prior round's fix when that history is supplied, and whether
    this branch introduced it or it predates the merge base.
 

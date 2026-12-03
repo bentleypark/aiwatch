@@ -95,7 +95,9 @@ Then run the Monthly Reports command from the table above.
     confidence floor or above, each with a precise locator (`file:line` for a file, or a retrieval command for a non-file
     target), a reproduction or `judgement call`, and round plus branch attribution. A finding without a reproduction is a
     judgement call: it is listed separately, does not count as Critical or Important, and is
-    adjudicated with a check or shown to the user.
+    adjudicated with a check or shown to the user. A reproduction that runs as one command is also written as a
+    `repro F<round>.<n>` block (`cmd`, `expect`, `control_cmd`, `control_expect`); a finding filed as an issue cites
+    that id after the caller ran both commands as written (#2102).
     If the previous fix causes the finding in two consecutive rounds, change the fix class: delete
     a non-load-bearing construct or weaken the conclusion instead of rewriting it again. Re-test
     and re-review until no Critical or Important findings remain. For Codex, invoke the project-local

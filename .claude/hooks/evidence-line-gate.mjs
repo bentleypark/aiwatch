@@ -11,6 +11,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isMain } from '../../scripts/is-main.mjs'
 import { sessionId } from './review-loop-gate.mjs'
+import { citedIds, unverifiedIds } from './repro-gate.mjs'
+import { readEntries } from './step35-verify-gate.mjs'
 
 const AUDIT_FILE = process.env.HOOK_AUDIT_LOG
   ? path.resolve(process.env.HOOK_AUDIT_LOG)
@@ -28,6 +30,30 @@ const EVIDENCE_LINE_RE = /^\s*(?:[-*]\s*)?\**근거\**\s*:\s*\**\s*(.*)$/gm
 
 // #2080 — a line that says part of its basis was not checked.
 const ADMITTED_RE = /미확인|추정|확인하지 않/
+
+// #2102 — a run of two evidence lines under at least this many prose lines.
+export const STACKED_MIN_PROSE = 6
+
+const EVIDENCE_LINE = new RegExp(EVIDENCE_LINE_RE.source)
+
+export function hasStackedRun(text) {
+  let prose = 0
+  let run = 0
+  let gap = 0
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue
+    if (!EVIDENCE_LINE.test(line)) {
+      run = 0
+      prose++
+      continue
+    }
+    run++
+    if (run === 1) gap = prose
+    if (run === 2 && gap >= STACKED_MIN_PROSE) return true
+    prose = 0
+  }
+  return false
+}
 
 export function classify(text) {
   const trigger = TRIGGER_RE.test(text)
@@ -47,12 +73,13 @@ export function classify(text) {
   const missing = trigger && lines === 0
   const stepZero = trigger && unmeasuredRows > 0
   const admitted = !stepZero && admittedLines > 0
-  return { trigger, lines, untyped, counts, missing, stepZero, admitted }
+  const stacked = hasStackedRun(text)
+  return { trigger, lines, untyped, counts, missing, stepZero, admitted, stacked }
 }
 
 export function auditNote(c) {
   const [ops, official, code, unverified] = EVIDENCE_KINDS.map((k) => c.counts[k])
-  return `trigger=${c.trigger ? 1 : 0} lines=${c.lines} ops=${ops} official=${official} code=${code} unverified=${unverified} untyped=${c.untyped} stepzero=${c.stepZero ? 1 : 0} admitted=${c.admitted ? 1 : 0}`
+  return `trigger=${c.trigger ? 1 : 0} lines=${c.lines} ops=${ops} official=${official} code=${code} unverified=${unverified} untyped=${c.untyped} stepzero=${c.stepZero ? 1 : 0} admitted=${c.admitted ? 1 : 0} stacked=${c.stacked ? 1 : 0}`
 }
 
 export const FEEDBACK =
@@ -73,17 +100,31 @@ export const ADMITTED_FEEDBACK =
   'If that part can be checked in this session, check it now and re-send with the result. If it cannot, drop the ' +
   'claim or the proposal that rests on it and re-send. Do not only split or retype the line (#2080).'
 
+export const STACKED_FEEDBACK =
+  'Two or more `근거:` lines in a row follow a block of text. ' +
+  'Re-send with each `근거:` line directly under the one item it supports (#2102).'
+
+export const REPRO_FEEDBACK =
+  'This message cites a reviewer finding (`F<round>.<n>`) that this session has not shown to reproduce: its `cmd` and ' +
+  '`control_cmd` must have been run with Bash exactly as the reviewer wrote them, each output containing its `expect` / `control_expect`. ' +
+  'Run them and re-send with the result, or drop the claim that rests on it; a block missing a field cannot be cited (#2102).'
+
+function unverifiedFindings(text, transcriptPath) {
+  return citedIds(text).length ? unverifiedIds(text, readEntries(transcriptPath)) : []
+}
+
 function feedbackFor(c) {
   if (c.missing) return FEEDBACK
   if (c.stepZero) return STEP0_FEEDBACK
-  return ADMITTED_FEEDBACK
+  if (c.admitted) return ADMITTED_FEEDBACK
+  return STACKED_FEEDBACK
 }
 
-function audit(decision, note) {
+function audit(decision, note, hook = 'evidence-line-gate') {
   try {
     fs.appendFileSync(
       AUDIT_FILE,
-      JSON.stringify({ ts: new Date().toISOString(), hook: 'evidence-line-gate', decision, note }) + '\n',
+      JSON.stringify({ ts: new Date().toISOString(), hook, decision, note }) + '\n',
     )
   } catch {}
 }
@@ -100,7 +141,7 @@ function main() {
   if (input.stop_hook_active) {
     if (text) {
       const r = classify(text)
-      audit('refire', `admitted=${r.admitted ? 1 : 0} missing=${r.missing ? 1 : 0} s=${s}`)
+      audit('refire', `admitted=${r.admitted ? 1 : 0} missing=${r.missing ? 1 : 0} stacked=${r.stacked ? 1 : 0} s=${s}`)
     }
     return
   }
@@ -109,10 +150,23 @@ function main() {
     return
   }
   const c = classify(text)
-  const reprompt = c.missing || c.stepZero || c.admitted
+  const reprompt = c.missing || c.stepZero || c.admitted || c.stacked
   audit(reprompt ? 'warn' : 'clean', `${auditNote(c)} s=${s}`)
   if (reprompt) {
     process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'Stop', additionalContext: feedbackFor(c) } }))
+    return
+  }
+  let bad = []
+  if (c.trigger) {
+    try {
+      bad = unverifiedFindings(text, input.transcript_path)
+    } catch {
+      audit('skip', `stop:transcript-unreadable s=${s}`, 'repro-gate')
+    }
+  }
+  if (bad.length) {
+    audit('warn', `stop:${bad.map((b) => `${b.id}:${b.reason}`).join(',')} s=${s}`, 'repro-gate')
+    process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'Stop', additionalContext: REPRO_FEEDBACK } }))
   }
 }
 

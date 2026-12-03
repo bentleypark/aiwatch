@@ -74,6 +74,7 @@ const isViolation = (e) => {
   if (e.hook === 'step35-verify-gate' && e.decision === 'deny' && e.note !== 'fail-closed') return true
   // #1974 service-add-gate: a `deny` stopped a new service id going in.
   if (e.hook === 'service-add-gate' && e.decision === 'deny') return true
+  if (e.hook === 'repro-gate' && e.decision === 'deny' && e.note !== 'fail-closed') return true
   // NOTE `review-loop-gate` (#1150) never emits a `deny` — it is telemetry, not a gate, for the reasons
   // recorded in its own header. It contributes nothing to this tally; its output is read by the 🔁 section.
   return false
@@ -138,6 +139,8 @@ for (const e of violations) {
     kind = 'step35:' + (n.startsWith('commit:') ? n.slice('commit:'.length) : n.split(':')[0])
   } else if (e.hook === 'service-add-gate') {
     kind = 'service-add:' + String(e.note ?? '').split(':')[0]
+  } else if (e.hook === 'repro-gate') {
+    kind = 'repro:' + String(e.note ?? '').split(':')[0]
   } else {
     kind = e.decision === 'block' ? 'nag-blocked' : 'no-verify-attempt'
   }
@@ -312,6 +315,21 @@ if (svcGate.length) {
   if (n('skip')) out.push(`  ❗ skip=${n('skip')} — the gate could not check and let the edit through: instrument health, not a clean pass.`)
   out.push('')
 }
+const reproGate = entries.filter((e) => e.hook === 'repro-gate')
+if (reproGate.length) {
+  const n = (pred) => reproGate.filter(pred).length
+  const noId = n((e) => e.decision === 'pass' && e.note === 'no-id')
+  const denied = n((e) => e.decision === 'deny' && e.note !== 'fail-closed')
+  const unknownId = n((e) => e.decision === 'pass' && e.note === 'unknown-id')
+  const passedWithId = n((e) => e.decision === 'pass' && !['no-id', 'unknown-id', 'override'].includes(e.note))
+  out.push('🔬 reviewer-reproduction gate (#2102):')
+  out.push(`  ${noId} filing(s) cited no finding id (not checked) · ${unknownId} cited only ids no report wrote (not checked) · ${passedWithId + denied} cited one (${passedWithId} passed · ${denied} denied) · ${n((e) => e.decision === 'pass' && e.note === 'override')} override · ${n((e) => e.decision === 'warn')} chat message(s) re-prompted`)
+  const failClosed = n((e) => e.decision === 'deny' && e.note === 'fail-closed')
+  if (failClosed) out.push(`  ❗ fail-closed=${failClosed} — gate-health, NOT a violation: the check could not run. Should be ~0.`)
+  const stopUnread = n((e) => e.decision === 'skip')
+  if (stopUnread) out.push(`  ❗ stop-unreadable=${stopUnread} — gate-health, NOT a violation: the Stop check could not read the transcript. Should be ~0.`)
+  out.push('')
+}
 const evidenceAll = entries.filter((e) => e.hook === 'evidence-line-gate' && e.decision !== 'skip')
 const evidence = evidenceAll.filter((e) => e.decision !== 'refire')
 if (evidence.length) {
@@ -320,7 +338,9 @@ if (evidence.length) {
     for (const m of String(e.note ?? '').matchAll(/(\w+)=(\d+)/g)) if (m[1] in sum) sum[m[1]] += Number(m[2])
   }
   const note = (e) => String(e.note ?? '')
-  const warned = evidence.filter((e) => e.decision === 'warn' && !/\bstepzero=1\b/.test(note(e)) && !/\badmitted=1\b/.test(note(e))).length
+  const sentText = (e) => (/\bstepzero=1\b/.test(note(e)) ? 'stepzero' : /\badmitted=1\b/.test(note(e)) ? 'admitted' : /\bstacked=1\b/.test(note(e)) ? 'stacked' : 'missing')
+  const warned = evidence.filter((e) => e.decision === 'warn' && sentText(e) === 'missing').length
+  const stackedWarned = evidence.filter((e) => e.decision === 'warn' && sentText(e) === 'stacked').length
   const admitted = { sent: 0, dropped: 0, unchanged: 0, lineDeleted: 0, unread: 0 }
   evidenceAll.forEach((e, i) => {
     if (e.decision !== 'warn' || !/\badmitted=1\b/.test(note(e))) return
@@ -336,6 +356,7 @@ if (evidence.length) {
   out.push(`  ${evidence.length} final message(s) checked · ${sum.trigger} had a proposal/decision/remaining-work cue · ${warned} re-prompted for a missing 근거: line`)
   out.push(`  근거: lines=${sum.lines} — 운영 데이터 ${sum.ops} · 공식 기록 ${sum.official} · 코드 읽기만 ${sum.code} · 미확인 ${sum.unverified} · untyped ${sum.untyped}`)
   out.push(`  admitted-gap re-prompts (#2080): ${admitted.sent} — continuation dropped the line ${admitted.dropped} · still carries it ${admitted.unchanged} · deleted the 근거: line but kept the cue ${admitted.lineDeleted} · no re-fire logged ${admitted.unread}`)
+  out.push(`  stacked-line re-prompts (#2102): ${stackedWarned}`)
   out.push('')
 }
 out.push(`Most recent ${LAST_N}:`)
