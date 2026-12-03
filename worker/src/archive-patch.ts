@@ -17,8 +17,8 @@
 // come back identical is refused rather than guessed at, exactly as `patch-archive-automonitor.mjs`
 // (#1210) refuses a service it cannot account for. A service with no collision is never rewritten, so
 // it is never reproduced either — step 2's `diff` is what shows the operator that untouched remainder.
-import { aggregateIncidentDurations, archiveFollowThrough, averageResolutionMin, computeMonthlyScore, parseDurationMin, summarizeSecurityAlerts } from './monthly-archive'
-import type { DegradationEvent, DegradationFollowThrough, MonthlyIncidentEntry, MonthlySecurityEntry, MonthlySecuritySummary } from './monthly-archive'
+import { aggregateIncidentDurations, archiveFollowThrough, averageResolutionMin, computeMonthlyScore, mergeCompactTimelines, parseDurationMin, summarizeSecurityAlerts } from './monthly-archive'
+import type { CompactTimelineEntry, DegradationEvent, DegradationFollowThrough, MonthlyIncidentEntry, MonthlySecurityEntry, MonthlySecuritySummary } from './monthly-archive'
 import { isPubliclyVerifiedAlert, STALE_PUBLICATION_MS } from './security-monitor'
 import { derivedDayAlreadyBankedFromFeed } from './monthly-archive'
 import { resolveProbeId } from './probe'
@@ -254,6 +254,7 @@ export interface ProviderEvent {
   startedAt: string
   resolvedAt: string
   impact: MonthlyIncidentEntry['impact']
+  timeline?: CompactTimelineEntry[]
 }
 
 /** #1664 — one service's archived rows replaced with the provider's own record of the same event. */
@@ -307,6 +308,11 @@ export const ROW_REPLACEMENTS: Record<string, RowReplacement> = {
       startedAt: '2026-11-30T15:12:35.000Z',
       resolvedAt: '2026-12-01T16:29:05.000Z',
       impact: 'minor',
+      timeline: [
+        { at: '2026-11-30T15:12:35.000Z', stage: 'investigating', text: 'We are investigating a service degradation affecting outgoing webhooks and PRs not getting updated following new commits being pushed to remote branches.' },
+        { at: '2026-11-30T15:38:24.000Z', stage: 'monitoring' },
+        { at: '2026-12-01T16:29:05.000Z', stage: 'resolved' },
+      ],
     }],
   },
   '2026-09-fal': {
@@ -565,10 +571,12 @@ export function planRowReplacement(
   const next = entries.filter((e) => !drop.has(e.id))
   for (const e of spec.add) {
     if (next.some((k) => k.id === e.id)) return refuse(`added id collides with another row — ${e.id}`)
+    const timeline = mergeCompactTimelines(entries.find((k) => k.id === e.id)?.timeline, e.timeline ?? [])
     next.push({
       ...e,
       durationMin: parseDurationMin(formatDuration(new Date(e.startedAt), new Date(e.resolvedAt))),
       finalStatus: 'resolved',
+      ...(timeline.length ? { timeline } : {}),
     })
   }
   return {

@@ -661,6 +661,50 @@ describe('#1797 — a stuck row is re-added under its own id with the provider\'
   }
 })
 
+describe('#2033 — a replaced row keeps its update timeline', () => {
+  const window = monthWindow('2026-11')
+  const event = { id: 'a', title: 'API errors', startedAt: '2026-11-30T15:00:00.000Z', resolvedAt: '2026-12-01T16:00:00.000Z', impact: 'minor' as const }
+  const investigating = { at: '2026-11-30T15:00:00.000Z', stage: 'investigating' as const, text: 'Investigating.' }
+  const monitoring = { at: '2026-11-30T15:30:00.000Z', stage: 'monitoring' as const }
+  const resolved = { at: '2026-12-01T16:00:00.000Z', stage: 'resolved' as const }
+  const stored: MonthlyIncidentEntry = {
+    id: 'a', title: 'API errors', startedAt: event.startedAt, resolvedAt: null,
+    durationMin: 0, finalStatus: 'monitoring', impact: 'minor', timeline: [investigating, monitoring],
+  }
+  const plan = (add: RowReplacement['add'], row: MonthlyIncidentEntry = stored) => {
+    const svc: Record<string, unknown> = { incidentList: [row], officialUptime: null }
+    const archive: PatchableArchive = { services: { cursor: { ...svc, ...figuresFrom('cursor', svc, [row], window) } } }
+    const { changes, refusals } = planRowReplacement(archive, window, { period: '2026-11', service: 'cursor', source: 's', remove: [row.id], add })
+    expect(refusals).toEqual([])
+    return changes[0].keptList as MonthlyIncidentEntry[]
+  }
+
+  it('carries the removed row\'s timeline when the spec names none', () => {
+    expect(plan([event])[0].timeline).toEqual([investigating, monitoring])
+  })
+
+  it('merges the spec\'s updates into the removed row\'s', () => {
+    expect(plan([{ ...event, timeline: [investigating, resolved] }])[0].timeline).toEqual([investigating, monitoring, resolved])
+  })
+
+  it('does not give a different id the removed row\'s timeline', () => {
+    expect(plan([{ ...event, id: 'b' }])[0]).not.toHaveProperty('timeline')
+  })
+
+  it('the 2026-11 Cursor correction restores the timeline of a row that lost it', () => {
+    const spec = ROW_REPLACEMENTS['2026-11-cursor']
+    const { id, title, startedAt, resolvedAt, impact } = spec.add[0]
+    const bare: MonthlyIncidentEntry = { id, title, startedAt, resolvedAt, impact, durationMin: 1517, finalStatus: 'resolved' }
+    const row = plan(spec.add, bare)[0]
+    expect(row.timeline?.map((t) => [t.at, t.stage, 'text' in t])).toEqual([
+      ['2026-11-30T15:12:35.000Z', 'investigating', true],
+      ['2026-11-30T15:38:24.000Z', 'monitoring', false],
+      ['2026-12-01T16:29:05.000Z', 'resolved', false],
+    ])
+    expect(row.durationMin).toBe(1517)
+  })
+})
+
 describe('#2042 — a row whose provider start moved to the previous month is moved with it', () => {
   const leave = ROW_REPLACEMENTS['2026-10-deepgram-moved']
   const enter = ROW_REPLACEMENTS['2026-09-deepgram-moved']
