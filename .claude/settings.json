@@ -44,6 +44,12 @@
             "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/step35-verify-gate.mjs\"",
             "timeout": 10,
             "statusMessage": "Enforcing step-3.5 local-verify gate (#657)..."
+          },
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/repro-gate.mjs\"",
+            "timeout": 10,
+            "statusMessage": "Checking a cited reviewer reproduction (#2102)..."
           }
         ]
       },
