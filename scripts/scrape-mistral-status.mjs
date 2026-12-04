@@ -263,6 +263,9 @@ const V3_BAR_NO_DATA = 'bg-dove-grey-5'
 const V3_BAR_PARTIAL = 'bg-tangerine-9'
 /** Impacted bar colour → the tooltip status words it may carry (#1851). */
 const V3_IMPACT_BARS = { [V3_BAR_IMPACTED]: ['Impacted', 'Major outage'], [V3_BAR_PARTIAL]: ['Partial outage', 'Degraded performance'] }
+// #2108 — the page draws `Major outage` and `Impacted` in one colour, so a `Major outage` day is sent
+// under the class `rootlySegmentImpact` (worker/src/parsers/rootly.ts) reads as major, not the drawn one.
+const SENT_MAJOR_CLASS = 'bg-red-500'
 const MINUTES_PER_DAY = 1440
 
 /** "July 24, 2026 Impacted 1h 5m Related …" → the day, its status word and its downtime; null without a duration after the status. */
@@ -297,7 +300,7 @@ export function readV3Chart(card) {
     if (!day || !V3_IMPACT_BARS[cls].includes(day.status)) return
     days.push({
       date: day.date,
-      segments: [{ cls, width: Math.min(100, (day.minutes / MINUTES_PER_DAY) * 100) }],
+      segments: [{ cls: day.status === 'Major outage' ? SENT_MAJOR_CLASS : cls, width: Math.min(100, (day.minutes / MINUTES_PER_DAY) * 100) }],
       label: bar.titles.join(' | '),
     })
   })
