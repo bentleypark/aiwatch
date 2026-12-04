@@ -342,3 +342,35 @@ describe('maintenanceDescription (#1405)', () => {
     expect(maintenanceDescription([{ text: '   ', at: null }, { text: 42, at: null }])).toBeUndefined()
   })
 })
+
+describe('HTML line breaks in update bodies', () => {
+  // Incident 4vb3myg6142y at https://www.githubstatus.com/api/v2/incidents.json, read 2026-12-05.
+  const BODY = '<br />We are investigating elevated error rates affecting requests to the MAI-Code-2 model. Some users may experience failed requests or temporary service unavailability.<br />Our engineering team is actively investigating the issue and working to restore normal service. We will provide updates as more information becomes available.<br />'
+  const parse = (body: string) => parseIncidents({ incidents: [{
+    id: '4vb3myg6142y', name: 'Disruption with some GitHub services', status: 'resolved', impact: 'minor',
+    created_at: '2026-12-02T12:37:00.000Z', resolved_at: '2026-12-02T12:53:00.000Z',
+    incident_updates: [{ status: 'monitoring', body, created_at: '2026-12-02T12:40:36.916Z' }],
+  }] } as never)[0].timeline[0].text
+
+  it('become newlines, with none left at the ends', () => {
+    expect(parse(BODY)).toBe('We are investigating elevated error rates affecting requests to the MAI-Code-2 model. Some users may experience failed requests or temporary service unavailability.\nOur engineering team is actively investigating the issue and working to restore normal service. We will provide updates as more information becomes available.')
+  })
+
+  it.each(['a<br>b', 'a<br/>b', 'a<BR />b'])('%s', (body) => {
+    expect(parse(body)).toBe('a\nb')
+  })
+
+  it('leaves other angle-bracket text as the provider wrote it', () => {
+    // https://status.cerebras.ai/api/v2/incidents.json, read 2026-12-05.
+    expect(parse("We've deployed the fix and<affected service> is now recovering.")).toBe("We've deployed the fix and<affected service> is now recovering.")
+  })
+
+  it('a body holding only breaks has no text', () => {
+    expect(parse('<br />')).toBeNull()
+  })
+
+  it('a maintenance note carries no break tag', () => {
+    expect(maintenanceDescription([{ text: 'Window starts.<br />Expect errors.<br />', at: '2026-12-02T01:00:00Z' }])).toBe('Window starts. Expect errors.')
+    expect(maintenanceDescription([{ text: 'Older note', at: '2026-12-01T01:00:00Z' }, { text: '<br />', at: '2026-12-02T01:00:00Z' }])).toBe('Older note')
+  })
+})
