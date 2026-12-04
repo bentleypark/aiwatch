@@ -8,7 +8,7 @@
 
 import type { ProbeDailyData, ProbeFailureCounts } from './probe-archival'
 import { summariesFromDailyData } from './probe-archival'
-import type { ServiceStatus, Incident, ServiceConfig, ProbeSummary, TimelineEntry } from './types'
+import type { BadgeComponentStatus, ServiceStatus, Incident, ServiceConfig, ProbeSummary, TimelineEntry } from './types'
 import { firstUpdate } from './prediction-snapshot'
 import { calculateAIWatchScore, classifyProbe, mergeImpactWindows } from './score'
 import type { AIWatchScore } from './score'
@@ -25,7 +25,7 @@ import { readIncidentHistory, summarizeAccuracy, type AccuracyStats, type Incide
 import { readSuppressionsFresh, readSuppressionsFreshOrNull, isSuppressedByIdTitle, type SuppressionEntry } from './suppression'
 import { readOverridesFresh, applyDurationOverridesCounted, type DurationOverride, type OverrideMatches } from './overrides'
 import { compareWithRecoveryBaseline, type BaselineComparison } from './recovery-baseline'
-import { kvPut, isNonReliabilityAdvisory } from './utils'
+import { kvPut, isNonReliabilityAdvisory, worstBadgeComponentStatus } from './utils'
 import { diffPrunedIncidents, appendWithdrawn, type WithdrawnIncident } from './withdrawn'
 import { recordWithdrawalsPruned } from './withdrawal-log'
 
@@ -85,6 +85,8 @@ export interface MonthlyIncidentEntry {
   crossEventKey?: string
   /** #1922 — sticky: this incident was kept on the card at least once by `keepCarriedOpenIncidents`. */
   keptAfterComponentRecovery?: true
+  /** #2105 — worst `Incident.badgeComponentStatus` seen; never cleared. */
+  badgeComponentStatus?: BadgeComponentStatus
   /** #2033 — every live sighting's `compactTimeline`, merged by `mergeCompactTimelines`. */
   timeline?: CompactTimelineEntry[]
   // #975 — consecutive accumulation runs this UNRESOLVED entry has been confidently missing from the
@@ -878,6 +880,8 @@ export function accumulateMonthlyIncidents(
           else delete existingDetail.zeroLengthRecord
           if (inc.crossEventKey) existingDetail.crossEventKey = inc.crossEventKey // #1859
           if (inc.keptAfterComponentRecovery) existingDetail.keptAfterComponentRecovery = true
+          const filed = worstBadgeComponentStatus(existingDetail.badgeComponentStatus, inc.badgeComponentStatus)
+          if (filed) existingDetail.badgeComponentStatus = filed
           if (inc.autoMonitor && !existingDetail.autoMonitor) {
             existingDetail.autoMonitor = true
             existingDetail.title = inc.title
@@ -929,6 +933,7 @@ export function accumulateMonthlyIncidents(
         ...(inc.zeroLengthRecord ? { zeroLengthRecord: true } : {}), // #1480 — so it is not told the #1390 story on read
         ...(inc.crossEventKey ? { crossEventKey: inc.crossEventKey } : {}), // #1859
         ...(inc.keptAfterComponentRecovery ? { keptAfterComponentRecovery: true as const } : {}),
+        ...(inc.badgeComponentStatus ? { badgeComponentStatus: inc.badgeComponentStatus } : {}),
         ...(timeline ? { timeline } : {}),
       })
 
@@ -1626,8 +1631,8 @@ export function computeMonthlyScore(
     status: e.finalStatus,
     // #1021 — down-classify a non-reliability advisory (usage-limits/quota/billing/…) to null impact here
     // too, so the monthly Score excludes it (calculateAIWatchScore filters impact == null per #707/#261)
-    // over the SAME title-keyed population aggregateIncidentDurations excludes from downtime. Keyed on the
-    // TITLE, not stored impact: a REBUILD of a pre-#1021 month (stored impact 'minor') — or an advisory
+    // over the SAME population aggregateIncidentDurations excludes from downtime. Keyed on the
+    // classifier, not stored impact: a REBUILD of a pre-#1021 month (stored impact 'minor') — or an advisory
     // open across the deploy boundary, whose stored 'minor' a later live null never overwrites
     // (accumulateMonthlyIncidents nullish-coalesces impact) — would otherwise drop the advisory from
     // downtime yet still count it in the Score, an internally-contradictory report (the Codex June case).
@@ -1995,10 +2000,10 @@ export function aggregateIncidentDurations(
   // #1021 — EXCLUDE non-reliability advisories (usage-limits / quota / billing / deprecation / model-access,
   // no outage signal) from the downtime aggregates: they carry a duration but are NOT availability downtime,
   // so summing one inflates totalDowntimeMin / longestIncidentMin (Codex's June "Usage Limits Depleting
-  // Faster Than Expected" 72h was 79% of its archived downtime). Keyed on the TITLE classifier
+  // Faster Than Expected" 72h was 79% of its archived downtime). Keyed on the shared classifier
   // (isNonReliabilityAdvisory — the same one the live path uses to down-classify impact→null for the Score),
   // NOT on `impact == null`: null is also the lazy default for plain informational entries, and a REBUILD of
-  // stored data may carry a pre-down-classification `minor` impact — the title is the stable signal. An
+  // stored data may carry a pre-down-classification `minor` impact. An
   // OUTAGE_SIGNAL term in the title always wins, so a real fault is never dropped. countedCount → avg.
 
   let total = 0
@@ -2034,7 +2039,7 @@ export function aggregateIncidentDurations(
       excludedDerivedMin += d
       continue
     }
-    if (isNonReliabilityAdvisory(e.title ?? '')) continue
+    if (isNonReliabilityAdvisory(e)) continue
     // #1390 — an anchored row lands in the DIVISOR while contributing 0 to the numerator, which is the
     // exact corruption the block above argues against for day buckets. Its duration is unknown, not
     // zero. So: out of `countedCount` and `longest`, and — like a day bucket — still added to `total`,

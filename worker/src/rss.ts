@@ -531,7 +531,7 @@ function itemXml(
   const lead = mergedAlertName([service.name, ...coAffected], [service.provider || service.name, ...coAffectedEntries.map((e) => e.provider)])
   // The Discord alert's title shapes (alerts.ts). #1106 — "Withdrawn" never "Resolved": the event word
   // is the whole point of the item.
-  const isAdvisory = isNonReliabilityAdvisory(inc.title)
+  const isAdvisory = isNonReliabilityAdvisory(inc)
   const event = isWithdrawn ? (opts.republished ? 'Incident Entry Changed' : 'Incident Withdrawn')
     : isResolved ? (isAdvisory ? 'Advisory cleared' : `Incident Resolved${inc.duration ? ` (${inc.duration})` : ''}`)
     : isAdvisory ? 'Advisory' : 'New Incident'
@@ -565,14 +565,19 @@ function itemXml(
  * Rare and arguably informative ("still active on claude.ai"); the alternative — an incident-scoped guid
  * — would re-post the entire feed on deploy (every guid changes), which is worse churn. Left as-is.
  */
-export function dedupeSharedIncidents<T extends { incident: { id: string }; kind: ItemKind }>(entries: T[]): T[] {
-  const seen = new Set<string>()
+export function dedupeSharedIncidents<T extends { incident: { id: string; title?: string; badgeComponentStatus?: Incident['badgeComponentStatus'] }; kind: ItemKind }>(entries: T[]): T[] {
+  const at = new Map<string, number>()
   const out: T[] = []
   for (const e of entries) {
     const key = `${e.incident.id}:${e.kind}`
-    if (seen.has(key)) continue
-    seen.add(key)
-    out.push(e)
+    const i = at.get(key)
+    if (i === undefined) {
+      at.set(key, out.length)
+      out.push(e)
+    } else if (isNonReliabilityAdvisory(out[i].incident) && !isNonReliabilityAdvisory(e.incident)) {
+      // #2105 — the primary keeps its place (and guid); the verdict follows the copy that is an outage.
+      out[i] = { ...out[i], incident: e.incident }
+    }
   }
   return out
 }

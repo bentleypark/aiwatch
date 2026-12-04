@@ -775,14 +775,14 @@ const ROOTLY_DEFAULT_IMPACT = 'minor' as const
 /** #1557 — the impact a Rootly incident is SCORED at. Applied by the live and monthly Score only, never
  *  to the published list: the accumulator refreshes a stored impact with `inc.impact ?? stored`, so a
  *  default there would overwrite a `major` the chart gave while the day was still in its window. */
-export function rootlyScoringImpact(inc: { impact?: Incident['impact']; title?: string }): Incident['impact'] {
+export function rootlyScoringImpact(inc: Pick<Partial<Incident>, 'impact' | 'title' | 'badgeComponentStatus'>): Incident['impact'] {
   if (inc.impact != null) return inc.impact
-  return isNonReliabilityAdvisory(inc.title ?? '') ? null : ROOTLY_DEFAULT_IMPACT
+  return isNonReliabilityAdvisory(inc) ? null : ROOTLY_DEFAULT_IMPACT
 }
 
 /** The impact the monthly Score weighs an archived row at (#1663 shares it with the Notable Incidents ranking). */
-export function monthlyScoredImpact(inc: { impact?: Incident['impact']; title?: string }, rootlyFeed: boolean | undefined): Incident['impact'] {
-  if (isNonReliabilityAdvisory(inc.title ?? '')) return null
+export function monthlyScoredImpact(inc: Pick<Partial<Incident>, 'impact' | 'title' | 'badgeComponentStatus'>, rootlyFeed: boolean | undefined): Incident['impact'] {
+  if (isNonReliabilityAdvisory(inc)) return null
   return rootlyFeed ? rootlyScoringImpact(inc) : (inc.impact ?? null)
 }
 

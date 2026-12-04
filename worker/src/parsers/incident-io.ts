@@ -2,7 +2,7 @@
 
 import { unescapeJsString, decodeJsonString, JSON_STRING_CHAR } from './js-string'
 import type { TimelineEntry, Incident, DailyImpactLevel } from '../types'
-import { maintenanceDescription, maintenanceInScope, withDescription, type StatuspageResponse } from './statuspage'
+import { type FiledComponentStatus, maintenanceDescription, maintenanceInScope, withDescription, type StatuspageResponse } from './statuspage'
 import { fetchTracked, formatDuration, isTimeOrderImpossible, type FetchTracker } from '../utils'
 import { INCIDENT_IO_STATUS_WEIGHTS } from './impact-weights'
 import { weightedDowntimeSeconds, startOfTodayUTC, type OutageInterval } from './uptime-interval'
@@ -376,6 +376,13 @@ export function computeIncidentIoUptime(
 // Component statuses in the RSC use incident.io's vocabulary (operational / degraded_performance /
 // partial_outage / full_outage / under_maintenance). We EMIT the Atlassian vocabulary the rest of the
 // pipeline (normalizeStatus, parseIncidents) expects.
+
+export function incidentIoFiledStatuses(html: string): FiledComponentStatus[] {
+  return (parseIncidentIoImpacts(html) ?? []).flatMap((i) =>
+    i.status_page_incident_id && i.component_id
+      ? [{ incidentId: i.status_page_incident_id, componentId: i.component_id, status: ioComponentStatusToAtlassian(i.status) }]
+      : [])
+}
 
 /** Rank incident.io component statuses so a worst-of can pick the most severe. Higher = worse. */
 const IO_STATUS_RANK: Record<string, number> = {

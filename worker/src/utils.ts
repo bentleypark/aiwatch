@@ -1,6 +1,6 @@
 // Shared utility functions for AIWatch Worker
 
-import type { Incident, PlacementSource, ServiceConfig, ServiceStatus } from './types'
+import type { BadgeComponentStatus, Incident, PlacementSource, ServiceConfig, ServiceStatus } from './types'
 import { isUnreadableStatus } from './status-verdict'
 
 const IMPACT_RANK: Record<string, number> = { critical: 3, major: 2, minor: 1 }
@@ -1305,8 +1305,27 @@ export const NON_RELIABILITY_RE =
   /export control|compliance|regulatory|revoke|revoked|revoking|suspend(?:ed|ing|s)?|deprecat|end[ -]of[ -]life|retir(?:e|ed|ing|ement)|sunset|discontinu|scheduled (?:maintenance|change)|usage limit|quota|deplet|billing|invoice/i
 export const OUTAGE_SIGNAL_RE =
   /error rate|elevated error|errors?|5xx|disruption|outage|partial outage|degraded|unable to|throttl|increased latency|timeouts?|failure|not responding|impair/i
-export function isNonReliabilityAdvisory(text: string): boolean {
-  return !!text && NON_RELIABILITY_RE.test(text) && !OUTAGE_SIGNAL_RE.test(text)
+// #2105 — the provider's filed component status overrides the title: `partial_outage` or worse always,
+// `degraded_performance` only when the title says a quota was exceeded. No status → title only.
+const QUOTA_EXCEEDED_RE = /quota exceeded/i
+export function isNonReliabilityAdvisory(inc: { title?: string; badgeComponentStatus?: BadgeComponentStatus }): boolean {
+  const { title, badgeComponentStatus: filed } = inc
+  if (!title || !NON_RELIABILITY_RE.test(title) || OUTAGE_SIGNAL_RE.test(title)) return false
+  if (filed === 'partial_outage' || filed === 'major_outage') return false
+  return !(filed === 'degraded_performance' && QUOTA_EXCEEDED_RE.test(title))
+}
+
+const BADGE_STATUS_RANK: Record<BadgeComponentStatus, number> = { degraded_performance: 1, partial_outage: 2, major_outage: 3 }
+
+/** #2105 — the worst impact among component statuses; anything that is not an impact is ignored. */
+export function worstBadgeComponentStatus(...statuses: Array<string | undefined>): BadgeComponentStatus | undefined {
+  let worst: BadgeComponentStatus | undefined
+  for (const s of statuses) {
+    if (!s || !Object.hasOwn(BADGE_STATUS_RANK, s)) continue
+    const status = s as BadgeComponentStatus
+    if (!worst || BADGE_STATUS_RANK[status] > BADGE_STATUS_RANK[worst]) worst = status
+  }
+  return worst
 }
 
 /** #1489 — Workers let one invocation hold 6 connections waiting for response headers and queue the
@@ -1559,7 +1578,7 @@ export function omitsTimeSeries(searchParams: URLSearchParams): boolean {
 export type SeverityKind = 'active' | 'resolved' | 'withdrawn'
 
 // Severity dot for the title + meta line (#467).
-export function severityEmoji(svc: Pick<ServiceStatus, 'status'>, inc: Pick<Incident, 'title' | 'impact'>, kind: SeverityKind): string {
+export function severityEmoji(svc: Pick<ServiceStatus, 'status'>, inc: Pick<Incident, 'title' | 'impact' | 'badgeComponentStatus'>, kind: SeverityKind): string {
   // #1106 — a withdrawal is neither an outage (🔴/🟡) nor a recovery (🟢): the record was retracted,
   // and we learned nothing about whether the service recovered. Neutral, ahead of every other branch
   // so no impact/status value can colour it into a claim we can't support.
@@ -1567,8 +1586,8 @@ export function severityEmoji(svc: Pick<ServiceStatus, 'status'>, inc: Pick<Inci
   const isResolved = kind === 'resolved'
   // #1021 — a non-reliability advisory (usage-limits/quota/…) is informational, not an outage severity, so
   // the public feed shows ℹ️ (matching the Discord/webhook "ℹ️ Advisory" reframe) instead of 🟡/🟢. Keyed
-  // on the title (OUTAGE_SIGNAL guard inside), so a real outage that reuses a quota word stays red/amber.
-  if (isNonReliabilityAdvisory(inc.title)) return 'ℹ️'
+  // on that classifier (OUTAGE_SIGNAL guard inside), so a real outage that reuses a quota word stays red/amber.
+  if (isNonReliabilityAdvisory(inc)) return 'ℹ️'
   if (isResolved) return '🟢'
   if (inc.impact === 'critical' || inc.impact === 'major' || svc.status === 'down') return '🔴'
   // #1233 — an unreadable source falls to ⚪, not to the 🟡 degradation claim. The feed is a PUSH

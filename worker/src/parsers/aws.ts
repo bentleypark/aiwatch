@@ -95,7 +95,7 @@ export function awsHealthImpact(typeCode: string, text = ''): 'minor' | 'major' 
   if (t.includes('informational') || t.includes('notification')) return 'minor'
   // #707 — a clear non-reliability advisory with NO outage signal is informational, not a reliability
   // incident: classify null so it's excluded from the AIWatch Score (uptime/incidents/recovery).
-  if (text && isNonReliabilityAdvisory(text)) return null
+  if (text && isNonReliabilityAdvisory({ title: text })) return null
   if (t.includes('operational_issue') || t.includes('disruption') || t.includes('outage')) return 'major'
   return null
 }

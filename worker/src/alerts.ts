@@ -549,6 +549,13 @@ export function joinedIncidentText(priorNames: string[], joinerName: string): st
   return `🔗 Already affecting ${sanitize(priorNames.join(', '))} — ${sanitize(joinerName)} was added to this incident later.`
 }
 
+/** #2105 — a shared incident is an advisory only if every grouped copy is one. */
+function preferOutageCopy(group: { inc: Incident; firstSvc: ScoredService }, inc: Incident, svc: ScoredService): void {
+  if (!isNonReliabilityAdvisory(group.inc) || isNonReliabilityAdvisory(inc)) return
+  group.inc = inc
+  group.firstSvc = svc
+}
+
 /**
  * Build incident alerts (new + resolved) from service data.
  * Does NOT check KV dedup — caller is responsible for filtering already-sent alerts.
@@ -622,6 +629,7 @@ export function buildIncidentAlerts(
       if (inc.status !== 'resolved' && inc.status !== 'monitoring' && !inc.retainedBridge && !inc.keptAfterComponentRecovery && !alertedNewMap.get(inc.id)?.has(svc.id)) {
         const existing = newIncidents.get(inc.id)
         if (existing) {
+          preferOutageCopy(existing, inc, svc)
           if (!existing.names.includes(svc.name)) existing.names.push(svc.name)
           if (!existing.ids.includes(svc.id)) existing.ids.push(svc.id)
           existing.providers.push(svc.provider)
@@ -631,6 +639,7 @@ export function buildIncidentAlerts(
       } else if (inc.status === 'resolved' && alertedNewMap.has(inc.id)) {
         const existing = resolvedIncidents.get(inc.id)
         if (existing) {
+          preferOutageCopy(existing, inc, svc)
           if (!existing.names.includes(svc.name)) existing.names.push(svc.name)
           if (!existing.ids.includes(svc.id)) existing.ids.push(svc.id)
           existing.providers.push(svc.provider)
@@ -649,11 +658,11 @@ export function buildIncidentAlerts(
     // impact:null upstream) is NOT an availability outage, so it must not go out with the red
     // "🔴 New Incident" outage framing or a "try X instead" fallback (recommending users abandon a service
     // over a quota notice). Reframe it informational: ℹ️ / blue / no fallback / no region switch. Keyed on
-    // the TITLE (same isNonReliabilityAdvisory the live down-classification + archive downtime use), NOT
+    // the classifier (the isNonReliabilityAdvisory the live down-classification + archive downtime use), NOT
     // impact==null — a mis-parsed null-impact REAL incident (status-determination.md footgun) keeps the
     // outage alert, the fail-safe direction. The dedup `key` is UNCHANGED, so the paired resolved alert
     // still matches.
-    const isAdvisory = isNonReliabilityAdvisory(inc.title)
+    const isAdvisory = isNonReliabilityAdvisory(inc)
     const regionText = isAdvisory ? undefined : buildRegionHint(firstSvc)
     // #641 — suppress the cross-service fallback when a region switch is offered: a region-specific
     // outage is solved by the cheaper same-provider region switch, so a full provider switch
@@ -721,7 +730,7 @@ export function buildIncidentAlerts(
     const displayName = mergedAlertName(names, providers)
     // #1021 — match the new-alert framing: an advisory "clears" (ℹ️ / blue), it doesn't "resolve" like an
     // outage, and its duration is not downtime so it is omitted (showing it would re-imply an outage).
-    const isAdvisory = isNonReliabilityAdvisory(inc.title)
+    const isAdvisory = isNonReliabilityAdvisory(inc)
     const durationText = inc.duration ? ` (${inc.duration})` : ''
     alerts.push({
       key: `alerted:res:${incId}`,

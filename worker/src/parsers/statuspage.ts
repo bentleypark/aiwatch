@@ -146,6 +146,15 @@ export function resolveComponentNames(inc: RawIncident): string[] {
   return recovered
 }
 
+/** One component status a provider filed on one incident, in the Atlassian vocabulary. */
+export interface FiledComponentStatus { incidentId: string; componentId: string; status: string }
+
+export function statuspageFiledStatuses(data: StatuspageResponse): FiledComponentStatus[] {
+  return (data.incidents ?? []).flatMap((inc) =>
+    (inc.incident_updates ?? []).flatMap((u) =>
+      (u.affected_components ?? []).map((c) => ({ incidentId: inc.id, componentId: c.code, status: c.new_status }))))
+}
+
 export function parseIncidents(data: StatuspageResponse): Incident[] {
   return (data.incidents ?? []).map((inc) => {
     const duration = inc.resolved_at
