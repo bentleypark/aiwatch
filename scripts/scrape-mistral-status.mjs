@@ -262,12 +262,12 @@ const V3_BAR_IMPACTED = 'bg-red-v2-12'
 const V3_BAR_NO_DATA = 'bg-dove-grey-5'
 const V3_BAR_PARTIAL = 'bg-tangerine-9'
 /** Impacted bar colour → the tooltip status words it may carry (#1851). */
-const V3_IMPACT_BARS = { [V3_BAR_IMPACTED]: ['Impacted'], [V3_BAR_PARTIAL]: ['Partial outage', 'Degraded performance'] }
+const V3_IMPACT_BARS = { [V3_BAR_IMPACTED]: ['Impacted', 'Major outage'], [V3_BAR_PARTIAL]: ['Partial outage', 'Degraded performance'] }
 const MINUTES_PER_DAY = 1440
 
 /** "July 24, 2026 Impacted 1h 5m Related …" → the day, its status word and its downtime; null without a duration after the status. */
 export function parseV3DayTooltip(text) {
-  const m = /^([A-Z][a-z]+ \d{1,2}, \d{4}) (Impacted|Partial outage|Degraded performance) (?:(\d+)h)? ?(?:(\d+)m)?(?: Related .+)?$/.exec(String(text ?? ''))
+  const m = /^([A-Z][a-z]+ \d{1,2}, \d{4}) (Impacted|Major outage|Partial outage|Degraded performance) (?:(\d+)h)? ?(?:(\d+)m)?(?: Related .+)?$/.exec(String(text ?? ''))
   if (!m || (m[3] === undefined && m[4] === undefined)) return null
   return { date: m[1], status: m[2], minutes: Number(m[3] ?? 0) * 60 + Number(m[4] ?? 0) }
 }
