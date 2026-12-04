@@ -390,8 +390,19 @@ test('a tangerine Partial outage or Degraded performance day reads as its minute
   }
 })
 
+// Read from https://status.mistral.ai on 2026-12-04: the Workflows API drew that day red with this word.
+const MAJOR = { kind: 'impacted', date: 'December 4, 2026', status: 'Major outage', text: '13m', titles: ['Elevated errors on Workflows API'] }
+
+test('a red Major outage day reads as its minutes under the red class', () => {
+  assert.deepEqual(parseV3DayTooltip('December 4, 2026 Major outage 13m Related Elevated errors on Workflows API'),
+    { date: 'December 4, 2026', status: 'Major outage', minutes: 13 })
+  const { chart, days, fetched } = v3Chart([BAR.clean, MAJOR])
+  assert.deepEqual([chart.unreadBars, chart.impacted, fetched], [0, [1], 1])
+  assert.deepEqual(days[0].segments, [{ cls: 'bg-red-v2-12', width: (13 / 1440) * 100 }])
+})
+
 test('a status word drawn in the other colour is an impacted day this reader does not read', () => {
-  for (const bar of [{ ...BAR.short, kind: 'partial' }, { ...PARTIAL, kind: 'impacted' }]) {
+  for (const bar of [{ ...BAR.short, kind: 'partial' }, { ...PARTIAL, kind: 'impacted' }, { ...MAJOR, kind: 'partial' }]) {
     const { chart, days, fetched } = v3Chart([BAR.clean, bar])
     assert.deepEqual([chart.unreadBars, chart.impacted, days.length, fetched], [0, [1], 0, 0])
   }
