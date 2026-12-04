@@ -521,7 +521,8 @@ export interface RootlyUptimeComponent {
  * so a Rootly day weighs the same as an Atlassian or incident.io day (#259/#1006).
  *
  * Returns null on an unrecognized class. v3 draws an `Impacted` day `bg-red-v2-12`, which carries no
- * severity of its own, so that class reads as `ROOTLY_DEFAULT_IMPACT` (#1557). A `Partial outage` or
+ * severity of its own, so that class reads as `ROOTLY_DEFAULT_IMPACT` (#1557). The scraper sends a
+ * `Major outage` day as `bg-red-500` (#2108). A `Partial outage` or
  * `Degraded performance` day is `bg-tangerine-9` (#1851), the partial/degraded weight. Any other class is not
  * guessed: calling a third one healthy
  * would understate downtime and calling it major would overstate it, so the caller treats the day as

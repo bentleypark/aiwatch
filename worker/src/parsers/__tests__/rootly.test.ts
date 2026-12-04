@@ -1018,6 +1018,32 @@ describe('#1381 the gate accepts what the scraper actually emits', () => {
   })
 })
 
+describe("#2108 a v3 day's status word decides its weight", () => {
+  it.each([
+    ['Major outage', 'major', 1.0],
+    ['Impacted', 'minor', 0.3],
+  ] as const)('a red "%s" day is %s in the day, the daily seconds, the calendar and the incident', async (word, impact, weight) => {
+    const { readV3Chart, buildUptimeEntry } = await import('../../../../scripts/scrape-mistral-status.mjs')
+    const title = 'Elevated errors on Workflows API'
+    const { chart, days, fetched } = readV3Chart({
+      id: 'c1',
+      bars: [{
+        cls: 'h-full w-full rounded-v2-xs bg-red-v2-12',
+        text: `December 4, 2026 ${word} 13m Related ${title}`,
+        statuses: [word],
+        titles: [title],
+      }],
+    })
+    const now = Date.parse('2026-12-04T12:00:00.000Z')
+    const up = computeRootlyUptime([buildUptimeEntry(chart, days, fetched) as RootlyUptimeComponent], ['c1'], now)
+    expect(up.days['2026-12-04'][0].impact).toBe(impact)
+    expect(rootlyTodayWeightedOutageSec(up, now)).toBe(Math.round(13 * 60 * weight))
+    expect(rootlyDayImpactMap(up.days)).toEqual({ '2026-12-04': impact })
+    const incident = { id: 'i1', title, startedAt: '2026-12-04T10:17:00.000Z', impact: null } as Incident
+    expect(attachRootlyImpact([incident], up, '2026-11-04').incidents[0].impact).toBe(impact)
+  })
+})
+
 // ── untitled incidents (#1471) ───────────────────────────────────────────────────────
 // Mistral published `/incidents/b0a485d8-…` (2026-09-21 22:12 UTC) with an empty `<h2>`. Read
 // positionally, the line after "Back" was the start-date subtitle, so the incident's NAME became
