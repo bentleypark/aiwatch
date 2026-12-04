@@ -6,6 +6,8 @@ export interface TimelineEntry {
   at: string
 }
 
+export type BadgeComponentStatus = 'degraded_performance' | 'partial_outage' | 'major_outage'
+
 export interface Incident {
   id: string
   title: string
@@ -33,6 +35,9 @@ export interface Incident {
   // two may come from different sources (e.g. `parsers/aws.ts` writes AWS REGIONS into
   // `componentNames`, which have no component id at all).
   componentIds?: string[]
+  /** #2105 — worst status the provider filed for this incident on a badge-group component, over its
+   *  history. Set only when the title alone reads as an advisory (`isNonReliabilityAdvisory`). */
+  badgeComponentStatus?: BadgeComponentStatus
   startedAt: string
   /** #1338 — one xAI event across the SpaceXSI API and Grok cards (`xaiCrossEventKey`). */
   crossEventKey?: string

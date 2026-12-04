@@ -140,7 +140,7 @@ export function hasActiveIncident(s: FallbackCandidate): boolean {
   // for Replicate specifically (EXCLUDE_FALLBACK membership, checked elsewhere) — not a durable
   // reason, so excluded here directly rather than relying on that list never changing (round-9
   // structural pass, #1384).
-  return (s.incidents ?? []).some(i => i.status !== 'resolved' && !i.retainedBridge && !isNonReliabilityAdvisory(i.title ?? ''))
+  return (s.incidents ?? []).some(i => i.status !== 'resolved' && !i.retainedBridge && !isNonReliabilityAdvisory(i))
 }
 
 // #859 — a specialized non-LLM API sub-tier only recommends its OWN tier. Cross-tier fill (fill top-2

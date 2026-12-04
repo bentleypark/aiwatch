@@ -3,13 +3,13 @@
 import type { Incident, ServiceStatus, ServiceComponent, ServiceConfig, DailyImpactLevel, FeedDepthGap } from './types'
 export type { ServiceStatus } from './types'
 import { recordParseFailure, type ScrapeLegParseFailure, type StatuspageParseFailure } from './parse-failure-log'
-import { fetchTracked, createFetchTracker, launchOrderOf, type FetchTracker, type FetchRunStats, formatDuration, markZeroLengthResolvedIncidentsUnknown, normalizeIncidentTimes, trackFetchFailure, resetFetchFailure, trackComponentMiss, resetComponentMiss, trackPartialResolve, trackUptimeReading, UPTIME_MISSING_ALERT_MS, kvPut, isNonReliabilityAdvisory, readTrackingState, writeTrackingStateIfChanged, worstUnresolvedImpact, type StatusSourceReadFailure, type TrackingStateBlob } from './utils'
+import { fetchTracked, createFetchTracker, launchOrderOf, type FetchTracker, type FetchRunStats, formatDuration, markZeroLengthResolvedIncidentsUnknown, normalizeIncidentTimes, trackFetchFailure, resetFetchFailure, trackComponentMiss, resetComponentMiss, trackPartialResolve, trackUptimeReading, UPTIME_MISSING_ALERT_MS, kvPut, isNonReliabilityAdvisory, worstBadgeComponentStatus, readTrackingState, writeTrackingStateIfChanged, worstUnresolvedImpact, type StatusSourceReadFailure, type TrackingStateBlob } from './utils'
 import { MISTRAL_ACTIVE_OVERLAY_KV_KEY, isStorableOverlayIncident, readOverlayResolutions } from './mistral-public-api'
 import { isProbeHealthy, isProbeFailing, detectConsecutiveSpikes, applyProbeLatency, type ProbeSnapshot } from './probe'
 import { readSuppressions, applySuppressions } from './suppression'
 import { buildUpstreamFeeds, UPSTREAM_FEEDS, type UpstreamCandidate } from './upstream-feed'
 import { platformStatusKey, type PlatformStatus } from './platform-monitor'
-import { type StatuspageResponse, type UptimeTimelines, type UptimeDataResult, normalizeStatus, parseIncidents, parseScheduledMaintenances, parseUptimeData, computeUptimeData, hasLazyUptimeShowcase } from './parsers/statuspage'
+import { type StatuspageResponse, type UptimeTimelines, type UptimeDataResult, normalizeStatus, parseIncidents, parseScheduledMaintenances, parseUptimeData, computeUptimeData, hasLazyUptimeShowcase, statuspageFiledStatuses } from './parsers/statuspage'
 import { readThroughUptimeShowcase } from './uptime-showcase'
 import {
   MISTRAL_FEED_KV_KEY, isStorableRootlyFeed, normalizeRootlyIncidents,
@@ -19,7 +19,7 @@ import {
 } from './parsers/rootly'
 import { parseFlashdutyFeed, DEEPSEEK_FEED_KV_KEY, DEEPSEEK_FEED_SOFT_STALE_S, type StoredFlashdutyFeed } from './parsers/flashduty'
 import { fetchIncidentIoProxyHtml } from './parsers/incident-io-proxy'
-import { computeIncidentIoUptime, parseIncidentIoAllComponentUptimes, parseIncidentIoReportedUptime, parseIncidentIoReportedDays, parseIncidentIoComponentImpacts, attachIncidentIoComponentNames, attachIncidentIoComponentIds, enrichIncidentIoText, parseIncidentIoGlobalPage, parseIncidentIoScheduledMaintenances, correctIncidentIoImpossibleTimes, preferEarlierImpactStart, parseIncidentIoPageStructure, applyIncidentIoPageStructure } from './parsers/incident-io'
+import { computeIncidentIoUptime, parseIncidentIoAllComponentUptimes, parseIncidentIoReportedUptime, parseIncidentIoReportedDays, parseIncidentIoComponentImpacts, attachIncidentIoComponentNames, attachIncidentIoComponentIds, enrichIncidentIoText, parseIncidentIoGlobalPage, parseIncidentIoScheduledMaintenances, correctIncidentIoImpossibleTimes, preferEarlierImpactStart, parseIncidentIoPageStructure, applyIncidentIoPageStructure, incidentIoFiledStatuses } from './parsers/incident-io'
 import { type GCloudIncident, parseGCloudIncidents } from './parsers/gcloud'
 import {
   AISTUDIO_ENDPOINT,
@@ -2031,6 +2031,19 @@ export function withoutReferenceOnlyWindows<W extends { componentNames: string[]
   return windows.filter((w) => !(w.componentNames.length > 0 && w.componentNames.every((n) => names.has(n))))
 }
 
+/** #2105 — file each advisory-titled incident's worst status on this badge group, from the Statuspage
+ *  update history and the incident.io page's `component_impacts`. Reads neither unless a title needs it. */
+function attachBadgeComponentStatus(incidents: Incident[], badgeIds: string[], data: StatuspageResponse, html: string | undefined): Incident[] {
+  if (badgeIds.length === 0 || !incidents.some((i) => isNonReliabilityAdvisory({ title: i.title }))) return incidents
+  const filed = [...statuspageFiledStatuses(data), ...(html ? incidentIoFiledStatuses(html) : [])]
+    .filter((f) => badgeIds.includes(f.componentId))
+  return incidents.map((inc) => {
+    if (!isNonReliabilityAdvisory({ title: inc.title })) return inc
+    const worst = worstBadgeComponentStatus(...filed.filter((f) => f.incidentId === inc.id).map((f) => f.status))
+    return worst ? { ...inc, badgeComponentStatus: worst } : inc
+  })
+}
+
 /** The component ids this service's badge is scoped to (#970 helper) — `statusComponentIds` when set,
  *  else the single `statusComponentId`, else none (a `statusComponent`-name-only service). */
 function badgeGroupIds(config: ServiceConfig): string[] {
@@ -3119,6 +3132,8 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
         }
         incidents = tagged
       }
+
+      incidents = attachBadgeComponentStatus(incidents, badgeGroupIds(config), rawIncData ?? summaryData, uptimeHtml)
 
       let filtered = filterIncidents(incidents, config)
 
@@ -4367,7 +4382,7 @@ export async function recordProbeSuppression(kv: KVNamespace, svcId: string, dat
  *     "Advisory", no fallback), so the Discord alert, the Slack/RSS feed, and the #486 user webhooks (which
  *     all inherit the alert object) no longer frame a quota notice as a red "🔴 New Incident" outage;
  *     and the outage-promotion tooling skips it via the shared `isNonOutageAlert` predicate — the #778
- *     operator phone push included, since #1184. That reframing is title-keyed
+ *     operator phone push included, since #1184. That reframing is keyed on `isNonReliabilityAdvisory`
  *     in alerts.ts (not this null impact), so a mis-parsed null-impact REAL incident keeps the outage alert.
  *     Flap/hold (`isFlapNotice`) is unchanged (both `minor` and `null` fall through to the title-shape test,
  *     which a usage-limit title does not match).
@@ -4377,7 +4392,7 @@ export async function recordProbeSuppression(kv: KVNamespace, svcId: string, dat
  * fault is never hidden (the false-positive that would HIDE an outage is the dangerous direction).
  */
 export function downclassifyAdvisoryIncidents(services: ServiceStatus[]): ServiceStatus[] {
-  const isAdvisory = (i: Incident) => i.impact != null && isNonReliabilityAdvisory(i.title ?? '')
+  const isAdvisory = (i: Incident) => i.impact != null && isNonReliabilityAdvisory(i)
   const downclassify = (list: Incident[]) => list.map((i) => (isAdvisory(i) ? { ...i, impact: null } : i))
   return services.map((svc) => {
     const beyond = svc.incidentsBeyondFeed
@@ -4522,6 +4537,7 @@ export function carriedIncidentTags(entry: MonthlyIncidentEntry): Partial<Incide
     ...(entry.zeroLengthRecord ? { zeroLengthRecord: true } : {}),
     ...(entry.crossEventKey ? { crossEventKey: entry.crossEventKey } : {}),
     ...(entry.keptAfterComponentRecovery ? { keptAfterComponentRecovery: true as const } : {}),
+    ...(entry.badgeComponentStatus ? { badgeComponentStatus: entry.badgeComponentStatus } : {}),
   }
 }
 

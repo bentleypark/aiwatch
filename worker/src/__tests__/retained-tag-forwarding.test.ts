@@ -71,6 +71,7 @@ describe('#1390 — every qualifying tag survives the archive → live round tri
       durationMin: 0, finalStatus: 'resolved', impact: 'major',
       autoMonitor: true, derived: 'status_history', derivedDay: '2026-09-05', startUnknown: true,
       zeroLengthRecord: true, crossEventKey: 'xai:53g239', keptAfterComponentRecovery: true,
+      badgeComponentStatus: 'partial_outage',
       missedRuns: 2, // internal bookkeeping — must NOT reach the live incident
       timeline: [{ at: '2026-09-05T07:09:00Z', stage: 'resolved', text: 'Resolved' }],
     } as unknown as MonthlyIncidentEntry
