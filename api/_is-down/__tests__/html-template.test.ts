@@ -956,9 +956,7 @@ describe('renderRegionRecommendation', () => {
     expect(renderRegionRecommendation(null, 'mistral')).toBe('')
   })
 
-  it('returns empty string when hasRegionSpecific is false (global incident path)', () => {
-    // Global-incident fallback marks every region as affected but with hasRegionSpecific=false.
-    // Recommending a region in that state would be misleading — the renderer must skip.
+  it('returns empty string when hasRegionSpecific is false', () => {
     const rec = mkRegionRec({ hasRegionSpecific: false })
     expect(renderRegionRecommendation(rec, 'pinecone')).toBe('')
   })

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
+import { SERVICE_REGIONS, regionStatusOf } from '../regionStatus'
 import { API_TIER, getFallbacks, getGroupedFallbacks, getGroupedFallbacksExcludingRegionSwitchable, hasRegionSwitch, shouldShowFallback, hasActiveIncident, SERVICE_CATEGORIES, ALL_SERVICE_IDS, categoryRankOf, SERVICE_IDS_BY_CATEGORY, outboundReferralUrl, SERVICE_SITE_URL, EXCLUDE_FALLBACK, isSpecializedSubTier, CAPABILITY_TIER, COMPONENT_CAPABILITY, CAPABILITY_PROVIDERS } from '../constants'
 
 // #646 — the Overview renders one section per SERVICE_CATEGORIES bucket (llm/agents/voice/inference/
@@ -668,10 +669,7 @@ describe('shouldShowFallback (#454 status-based modal gate)', () => {
 })
 
 describe('region-switch fallback suppression (#641)', () => {
-  // #973 — these cases used openai as the "region-switchable" vehicle, which was the bug: openai
-  // is region-AWARE (we can see which region broke) but not region-SWITCHABLE (the caller cannot
-  // pick a region). Pinecone is genuinely switchable, so it now carries the positive cases, and
-  // openai carries the new negative one.
+  // #973 — Pinecone is genuinely switchable, so it carries the positive cases.
   const regionInc = { id: 'pc-r', title: 'errors', status: 'investigating', componentNames: ['AWS us-east-1'] }
 
   describe('hasRegionSwitch', () => {
@@ -681,11 +679,15 @@ describe('region-switch fallback suppression (#641)', () => {
     it('is false for a non-region-aware service (no SERVICE_REGIONS entry)', () => {
       expect(hasRegionSwitch({ id: 'mistral', incidents: [{ id: 'm', title: 'errors', status: 'investigating' }] })).toBe(false)
     })
-    it('is false for a region-AWARE but non-switchable service (#973)', () => {
-      // openai has a SERVICE_REGIONS map but is absent from REGION_SWITCHABLE → recommendedRegion
-      // is null → no region link, and the cross-service fallback is NOT suppressed.
-      const oaiInc = { id: 'oai-r', title: 'errors', status: 'investigating', componentNames: ['us-east-1'] }
-      expect(hasRegionSwitch({ id: 'openai', incidents: [oaiInc] })).toBe(false)
+    it('is false for a region-aware service outside REGION_SWITCHABLE (#973)', () => {
+      SERVICE_REGIONS['not-switchable'] = [{ key: 'r1', label: 'R1' }, { key: 'r2', label: 'R2' }]
+      try {
+        const inc = { id: 'ns-r', title: 'errors in r1', status: 'investigating' }
+        expect(regionStatusOf({ id: 'not-switchable', incidents: [inc] }).incidentRegions.map((r) => r.key)).toEqual(['r1'])
+        expect(hasRegionSwitch({ id: 'not-switchable', incidents: [inc] })).toBe(false)
+      } finally {
+        delete SERVICE_REGIONS['not-switchable']
+      }
     })
     it('is false when there is no ongoing incident (pinecone is not always-show)', () => {
       expect(hasRegionSwitch({ id: 'pinecone', incidents: [] })).toBe(false)
@@ -714,17 +716,6 @@ describe('region-switch fallback suppression (#641)', () => {
       expect(cats).not.toContain('api')   // pinecone (region-switchable) excluded → no api group
       // Contrast: without the exclusion the api group WOULD appear (proves it's the suppression, not absence)
       expect(getGroupedFallbacks([pinecone, cursor], services).map(g => g.category)).toContain('api')
-    })
-
-    it('KEEPS the fallback for a region-aware but non-switchable service (#973)', () => {
-      // The regression this issue fixed: openai's unusable region link suppressed the one action
-      // the reader could actually take. With no region switch, the api fallback group must appear.
-      const oaiInc = { id: 'oai-r', title: 'errors', status: 'investigating', componentNames: ['us-east-1'] }
-      const openai = { id: 'openai', category: 'api', provider: 'OpenAI', status: 'degraded', incidents: [oaiInc] }
-      const services = [openai, op('claude', 'api', 'Anthropic', 95), op('gemini', 'api', 'Google', 90)]
-
-      const cats = getGroupedFallbacksExcludingRegionSwitchable([openai], services).map(g => g.category)
-      expect(cats).toContain('api')
     })
 
     it('returns [] for a non-array input', () => {

@@ -374,7 +374,7 @@ export function getGroupedFallbacks(affected, allServices) {
 /**
  * #641 — whether a service already has an actionable region-switch recommendation. Mirrors the
  * ActionBanner `regionRecs` filter + the is-down `renderRegionRecommendation` render condition.
- * NOTE: the web predicate intentionally OMITS `hasGlobalIncident` (a coexisting global outage) —
+ * NOTE: the web predicate intentionally OMITS `hasGlobalIncident` (a coexisting incident that matches no tracked region) —
  * matching how the region link itself is rendered on the web surfaces. The Worker's `buildRegionHint`
  * additionally guards `hasGlobalIncident`, so Discord is marginally stricter; that asymmetry is
  * pre-existing in the region-link logic and inherited here, not introduced by #641.

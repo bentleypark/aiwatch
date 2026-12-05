@@ -50,7 +50,7 @@ Visit **[ai-watch.dev](https://ai-watch.dev)** — no signup required. Updated e
 - **Mobile responsive** — Sidebar overlay, mobile action bar
 - **AIWatch Score** — Composite reliability score combining uptime, incidents, recovery time, and probe-based responsiveness ([how it works](https://ai-watch.dev/methodology#score))
 - **RTT degradation detection** — counted from AIWatch's direct API probes, with how many were not on the status page at the time (Discord daily summary + monthly report; what is counted: [/methodology](https://ai-watch.dev/methodology#detection)). A detection is a signal, not a confirmed outage
-- **Regional availability** — Per-region incident status for SpaceXSI, Gemini, OpenAI with switch recommendation
+- **Regional availability** — Per-region incident status, with a switch recommendation where the provider lets you pick a region
 - **Smart alerts** — Discord alerts for degraded/down status with anti-flapping, incident suppression, and recovery duration
 - **Offline UI** — Graceful error state when API is unreachable (production only)
 - **Is X Down SEO pages** — every monitored service except Bedrock / Azure OpenAI, with dynamic OG images (PNG), share buttons, AIWatch rank (matches dashboard with tied-rank display), and fallback recommendations

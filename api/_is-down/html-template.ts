@@ -1263,8 +1263,7 @@ ${n.peers.map((u) => upstreamRow(u, displayName, n.fromId, 'shared_cause_link'))
 export function renderRegionRecommendation(rec: RegionStatusResult | null, slug: string): string {
   if (!rec) return ''
   // Three skip conditions, same as ActionBanner (#422 Phase 1):
-  //   - hasRegionSpecific=false → global incident hit every region; recommending
-  //     a region would be misleading
+  //   - hasRegionSpecific=false → no incident names a tracked region
   //   - allDown → no healthy region to switch to
   //   - !recommendedRegion → defensive, same as allDown in practice
   if (!rec.hasRegionSpecific || rec.allDown || !rec.recommendedRegion) return ''
