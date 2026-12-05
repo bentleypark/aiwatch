@@ -315,6 +315,26 @@ export const ROW_REPLACEMENTS: Record<string, RowReplacement> = {
       ],
     }],
   },
+  '2026-11-xai': {
+    period: '2026-11',
+    service: 'xai',
+    source: 'https://status.x.ai/feed.xml read 2026-12-05: guid ps_665a368941fa8b5a "[Grok API: Chat (Global, api.x.ai)] API Document Search Outage", Status RESOLVED, Resolved 2026-11-27T18:21:22Z; dropped by the xai filter until #2116 (#2117)',
+    remove: [],
+    add: [{
+      id: 'xai-evt:1jcu6l5',
+      title: '[Grok API: Chat (Global, api.x.ai)] API Document Search Outage',
+      startedAt: '2026-11-27T04:26:05.000Z',
+      resolvedAt: '2026-11-27T18:21:22.000Z',
+      impact: 'major',
+      timeline: [
+        { at: '2026-11-27T04:26:05.000Z', stage: 'investigating', text: 'API document search (/v1/documents/search) is currently down and returning errors. We are actively investigating and will share an update as soon as we have more information.' },
+        { at: '2026-11-27T05:47:13.000Z', stage: 'investigating' },
+        { at: '2026-11-27T16:31:07.000Z', stage: 'investigating' },
+        { at: '2026-11-27T17:19:00.000Z', stage: 'monitoring' },
+        { at: '2026-11-27T18:21:22.000Z', stage: 'resolved' },
+      ],
+    }],
+  },
   '2026-09-fal': {
     period: '2026-09',
     service: 'fal',
