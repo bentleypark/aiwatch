@@ -17,10 +17,6 @@
 // outages. Geographic affinity / RTT-aware ranking is out of scope for Phase 1.
 
 export const SERVICE_REGIONS = {
-  xai: [
-    { key: 'us-east-1', label: 'US (us-east-1)' },
-    { key: 'eu-west-1', label: 'EU (eu-west-1)' },
-  ],
   gemini: [
     { key: 'us-central1', label: 'US Central (us-central1)' },
     { key: 'europe-west1', label: 'Europe West (europe-west1)' },
@@ -60,7 +56,7 @@ export const SERVICE_REGIONS = {
 // so they all fall silent and `getGroupedFallbacksExcludingRegionSwitchable` serves the
 // cross-service fallback instead — an action the reader CAN take. The per-region status list keeps
 // rendering: "us-east-1 is the one that's down" is useful even when you can't leave it.
-export const REGION_SWITCHABLE = new Set(['xai', 'gemini', 'azureopenai', 'bedrock', 'pinecone'])
+export const REGION_SWITCHABLE = new Set(['gemini', 'azureopenai', 'bedrock', 'pinecone'])
 
 // Every entry must land the reader ON the region list for that service — not merely resolve.
 // A retired doc path that 301s to an unrelated guide still returns 200, so reachability proves
@@ -68,8 +64,6 @@ export const REGION_SWITCHABLE = new Set(['xai', 'gemini', 'azureopenai', 'bedro
 // "Create an index"). Verify the landing page in a real browser before adding or changing a URL;
 // no verified region doc → no entry, and the card/banner simply omits the link.
 //
-// xai has NO entry (#560): xAI removed its regional-endpoints doc page (docs.x.ai/docs/regions
-// → 404, no live replacement in the current docs nav).
 // chatgpt had an entry but never a SERVICE_REGIONS map, so regionStatusOf returned null before
 // reading it — the URL never rendered anywhere. Removed (#973).
 // (api/_is-down/region-status.ts mirrors all of this; region-status-sync.test.ts pins the pair.)

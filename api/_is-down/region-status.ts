@@ -52,10 +52,6 @@ export type RegionStatusResult = {
 // resolves to. Convention: cluster regions by cloud provider (AWS first, then
 // Azure, then GCP) so a same-cloud fallback is the natural default.
 export const SERVICE_REGIONS: Record<string, RegionDef[]> = {
-  xai: [
-    { key: 'us-east-1', label: 'US (us-east-1)' },
-    { key: 'eu-west-1', label: 'EU (eu-west-1)' },
-  ],
   gemini: [
     { key: 'us-central1', label: 'US Central (us-central1)' },
     { key: 'europe-west1', label: 'Europe West (europe-west1)' },
@@ -90,7 +86,7 @@ export const SERVICE_REGIONS: Record<string, RegionDef[]> = {
 // does not imply region-SWITCHABLE. Enforced once, in
 // `recommendedRegion` below — every recommendation surface already guards on `!recommendedRegion`.
 // Mirrors src/utils/regionStatus.js (#973).
-export const REGION_SWITCHABLE = new Set(['xai', 'gemini', 'azureopenai', 'bedrock', 'pinecone'])
+export const REGION_SWITCHABLE = new Set(['gemini', 'azureopenai', 'bedrock', 'pinecone'])
 
 // Every entry must land the reader ON the region list for that service — not merely resolve; a
 // retired path that 301s to an unrelated guide still returns 200 (#973). The Edge omits the docs
