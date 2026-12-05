@@ -95,6 +95,22 @@ describe('parseRssIncidents impact mapping (#564)', () => {
   })
 })
 
+describe('parseXaiRssIncidents update text (#2121)', () => {
+  it('keeps an update body that spans a newline, beside one that does not', () => {
+    const xml = `<rss><channel><item><title>[Grok API: Chat (Global, api.x.ai)] API Document Search Outage</title>` +
+      `<guid>ps_665a368941fa8b5a</guid>` +
+      `<description><![CDATA[` +
+      `<div><p><strong>Fri, 27 Nov 2026 16:31:07 GMT</strong></p><h3>Investigating</h3><p>Working closely with our providers for this service.\nAiming to resolve within the hour.</p></div>` +
+      `<div><p><strong>Fri, 27 Nov 2026 05:47:13 GMT</strong></p><h3>Investigating</h3><p>Document search on the API is currently unavailable.</p></div>` +
+      `]]></description></item></channel></rss>`
+    const [inc] = parseXaiRssIncidents(xml)
+    expect(inc.timeline.map((t) => [t.at, t.text])).toEqual([
+      ['2026-11-27T05:47:13.000Z', 'Document search on the API is currently unavailable.'],
+      ['2026-11-27T16:31:07.000Z', 'Working closely with our providers for this service.\nAiming to resolve within the hour.'],
+    ])
+  })
+})
+
 describe('parseXaiRssIncidents impact mapping (#564)', () => {
   it('maps the xAI incident title to a non-null impact', () => {
     const xml = `<rss><channel><item><title>[API] Elevated error rates</title>` +

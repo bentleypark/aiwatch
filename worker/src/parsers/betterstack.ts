@@ -190,7 +190,7 @@ export function parseXaiRssIncidents(xml: string): Incident[] {
     const timeline: TimelineEntry[] = updateBlocks.flatMap((block) => {
       const dateMatch = block.match(/<strong>(.*?)<\/strong>/)
       const titleMatch = block.match(/<h3>(.*?)<\/h3>/)
-      const textMatch = block.match(/<p>(?!<strong>)(.*?)<\/p>/g)
+      const textMatch = block.match(/<p>(?!<strong>)([\s\S]*?)<\/p>/g)
       if (!dateMatch) return []
       const parsedDate = new Date(dateMatch[1])
       if (isNaN(parsedDate.getTime())) return []
