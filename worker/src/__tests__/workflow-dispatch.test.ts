@@ -3,7 +3,6 @@ import {
   buildWorkflowDispatchRequest,
   maybeDispatchWorkflow,
   DEEPSEEK_DISPATCH_CONFIG,
-  MISTRAL_DISPATCH_CONFIG,
 } from '../workflow-dispatch'
 
 describe('buildWorkflowDispatchRequest (#629/#1395)', () => {
@@ -17,25 +16,6 @@ describe('buildWorkflowDispatchRequest (#629/#1395)', () => {
     expect(h['X-GitHub-Api-Version']).toBe('2022-11-28')
     expect(h['User-Agent']).toBeTruthy() // GitHub API rejects requests without one
     expect(JSON.parse(init.body as string)).toEqual({ ref: 'main' })
-  })
-
-  it('targets a different workflow file for a different consumer', () => {
-    const { url } = buildWorkflowDispatchRequest('tok-123', 'mistral-feed.yml')
-    expect(url).toBe('https://api.github.com/repos/bentleypark/aiwatch/actions/workflows/mistral-feed.yml/dispatches')
-  })
-})
-
-describe('DEEPSEEK_DISPATCH_CONFIG / MISTRAL_DISPATCH_CONFIG (#1395)', () => {
-  it('use distinct cooldown keys — a shared key would make one workflow dispatch suppress the other', () => {
-    expect(DEEPSEEK_DISPATCH_CONFIG.cooldownKey).not.toBe(MISTRAL_DISPATCH_CONFIG.cooldownKey)
-  })
-
-  it('Mistral does not back off past its normal cadence on failure (that cadence already IS the target, not a back-off to shorten further)', () => {
-    expect(MISTRAL_DISPATCH_CONFIG.failCooldownS).toBe(MISTRAL_DISPATCH_CONFIG.cooldownS)
-  })
-
-  it('DeepSeek keeps its pre-#1395 longer failure back-off, unchanged', () => {
-    expect(DEEPSEEK_DISPATCH_CONFIG.failCooldownS).toBeGreaterThan(DEEPSEEK_DISPATCH_CONFIG.cooldownS)
   })
 })
 
@@ -96,52 +76,7 @@ describe('maybeDispatchWorkflow (#629/#1395)', () => {
   it('#1395 — a thrown fetch still sets the fail-cooldown, so a network blip cannot escalate every */5 tick into a re-attempt forever', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('network') }))
     const kv = mockKV()
-    await maybeDispatchWorkflow({ GH_DISPATCH_TOKEN: 't', STATUS_CACHE: kv as unknown as KVNamespace }, MISTRAL_DISPATCH_CONFIG)
-    expect(kv.put).toHaveBeenCalledWith(MISTRAL_DISPATCH_CONFIG.cooldownKey, '1', { expirationTtl: MISTRAL_DISPATCH_CONFIG.failCooldownS })
-  })
-
-  describe('two consumers sharing one KV (#1395)', () => {
-    it('dispatching DeepSeek does not put Mistral in cooldown, and vice versa', async () => {
-      vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 204 })))
-      const kv = mockKV()
-
-      await maybeDispatchWorkflow({ GH_DISPATCH_TOKEN: 't', STATUS_CACHE: kv as unknown as KVNamespace }, DEEPSEEK_DISPATCH_CONFIG)
-      expect(kv._store.has(DEEPSEEK_DISPATCH_CONFIG.cooldownKey)).toBe(true)
-      expect(kv._store.has(MISTRAL_DISPATCH_CONFIG.cooldownKey)).toBe(false)
-
-      // Mistral's own call still fires — it isn't suppressed by DeepSeek's just-set cooldown.
-      const fetchSpy = vi.mocked(fetch)
-      fetchSpy.mockClear()
-      await maybeDispatchWorkflow({ GH_DISPATCH_TOKEN: 't', STATUS_CACHE: kv as unknown as KVNamespace }, MISTRAL_DISPATCH_CONFIG)
-      expect(fetchSpy).toHaveBeenCalledOnce()
-      expect(fetchSpy.mock.calls[0][0]).toContain('/actions/workflows/mistral-feed.yml/dispatches')
-      expect(kv._store.has(MISTRAL_DISPATCH_CONFIG.cooldownKey)).toBe(true)
-    })
-
-    it('Mistral being in cooldown does not block DeepSeek', async () => {
-      const fetchSpy = vi.fn(async (_url: string, _opts?: RequestInit) => new Response(null, { status: 204 }))
-      vi.stubGlobal('fetch', fetchSpy)
-      const kv = mockKV({ [MISTRAL_DISPATCH_CONFIG.cooldownKey]: '1' })
-
-      await maybeDispatchWorkflow({ GH_DISPATCH_TOKEN: 't', STATUS_CACHE: kv as unknown as KVNamespace }, DEEPSEEK_DISPATCH_CONFIG)
-      expect(fetchSpy).toHaveBeenCalledOnce()
-      expect(fetchSpy.mock.calls[0][0]).toContain('/actions/workflows/deepseek-feed.yml/dispatches')
-    })
-  })
-
-  describe('MISTRAL_DISPATCH_CONFIG', () => {
-    it('dispatches + sets a 13min cooldown on HTTP 204', async () => {
-      vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 204 })))
-      const kv = mockKV()
-      await maybeDispatchWorkflow({ GH_DISPATCH_TOKEN: 't', STATUS_CACHE: kv as unknown as KVNamespace }, MISTRAL_DISPATCH_CONFIG)
-      expect(kv.put).toHaveBeenCalledWith(MISTRAL_DISPATCH_CONFIG.cooldownKey, '1', { expirationTtl: 13 * 60 })
-    })
-
-    it('on failure, backs off to the SAME cooldown as success — not further (#1397: 13min is already the normal cadence, not a back-off)', async () => {
-      vi.stubGlobal('fetch', vi.fn(async () => new Response('bad', { status: 401 })))
-      const kv = mockKV()
-      await maybeDispatchWorkflow({ GH_DISPATCH_TOKEN: 't', STATUS_CACHE: kv as unknown as KVNamespace }, MISTRAL_DISPATCH_CONFIG)
-      expect(kv.put).toHaveBeenCalledWith(MISTRAL_DISPATCH_CONFIG.cooldownKey, '1', { expirationTtl: 13 * 60 })
-    })
+    await maybeDispatchWorkflow({ GH_DISPATCH_TOKEN: 't', STATUS_CACHE: kv as unknown as KVNamespace }, DEEPSEEK_DISPATCH_CONFIG)
+    expect(kv.put).toHaveBeenCalledWith(DEEPSEEK_DISPATCH_CONFIG.cooldownKey, '1', { expirationTtl: DEEPSEEK_DISPATCH_CONFIG.failCooldownS })
   })
 })

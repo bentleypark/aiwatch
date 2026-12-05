@@ -620,7 +620,7 @@ export interface ServiceConfig {
   // Atlassian mirror) keeping incidentSourceStale. Pairs with incidentSourceStale (the fallback).
   flashdutyFeed?: boolean
   // #1381 — the service's live status comes from a browser-rendered ROOTLY page pushed to KV by the
-  // mistral-feed Action. Distinct from `flashdutyFeed` in the wall it works around, which is why it
+  // mistral-reader Worker. Distinct from `flashdutyFeed` in the wall it works around, which is why it
   // is a separate flag rather than a shared "fed" boolean: DeepSeek's page blocks on TLS fingerprint
   // (any browser context clears it, so that Action runs headless), while Rootly's Cloudflare managed
   // challenge only a HEADED browser under xvfb has ever gotten past. #1510 — headed does not reliably

@@ -60,7 +60,7 @@ describe('#1650 — Mistral feed expiry and the #500 alert', () => {
     expect(send).toHaveBeenCalledTimes(1)
     const embed = (send.mock.calls[0] as unknown as [string, { description: string }])[1]
     expect(embed.description).toContain('Mistral API')
-    expect(embed.description).toContain('Observed: Rootly scrape feed (KV, pushed by its GitHub Action) absent.')
+    expect(embed.description).toContain('Observed: Rootly scrape feed (KV, pushed by the mistral-reader Worker) absent.')
     expect(embed.description).not.toContain('configured status-page URL')
   })
 

@@ -2313,7 +2313,7 @@ export function mistralFeedResolvedIds(raw: string | null, nowMs: number): Set<s
   return new Set(normalizeRootlyIncidents(decoded.stored.feed).incidents.filter((i) => i.status === 'resolved').map((i) => i.id))
 }
 
-// #1381 — read the browser-rendered Rootly feed (pushed to KV by the mistral-feed Action) and
+// #1381 — read the browser-rendered Rootly feed (pushed to KV by mistral-reader) and
 // normalize it into a ServiceStatus.
 //
 // Mistral is feed-ONLY: there is no apiUrl mirror to fall back to, because the Cloudflare managed
@@ -2714,8 +2714,8 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
     // #618 — DeepSeek: prefer the browser-rendered Flashduty feed cached in KV by the scraper Action.
     // Fresh feed supersedes the frozen Atlassian mirror and clears incidentSourceStale; missing/
     // expired feed falls through to the apiUrl path below (which keeps the stale flag from base).
-    // #1381 — Mistral: the Rootly page is unreadable server-side, so the only source is the feed the
-    // Action pushes. Feed-only (no apiUrl mirror), so this branch resolves the absent case itself
+    // #1381 — Mistral: the Rootly page is unreadable server-side, so the only source is the pushed
+    // feed. Feed-only (no apiUrl mirror), so this branch resolves the absent case itself
     // rather than falling through to the challenged statusUrl below.
     if (config.rootlyFeed && kv) {
       const fed = await readRootlyStatus(kv, config, base, now)
@@ -2727,7 +2727,7 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
       await trackFetchFailure(trackingStore, kv, config.id, undefined, undefined, fed.failure)
       // `base` says `operational`, which for a feed-ONLY service would publish a green pill for a service we
       // have no reading of at all — so expiry against the 3h TTL is a realistic state to handle,
-      // rather than a corner (see `workflow-dispatch.ts` for how this feed is triggered).
+      // rather than a corner.
       // #1510 Slice 2 — before falling back to `unknown`, check whether the public API's cron-written
       // active-incident overlay has something in-scope to say.
       const { overlay, resolved } = await readMistralActiveOverlay(kv, config, base, now)

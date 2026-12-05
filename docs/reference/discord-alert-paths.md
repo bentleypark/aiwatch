@@ -236,7 +236,7 @@ Fires when the `*/5` cron has not run for 20+ min. On 2026-09-23 Cloudflare stop
 
 Fires when `failSince` shows a source has been unreadable for **1h+**. Amber (`0xe67e22`), deduped 24h in `alerted:fetch-persistent:{svcId}`, swept by `worker/src/persistent-failure.ts`.
 
-**#1650** — this includes Mistral's expired `mistral:feed` (the scrape Action has not stored a feed within its 3h TTL); before #1650 that path never armed `failSince`, so a multi-hour `unknown` sent nothing. Its alert reads "Observed: Rootly scrape feed (KV, pushed by its GitHub Action) absent." — the place to look is the `mistral-feed.yml` runs, not the status-page URL.
+**#1650** — this includes Mistral's expired `mistral:feed` (no scrape has been stored within its 3h TTL); before #1650 that path never armed `failSince`, so a multi-hour `unknown` sent nothing. Its alert reads "Observed: Rootly scrape feed (KV, pushed by the mistral-reader Worker) absent." — the place to look is the `mistral-reader` Worker logs, not the status-page URL.
 
 ### Mistral Rootly page contract changed — operator ops alert
 

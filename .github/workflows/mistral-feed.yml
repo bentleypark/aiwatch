@@ -19,19 +19,13 @@ name: Mistral status feed
 # No `playwright install`: the script drives the runner's preinstalled Chrome via `channel: 'chrome'`,
 # so there is no ~280MB browser download and no cache to keep warm.
 #
-# #1395/#1397 — in addition to the schedule below, the Worker's */5 cron also workflow_dispatches
-# this, on a 13min KV cooldown (MISTRAL_DISPATCH_CONFIG in worker/src/workflow-dispatch.ts — full
-# reasoning for the cooldown shape, and for why it differs from DEEPSEEK_DISPATCH_CONFIG's, is
-# there — not restated here).
+# Manual runs only. The scheduled reader is the `mistral-reader` Worker; run this when that one is
+# not getting through.
 
 on:
-  schedule:
-    - cron: '23 * * * *'      # also triggers independently of the Worker cron dispatch above;
-                              # off-the-hour to dodge GitHub's top-of-hour congestion.
-  workflow_dispatch: {}       # dispatched by the Worker cron, and
-                              # available for manual runs
+  workflow_dispatch: {}
 
-# A scheduled run and a dispatch must not double-push.
+# Two runs must not double-push.
 concurrency:
   group: mistral-feed
   cancel-in-progress: false
