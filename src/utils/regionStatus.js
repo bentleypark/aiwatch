@@ -26,12 +26,6 @@ export const SERVICE_REGIONS = {
     { key: 'europe-west1', label: 'Europe West (europe-west1)' },
     { key: 'asia-northeast1', label: 'Asia Northeast (asia-northeast1)' },
   ],
-  // openai is region-AWARE but not region-SWITCHABLE — see REGION_SWITCHABLE below (#973).
-  openai: [
-    { key: 'us-east-1', label: 'US East (us-east-1)' },
-    { key: 'us-west-2', label: 'US West (us-west-2)' },
-    { key: 'eu-central-1', label: 'Europe Central (eu-central-1)' },
-  ],
   azureopenai: [
     { key: 'East US 2', label: 'East US 2' },
     { key: 'Central US', label: 'Central US' },
@@ -60,14 +54,6 @@ export const SERVICE_REGIONS = {
 // Services whose regions the CALLER can actually choose. Being in SERVICE_REGIONS only means we can
 // tell which region an incident hit (region-aware); it does not mean the reader can move off it.
 //
-// openai is the counterexample that motivated this split (#973): its region keys were copied from
-// services.ts `incidentKeywords` — tokens that match region names OpenAI names in incident TEXT —
-// but the OpenAI API exposes no region endpoint (project-level data residency only). We rendered
-// "Switch region: OpenAI API → US West (us-west-2)" on three surfaces — advice nobody could act on —
-// and on a fourth path it silently suppressed the cross-service fallback the reader COULD act on.
-// xai is the mirror image: no doc page survives (#560) yet the switch is real (us-east-1.api.x.ai).
-// So switchability tracks neither SERVICE_REGIONS membership nor REGION_DOCS_URL membership.
-//
 // Enforced in ONE place — `recommendedRegion` below is null for a non-switchable service. Every
 // recommendation surface already guards on `!recommendedRegion` (Overview.jsx ActionBanner,
 // api/_is-down/html-template.ts, worker/src/alerts.ts buildRegionHint, constants.js hasRegionSwitch),
@@ -84,8 +70,6 @@ export const REGION_SWITCHABLE = new Set(['xai', 'gemini', 'azureopenai', 'bedro
 //
 // xai has NO entry (#560): xAI removed its regional-endpoints doc page (docs.x.ai/docs/regions
 // → 404, no live replacement in the current docs nav).
-// openai has NO entry (#973): "Production best practices" was never a region doc, and no
-// executable region switch exists — see the SERVICE_REGIONS comment above.
 // chatgpt had an entry but never a SERVICE_REGIONS map, so regionStatusOf returned null before
 // reading it — the URL never rendered anywhere. Removed (#973).
 // (api/_is-down/region-status.ts mirrors all of this; region-status-sync.test.ts pins the pair.)
@@ -96,10 +80,8 @@ export const REGION_DOCS_URL = {
   pinecone: 'https://docs.pinecone.io/guides/index-data/create-an-index#cloud-regions',
 }
 
-// Services whose region card is shown unconditionally — even when no ongoing
-// incident — because their component-tagged incidents already encode the
-// region (AWS RSS componentNames, Azure RSS componentNames). Without the
-// card the user has no way to confirm "AWS US East operational" at-a-glance.
+// Services whose region card is shown even when no incident is ongoing, so the
+// reader can confirm "AWS US East operational" at a glance.
 const ALWAYS_SHOW_REGIONS = new Set(['bedrock', 'azureopenai'])
 
 // ── Pure helpers ─────────────────────────────────────────────
@@ -132,8 +114,10 @@ export function regionTitleText(title) {
 
 // ── Main computation ─────────────────────────────────────────
 //
-// Returns `null` when there's nothing to render — either the service has no
-// region map, or it has no ongoing incidents AND isn't an always-show service.
+// Returns `null` when there's nothing to render — the service has no region map,
+// or no ongoing incident names a tracked region (an always-show service with no
+// ongoing incident at all still gets its all-OK list). An incident that names no
+// tracked region marks no region (#2114).
 // Callers can treat null as "skip the region UI" without further checks.
 //
 // Returns a result object otherwise with:
@@ -141,10 +125,9 @@ export function regionTitleText(title) {
 //   okRegions[]          — subset of regions with status 'ok'
 //   incidentRegions[]    — subset with status 'incident'
 //   hasRegionSpecific    — true if any region matched an incident title /
-//                          componentNames substring; false when we fell back
-//                          to the "global incident → mark all regions" path
+//                          componentNames substring
 //   hasGlobalIncident    — true if at least one ongoing incident matched NO
-//                          region (a whole-service outage). Distinct from
+//                          tracked region. Distinct from
 //                          !hasRegionSpecific: both a region-specific AND a
 //                          global incident can be ongoing at once (#422)
 //   allDown              — every defined region is in incident state
@@ -160,36 +143,17 @@ export function regionStatusOf(service, opts = {}) {
   if (!Array.isArray(regionDefs) || regionDefs.length === 0) return null
 
   const allIncidents = Array.isArray(service.incidents) ? service.incidents : []
-  // True when an incident names one of THIS service's tracked regions (title or
-  // componentNames substring) — same match the main loop uses below.
-  const mentionsRegion = (inc) => {
-    const t = regionTitleText(inc.title)
-    const comp = (inc.componentNames ?? []).map((n) => String(n).toLowerCase())
-    return regionDefs.some((r) => {
-      const k = r.key.toLowerCase()
-      return t.includes(k) || comp.some((n) => n.includes(k))
-    })
-  }
-
   // aistudio:-prefixed incidents come from the global direct Gemini API surface,
-  // which has no per-region breakdown — including them would trigger the
-  // "no region match → mark all regions affected" fallback and overstate the
-  // impact. Region breakdown only makes sense for Vertex (gcloud) feed entries
-  // whose titles include region keywords. See worker/src/services.ts (#310).
-  // Likewise FedRAMP (#693): an OpenAI FedRAMP incident (now surfaced under openai)
-  // is a compliance-isolated plane, NOT one of the tracked commercial regions
-  // (us-east-1/us-west-2/eu-central-1) — its region-less title would otherwise trip
-  // the global fallback and falsely paint all 3 commercial regions down. Excluded
-  // ONLY when it names no tracked region, so a (rare) "us-east-1 and FedRAMP …"
-  // incident still surfaces that real region instead of being silently dropped.
+  // which has no per-region breakdown; they stay out of `hasGlobalIncident` and
+  // `ongoingCount`. Region breakdown only makes sense for Vertex (gcloud) feed
+  // entries whose titles include region keywords. See worker/src/services.ts (#310).
   const ongoing = allIncidents.filter(
     (i) =>
       i &&
       typeof i.title === 'string' &&
       i.status !== 'resolved' &&
       typeof i.id === 'string' &&
-      !i.id.startsWith('aistudio:') &&
-      !(/fedramp/i.test(i.title) && !mentionsRegion(i)),
+      !i.id.startsWith('aistudio:'),
   )
 
   const alwaysShow = ALWAYS_SHOW_REGIONS.has(service.id)
@@ -202,12 +166,11 @@ export function regionStatusOf(service, opts = {}) {
   }
 
   let hasRegionSpecific = false
-  // True when at least one ongoing incident matched NO region key — i.e. a
-  // "global" incident affecting the whole service, not a single region. Tracked
+  // True when at least one ongoing incident matched NO region key. Tracked
   // per-incident (not just the aggregate `!hasRegionSpecific`) so the mixed case
   // — one region-specific incident PLUS one global incident — is detectable.
   // Region marking is intentionally left unchanged (SPA/Edge render identically);
-  // only consumers that must NOT recommend a region during a global outage
+  // only consumers that must NOT recommend a region while such an incident is ongoing
   // (Worker Discord hint, #422 Phase 2) read this flag. See buildRegionHint.
   let hasGlobalIncident = false
   for (const inc of ongoing) {
@@ -237,37 +200,12 @@ export function regionStatusOf(service, opts = {}) {
     if (!incMatched) hasGlobalIncident = true
   }
 
-  // Global-incident fallback — no region substring matched but we know
-  // something IS ongoing. Mark every region with the first incident's type.
-  // This is intentionally pessimistic: better to over-warn than under-warn
-  // when the upstream feed gives us no region signal.
-  //
-  // Gated by service status (#1149): if the component-aware service status is
-  // 'operational', component-level resolution has already determined this service's
-  // own capability is unaffected (e.g. OpenAI dropped the 'api' component from an
-  // open incident). Do not trip the pessimistic global fallback when the badge says
-  // operational.
-  // #1233 — an unreadable source (`unknown`) must not trip this: it is not a verdict about the service,
-  // and here it would paint EVERY region row `incident` — a global multi-region outage claim — directly
-  // beside the neutral "status source unreadable" note on the same page.
-  //
-  // Excluded by name rather than via `isDisplayAffected`, deliberately. That helper resolves a MISSING
-  // status to `operational`, which would silently drop the pre-existing pessimistic behaviour for a
-  // record with no status at all (caught by `regionStatus.test.js`). Mirrors the guard in the
-  // `api/_is-down/region-status.ts` hand-copy.
-  if (!hasRegionSpecific && ongoing.length > 0 && service.status !== 'operational' && service.status !== 'unknown') {
-    const globalType = classifyIncident(ongoing[0].title)
-    for (const r of regionDefs) {
-      status[r.key] = { status: 'incident', type: globalType }
-    }
-  }
-
   const regions = regionDefs.map((r) => ({ ...r, ...status[r.key] }))
   const okRegions = regions.filter((r) => r.status === 'ok')
   const incidentRegions = regions.filter((r) => r.status === 'incident')
   const allDown = okRegions.length === 0
 
-  if (incidentRegions.length === 0 && !alwaysShow) return null
+  if (incidentRegions.length === 0 && (!alwaysShow || ongoing.length > 0)) return null
 
   return {
     regions,

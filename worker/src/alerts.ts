@@ -491,14 +491,11 @@ export function buildSourceDeadEmbed(name: string, statusUrl: string, recovered:
  * Build the Discord region-switch hint for a new incident, or undefined when no
  * region recommendation applies. A region line is only useful when the outage is
  * region-specific AND at least one region is still healthy:
- *  - non-region-aware service (no SERVICE_REGIONS entry) → regionStatusOf returns null
- *  - global (non-region-specific) incident → hasRegionSpecific=false: cross-service
+ *  - regionStatusOf returns null, or hasRegionSpecific is false → cross-service
  *    fallback is the right guidance, not a region switch
  *  - every region hit (allDown) → no healthy region to recommend
- *  - a global incident coexisting with a region-specific one (hasGlobalIncident) →
- *    the whole service is affected, so a "healthy" region is not actually safe to
- *    recommend even though some regions look ok (#422 — would otherwise point
- *    operators at a region the global outage is also taking down)
+ *  - an incident matching no tracked region coexisting with a region-specific one
+ *    (hasGlobalIncident) → its reach is unknown, so no region is recommended (#422)
  */
 export function buildRegionHint(svc: ScoredService): string | undefined {
   const state = regionStatusOf(svc)

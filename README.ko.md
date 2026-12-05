@@ -49,7 +49,7 @@
 - **모바일 반응형** — 사이드바 오버레이, 모바일 액션 바
 - **AIWatch Score** — uptime, 인시던트, 복구 시간, probe 기반 응답성을 결합한 종합 신뢰도 점수 ([계산 방식](https://ai-watch.dev/methodology#score))
 - **RTT 저하 감지** — AIWatch의 직접 API probe로 집계하고, 그중 당시 상태 페이지에 없던 건수를 함께 표시 (Discord 일일 요약 + 월간 리포트; 무엇을 세는지는 [/methodology](https://ai-watch.dev/methodology#detection)). 감지는 신호일 뿐 확인된 장애가 아님
-- **리전별 가용성** — SpaceXSI, Gemini, OpenAI의 리전별 인시던트 상태 및 전환 추천
+- **리전별 가용성** — 리전별 인시던트 상태, 리전을 고를 수 있는 서비스는 전환 추천
 - **스마트 알림** — degraded/down 상태 Discord 알림 (anti-flapping + 인시던트 억제 + 복구 지속 시간)
 - **오프라인 UI** — API 연결 불가 시 안내 화면 (프로덕션 전용)
 - **Is X Down SEO 페이지** — Bedrock/Azure OpenAI를 제외한 모든 모니터링 대상, 동적 OG 이미지(PNG), 공유 버튼, AIWatch 순위 (대시보드와 동일한 동률 표기), 대체 서비스 추천

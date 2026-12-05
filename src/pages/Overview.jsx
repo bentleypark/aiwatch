@@ -740,8 +740,7 @@ export function ActionBanner({ services, setPage, t, lang }) {
   //
   // Skip when:
   //   • regionStatusOf returns null (no region map / no relevant incidents)
-  //   • hasRegionSpecific === false (global-incident fallback path — every
-  //     region marked affected; suggesting "switch region" would be misleading)
+  //   • hasRegionSpecific === false (no incident names a tracked region)
   //   • allDown — no OK region to recommend
   const regionRecs = []
   for (const svc of affected) {

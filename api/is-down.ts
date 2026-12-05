@@ -199,10 +199,9 @@ export default async function handler(req: Request) {
       console.error(`[is-down/${slug}] status fetch failed: ${statusFetch.reason}`)
     }
 
-    // Region recommendation (refs #422 Phase 2). regionStatusOf returns null
-    // when the service has no region map, no relevant incident, or every
-    // region is hit — the template's renderRegionRecommendation treats null
-    // as "skip the line entirely" so passing it directly is safe.
+    // Region recommendation (refs #422 Phase 2). The template's
+    // renderRegionRecommendation treats a null regionStatusOf result as "skip the
+    // line entirely" so passing it directly is safe.
     let regionRec: RegionStatusResult | null = null
     if (serviceData) {
       try {

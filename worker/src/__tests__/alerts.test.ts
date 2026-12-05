@@ -598,16 +598,8 @@ describe('region-switch hint (#422)', () => {
     expect(buildRegionHint(mistral)).toBeUndefined()
   })
 
-  it('buildRegionHint returns undefined for a region-AWARE but non-switchable service (#973)', () => {
-    // openai names regions in incident text but exposes no selectable region endpoint, so the
-    // Discord hint must stay silent — "📍 Try region: US West" was an unactionable instruction.
-    const openai = mockService({ id: 'openai', name: 'OpenAI API', status: 'degraded',
-      incidents: [inc({ id: 'o1', title: 'Elevated errors in us-east-1', status: 'investigating', startedAt: recentDate, impact: 'major' })] })
-    expect(buildRegionHint(openai)).toBeUndefined()
-  })
-
   it('buildRegionHint returns undefined for a global (non-region-specific) incident', () => {
-    // No region in title/components → every region marked down via fallback → allDown → no recommendation
+    // No region in title/components → regionStatusOf returns null → no recommendation
     const pinecone = mockService({ id: 'pinecone', name: 'Pinecone', status: 'down',
       incidents: [inc({ id: 'pc-global', title: 'Major outage', status: 'investigating', startedAt: recentDate, impact: 'critical' })] })
     expect(buildRegionHint(pinecone)).toBeUndefined()
@@ -677,33 +669,6 @@ describe('region-switch hint (#422)', () => {
     const globalAlert = buildIncidentAlerts([globalPinecone, turbopuffer], alertedMap(), NOW).find(a => a.key === 'alerted:new:pc-g')
     expect(globalAlert!.regionText).toBeUndefined()
     expect(globalAlert!.fallbackText).toContain('turbopuffer')
-  })
-
-  it('#973 keeps the cross-service fallback for a region-AWARE but non-switchable service', () => {
-    // The inverse of the case above, and the regression #973 fixed. OpenAI names us-east-1 in the
-    // incident, so the pre-#973 code offered "📍 Try region: US West (us-west-2)" — an endpoint the
-    // caller cannot select — AND suppressed the Claude fallback, which they CAN act on. Now the
-    // region hint is silent and the fallback survives.
-    const openai = mockService({ id: 'openai', name: 'OpenAI API', status: 'degraded', incidents: [
-      inc({ id: 'oai-r', title: 'Elevated errors', status: 'investigating', startedAt: recentDate, impact: 'major', componentNames: ['us-east-1'] }),
-    ] })
-    const claude = mockService({ id: 'claude', name: 'Claude API', provider: 'Anthropic', status: 'operational', aiwatchScore: 95 })
-    const alert = buildIncidentAlerts([openai, claude], alertedMap(), NOW).find(a => a.key === 'alerted:new:oai-r')
-    expect(alert).toBeDefined()
-    expect(alert!.regionText).toBeUndefined()
-    expect(alert!.fallbackText).toContain('Claude API')
-  })
-
-  it('#641 still shows the cross-service fallback for a GLOBAL (non-region) incident', () => {
-    // No region switch applies → the cross-service fallback is the only actionable alternative.
-    const openai = mockService({ id: 'openai', name: 'OpenAI API', status: 'down', incidents: [
-      inc({ id: 'oai-g', title: 'Major outage', status: 'investigating', startedAt: recentDate, impact: 'critical' }),
-    ] })
-    const claude = mockService({ id: 'claude', name: 'Claude API', provider: 'Anthropic', status: 'operational', aiwatchScore: 95 })
-    const alert = buildIncidentAlerts([openai, claude], alertedMap(), NOW).find(a => a.key === 'alerted:new:oai-g')
-    expect(alert).toBeDefined()
-    expect(alert!.regionText).toBeUndefined()        // global → no region hint
-    expect(alert!.fallbackText).toContain('Claude API') // fallback shown
   })
 
   it('mergeTogetherAlerts preserves regionText from the first merged alert', () => {
