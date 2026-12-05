@@ -114,3 +114,41 @@ describe('#2094 the cursor card publishes component names without the provider p
     expect(svc.scheduledMaintenances?.map((m) => m.componentNames)).toEqual([['Grok Build: iOS']])
   })
 })
+
+describe('#2094 the provider renaming the IDE component keeps the cursor badge and incident scope', () => {
+  const RENAMED = 'Grok Build: Desktop'
+  const rename = <T extends { id: string; name: string }>(list: T[]) =>
+    list.map((c) => (c.id === 'rflc60xp5jp2' ? { ...c, name: RENAMED } : c))
+  const renamedIncident = (id: string, status: string) => {
+    const inc = incidentOn(id, 'rflc60xp5jp2', status)
+    return {
+      ...inc,
+      components: rename(inc.components),
+      incident_updates: inc.incident_updates.map((u) => ({
+        ...u, affected_components: u.affected_components.map((a) => ({ ...a, name: RENAMED })),
+      })),
+    }
+  }
+  const fetchRenamed = (componentStatus: Record<string, string>, incidents: unknown[]) => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 200 })))
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const summary = {
+      status: { indicator: 'none', description: 'All Systems Operational' },
+      components: rename(COMPONENTS).map((c) => ({ ...c, status: componentStatus[c.id] ?? c.status })),
+      incidents,
+    }
+    return fetchService(cursor(), { summary: summary as never, incidents: { incidents } as never } as never, undefined, {})
+  }
+
+  it('an outage on the renamed component alone turns the badge and stays on the card', async () => {
+    const svc = await fetchRenamed({ rflc60xp5jp2: 'partial_outage' }, [renamedIncident('ps_desktop', 'partial_outage')])
+    expect(svc.status).not.toBe('operational')
+    expect(svc.incidents.map((i) => i.id)).toEqual(['ps_desktop'])
+    expect((svc.components ?? []).find((c) => c.id === 'rflc60xp5jp2')?.name).toBe('Desktop')
+  })
+
+  it('an incident still tagged with the old name stays on the card', async () => {
+    const svc = await fetchRenamed({ mwv1g9sc7kdh: 'degraded_performance' }, [incidentOn('ps_old', 'rflc60xp5jp2', 'degraded_performance')])
+    expect(svc.incidents.map((i) => i.id)).toEqual(['ps_old'])
+  })
+})
