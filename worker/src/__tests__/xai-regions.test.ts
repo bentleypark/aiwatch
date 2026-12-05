@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { XAI_REGION_RE, xaiRegionOf, xaiEventKey, collapseXaiRegionalIncidents, mergeXaiRegionalIncidents, xaiGrokSurfaceOf, xaiGrokEventKey, mergeXaiGrokSurfaceIncidents, xaiCrossEventKey } from '../xai-regions'
+import { XAI_REGION_RE, xaiRegionOf, xaiNamedRegionOf, xaiEventKey, collapseXaiRegionalIncidents, mergeXaiRegionalIncidents, xaiGrokSurfaceOf, xaiGrokEventKey, mergeXaiGrokSurfaceIncidents, xaiCrossEventKey } from '../xai-regions'
 import { filterIncidents, SERVICES } from '../services'
 import type { Incident } from '../types'
 
@@ -896,3 +896,45 @@ describe('xaiCrossEventKey (#1338)', () => {
     expect(xaiCrossEventKey('Models outage', AT)).not.toBe(xaiCrossEventKey('Enterprise Voice Degraded', AT))
   })
 })
+
+describe('#2116 — `[Grok API: …]` / `[Grok: …]` tags', () => {
+  it.each([
+    ['[Grok API: Chat (Global, api.x.ai)] API model outage', 'Chat (Global)', 'Global'],
+    ['[Grok API: Chat (US, us.api.x.ai)] API model outage', 'Chat (US)', 'US'],
+    ['[Grok API: Chat] API model outage', 'Chat', null],
+    ['[Grok API: Imagine] API model outage', 'Imagine', null],
+  ])('%s → tag %s, region %s', (title, tag, region) => {
+    expect(xaiRegionOf(title)).toBe(tag)
+    expect(xaiNamedRegionOf(title)).toBe(region)
+    expect(xaiEventKey(title)).toBe('API model outage')
+  })
+
+  it.each([
+    ['[Grok: grok.com] Grok Degradation', 'grok.com'],
+    ['[Grok: iOS] Grok Degradation', 'iOS'],
+    ['[Grok Bot] API model outage', null],
+    ['[Grok Build: Cloud Agents] Elevated errors', null],
+    ['[Grok API: Chat] API model outage', null],
+  ])('surface of %s is %s', (title, surface) => {
+    expect(xaiGrokSurfaceOf(title)).toBe(surface)
+  })
+
+  it('a product-only group merges without a regions suffix', () => {
+    const inc = (id: string, title: string): Incident => ({ id, title, status: 'resolved', impact: 'major', startedAt: '2026-12-04T21:52:00.000Z', resolvedAt: '2026-12-04T22:30:00.000Z', duration: '38m', timeline: [] })
+    const out = mergeXaiRegionalIncidents([inc('a', '[Grok API: Chat] Model outage'), inc('b', '[Grok API: Imagine] Model outage')])
+    expect(out.map((i) => i.title)).toEqual(['[API] Model outage'])
+  })
+
+  it.each([
+    ['[Grok API: Chat (Global, api.x.ai)] API model outage', 'xai'],
+    ['[Grok API: Voice] Enterprise Voice Degraded', 'xai'],
+    ['[Grok: grok.com] API model outage', 'grok'],
+    ['[Grok Bot] API model outage', null],
+    ['[Grok Build: Cloud Agents] API errors', null],
+  ])('%s lands on %s only', (title, card) => {
+    const inc: Incident = { id: 'x', title, status: 'resolved', impact: 'major', startedAt: '2026-12-04T21:52:00.000Z', resolvedAt: null, duration: null, timeline: [] }
+    const on = ['xai', 'grok'].filter((id) => filterIncidents([inc], SERVICES.find((s) => s.id === id)!).length === 1)
+    expect(on).toEqual(card ? [card] : [])
+  })
+})
+

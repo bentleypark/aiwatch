@@ -21,12 +21,26 @@
 import type { Incident, TimelineEntry } from './types'
 import { formatDuration } from './utils'
 
-export const XAI_REGION_RE = /^\[(?:API \(([a-z0-9-]+)\.api\.x\.ai\)|([A-Za-z][\w -]*?) \((?:[a-z0-9-]+\.)?api\.x\.ai\))\]\s*/i
+export const XAI_REGION_RE = /^\[(?:API \(([a-z0-9-]+)\.api\.x\.ai\)|([A-Za-z][\w -]*?) \((?:[a-z0-9-]+\.)?api\.x\.ai\)|Grok API: ([^\]()]+?)(?: \(([^,()]+), (?:[a-z0-9-]+\.)?api\.x\.ai\))?)\]\s*/i
 
-/** The region label (e.g. 'us-east-1', 'Global') from an xAI incident title, or null when not region-tagged. */
+/** The tag label (e.g. 'us-east-1', 'Global', 'Chat (US)', 'Imagine') from an xAI incident title, or
+ *  null when not tagged. */
 export function xaiRegionOf(title: string): string | null {
   const m = XAI_REGION_RE.exec(title)
-  return m ? (m[1] ?? m[2]) : null
+  if (!m) return null
+  if (m[3]) return m[4] ? `${m[3]} (${m[4]})` : m[3]
+  return m[1] ?? m[2]
+}
+
+/** The region the tag names (e.g. 'us-east-1', 'Global', 'US'), or null when it names a product only
+ *  (`[Grok API: Imagine]`). */
+export function xaiNamedRegionOf(title: string): string | null {
+  const m = XAI_REGION_RE.exec(title)
+  return m ? (m[1] ?? m[2] ?? m[4] ?? null) : null
+}
+
+function namedRegions(members: { title: string }[]): string[] {
+  return [...new Set(members.map((m) => xaiNamedRegionOf(m.title)).filter((r): r is string => r !== null))]
 }
 
 /** The region-tag-stripped event key used to group same-event-different-region incidents. A
@@ -240,7 +254,9 @@ export function mergeXaiRegionalIncidents(incidents: Incident[]): Incident[] {
       // marker so it still passes `filterIncidents`, which keeps an xAI incident only when its title
       // carries the `api` keyword (xAI incidents have no componentNames to match on). Without it a real
       // multi-region outage would be silently filtered out → the service would read operational (#940 review).
-      title: members.length === 1 ? members[0].title : `[API] ${group.key} (regions: ${[...group.regions].join(', ')})`,
+      title: members.length === 1 ? members[0].title
+        : namedRegions(members).length > 0 ? `[API] ${group.key} (regions: ${namedRegions(members).join(', ')})`
+        : `[API] ${group.key}`,
     })
     out.push({ ...merged, crossEventKey: xaiCrossEventKey(group.key, merged.startedAt) })
   })
@@ -328,12 +344,12 @@ function mergeXaiEventGroup(members: Incident[], identity: { id: string; title: 
  *  (iOS / Android / Web) and 2026-09-03 introduced a fourth, `Office/Workspace Plugins`. The
  *  paren-less forms admitted are `[Grok in X]` (surface `X`), `[Grok Build]` (surface `Build`) and
  *  `[grok.com]`. */
-export const XAI_GROK_SURFACE_RE = /^\[(?:Grok (?:\(([^)]+)\)|in (X)|(Build))|(grok\.com))\]\s*/i
+export const XAI_GROK_SURFACE_RE = /^\[(?:Grok (?:\(([^)]+)\)|in (X)|(Build))|(grok\.com)|Grok: ([^\]]+))\]\s*/i
 
 /** The surface label (e.g. 'iOS') from a Grok incident title, or null when not surface-tagged. */
 export function xaiGrokSurfaceOf(title: string): string | null {
   const m = XAI_GROK_SURFACE_RE.exec(title)
-  return m ? (m[1] ?? m[2] ?? m[3] ?? m[4]) : null
+  return m ? (m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5]) : null
 }
 
 /** The surface-tag-stripped grouping key. Lowercased and whitespace/trailing-punctuation normalized

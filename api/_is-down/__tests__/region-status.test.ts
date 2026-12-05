@@ -49,26 +49,25 @@ describe('region-status.ts mirror — an incident naming no tracked region marks
     },
   )
 
-  test('xAI incident in an untracked region (us-west-2) → null', () => {
+  test('Pinecone incident in an untracked region (AWS ap-southeast-1) → null', () => {
     const result = regionStatusOf({
-      id: 'xai',
+      id: 'pinecone',
       status: 'degraded',
-      incidents: [{ id: 'x1', status: 'investigating', title: '[API (us-west-2.api.x.ai)] Enterprise Voice Degraded' }],
+      incidents: [{ id: 'p1', status: 'investigating', title: '[Serverless][AWS][ap-southeast-1] 5xx errors' }],
     })
     expect(result).toBeNull()
   })
 
-  test('xAI us-west-2 incident plus an eu-west-1 incident → only eu-west-1 marked', () => {
+  test('untracked-region incident plus a tracked one → only the tracked region marked', () => {
     const result = regionStatusOf({
-      id: 'xai',
+      id: 'pinecone',
       status: 'degraded',
       incidents: [
-        { id: 'x1', status: 'investigating', title: '[API (us-west-2.api.x.ai)] Enterprise Voice Degraded' },
-        { id: 'x2', status: 'investigating', title: '[API (eu-west-1.api.x.ai)] Elevated error rate' },
+        { id: 'p1', status: 'investigating', title: '[Serverless][AWS][ap-southeast-1] 5xx errors' },
+        { id: 'p2', status: 'investigating', title: '[Serverless][AWS][eu-west-1] 5xx errors' },
       ],
     })
-    expect(result!.incidentRegions.map((r) => r.key)).toEqual(['eu-west-1'])
-    expect(result!.okRegions.map((r) => r.key)).toEqual(['us-east-1'])
+    expect(result!.incidentRegions.map((r) => r.key)).toEqual(['AWS eu-west-1'])
     expect(result!.allDown).toBe(false)
     expect(result!.hasGlobalIncident).toBe(true)
   })
@@ -88,13 +87,12 @@ describe('region-status.ts mirror — an incident naming no tracked region marks
     expect(result!.allDown).toBe(false)
   })
 
-  test('openai has no region map', () => {
-    expect(SERVICE_REGIONS.openai).toBeUndefined()
-    expect(regionStatusOf({
-      id: 'openai',
-      status: 'degraded',
-      incidents: [{ id: 'o1', status: 'investigating', title: 'Elevated error rates in the Agents API' }],
-    })).toBeNull()
+  test.each([
+    ['openai', 'Elevated error rates in the Agents API'],
+    ['xai', '[API (us-east-1.api.x.ai)] Elevated error rate'],
+  ])('%s has no region map', (id, title) => {
+    expect(SERVICE_REGIONS[id]).toBeUndefined()
+    expect(regionStatusOf({ id, status: 'degraded', incidents: [{ id: 'o1', status: 'investigating', title }] })).toBeNull()
   })
 })
 

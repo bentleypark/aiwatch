@@ -229,66 +229,65 @@ test.describe('AIWatch Score Breakdown denominators (#132)', () => {
   })
 })
 
-test.describe('xAI Regional Availability', () => {
-  // Inject mock xAI data with EU region ongoing incident via API intercept
-  const XAI_MOCK = {
-    id: 'xai', category: 'api', name: 'SpaceXSI API', provider: 'SpaceXSI', status: 'degraded',
+test.describe('Pinecone Regional Availability', () => {
+  // Mock Pinecone data with an AWS us-east-1 incident via API intercept
+  const PINECONE_MOCK = {
+    id: 'pinecone', category: 'api', name: 'Pinecone', provider: 'Pinecone', status: 'degraded',
     latency: 203, uptime30d: 99.75, calendarDays: 30,
     incidents: [
-      { id: 'xa-0', title: 'eu-west-1.api.x.ai went down', startedAt: new Date(Date.now() - 7200000).toISOString(), duration: null, status: 'investigating', impact: null, timeline: [] },
-      { id: 'xa-1', title: 'Authentication Errors', startedAt: new Date(Date.now() - 86400000 * 2).toISOString(), duration: '22m', status: 'resolved', impact: null, timeline: [] },
+      { id: 'pc-0', title: '[Serverless][AWS][us-east-1] Index queries down', startedAt: new Date(Date.now() - 7200000).toISOString(), duration: null, status: 'investigating', impact: null, timeline: [] },
+      { id: 'pc-1', title: 'Authentication Errors', startedAt: new Date(Date.now() - 86400000 * 2).toISOString(), duration: '22m', status: 'resolved', impact: null, timeline: [] },
     ],
   }
+  const serve = (page, svc) => page.route('**/api/status**', async (route) => {
+    await route.fulfill({ json: {
+      services: [
+        { id: 'claude', category: 'api', name: 'Claude API', provider: 'Anthropic', status: 'operational', latency: 120, uptime30d: 99.95, calendarDays: 30, incidents: [] },
+        svc,
+      ],
+      lastUpdated: new Date().toISOString(),
+    } })
+  })
 
-  test('shows regional status with incident type for xAI', async ({ page }) => {
-    // Intercept API: serve mock response with xAI EU incident
-    await page.route('**/api/status**', async (route) => {
-      const mockResponse = {
-        services: [
-          { id: 'claude', category: 'api', name: 'Claude API', provider: 'Anthropic', status: 'operational', latency: 120, uptime30d: 99.95, calendarDays: 30, incidents: [] },
-          XAI_MOCK,
-        ],
-        lastUpdated: new Date().toISOString(),
-      }
-      await route.fulfill({ json: mockResponse })
-    })
+  test('shows regional status with incident type and a recommendation', async ({ page }) => {
+    await serve(page, PINECONE_MOCK)
     await page.goto('/')
     await waitForDataLoad(page)
-    await page.locator('main button').filter({ hasText: 'SpaceXSI API' }).first().evaluate((el) => el.click())
+    await page.locator('main button').filter({ hasText: 'Pinecone' }).first().evaluate((el) => el.click())
     await expect(page.locator('main').getByText(/Regional Availability|리전별 가용성/)).toBeVisible({ timeout: 5000 })
-    // EU region should show incident type label (Service Down)
     await expect(page.locator('main').getByText(/Service Down|서비스 중단/)).toBeVisible()
-    // US region should show no active incidents
-    await expect(page.locator('main').getByText(/No Active Incidents|활성 장애 없음/)).toBeVisible()
-    // Recommendation line still renders (recommends the healthy region)...
+    await expect(page.locator('main').getByText(/No Active Incidents|활성 장애 없음/).first()).toBeVisible()
     await expect(page.locator('main').getByText(/to avoid service interruption|서비스 중단을 피하려면/)).toBeVisible()
-    // ...but the "Check API Guide" link is GONE: xAI removed its regions doc page (#560), so
-    // REGION_DOCS_URL has no xai entry and the card omits the (previously 404ing) link.
-    await expect(page.locator('main').getByText(/API Guide|API 가이드/)).toHaveCount(0)
   })
 
   test('hides the region section for an incident that names no region (#2114)', async ({ page }) => {
-    const globalMock = { ...XAI_MOCK, incidents: [
-      { id: 'xa-g', title: 'Elevated API Error Rates', startedAt: new Date(Date.now() - 3600000).toISOString(), duration: null, status: 'investigating', impact: null, timeline: [] },
-    ] }
-    await page.route('**/api/status**', async (route) => {
-      await route.fulfill({ json: {
-        services: [
-          { id: 'claude', category: 'api', name: 'Claude API', provider: 'Anthropic', status: 'operational', latency: 120, uptime30d: 99.95, calendarDays: 30, incidents: [] },
-          globalMock,
-        ],
-        lastUpdated: new Date().toISOString(),
-      } })
+    await serve(page, { ...PINECONE_MOCK, incidents: [
+      { id: 'pc-g', title: 'Elevated API Error Rates', startedAt: new Date(Date.now() - 3600000).toISOString(), duration: null, status: 'investigating', impact: null, timeline: [] },
+    ] })
+    await page.goto('/')
+    await waitForDataLoad(page)
+    await page.locator('main button').filter({ hasText: 'Pinecone' }).first().evaluate((el) => el.click())
+    await expect(page.locator('main').getByText('Status Calendar')).toBeVisible({ timeout: 5000 })
+    await expect(page.locator('main').getByText(/Regional Availability|리전별 가용성/)).toHaveCount(0)
+    await expect(page.locator('main').getByText(/all regions|모든 리전/i)).toHaveCount(0)
+  })
+
+  test('xAI has no region section (#2116)', async ({ page }) => {
+    await serve(page, {
+      id: 'xai', category: 'api', name: 'SpaceXSI API', provider: 'SpaceXSI', status: 'degraded',
+      latency: 203, uptime30d: 99.75, calendarDays: 30,
+      incidents: [
+        { id: 'xa-0', title: '[API (us-east-1.api.x.ai)] Elevated error rate', startedAt: new Date(Date.now() - 7200000).toISOString(), duration: null, status: 'investigating', impact: null, timeline: [] },
+      ],
     })
     await page.goto('/')
     await waitForDataLoad(page)
     await page.locator('main button').filter({ hasText: 'SpaceXSI API' }).first().evaluate((el) => el.click())
     await expect(page.locator('main').getByText('Status Calendar')).toBeVisible({ timeout: 5000 })
     await expect(page.locator('main').getByText(/Regional Availability|리전별 가용성/)).toHaveCount(0)
-    await expect(page.locator('main').getByText(/all regions|모든 리전/i)).toHaveCount(0)
   })
 
-  test('does not show regional section for non-xAI service', async ({ page }) => {
+  test('does not show regional section for a service without a region map', async ({ page }) => {
     await page.goto('/')
     await waitForDataLoad(page)
     const card = page.locator('main button').filter({ hasText: 'Claude API' }).first()

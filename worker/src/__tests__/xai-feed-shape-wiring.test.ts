@@ -74,3 +74,54 @@ describe('#1634 — the 2026-10-07 status.x.ai feed shape', () => {
     expect(new Set([outages, voice, models, highError, grokCom]).size).toBe(5)
   })
 })
+
+// #2116 — the 2026-12-05 shape: `[Grok API: <product> (<region>, <host>)]`, `[Grok API: <product>]`,
+// `[Grok: <surface>]`, alongside `[Grok Bot]` / `[Grok Build: …]` that belong to neither card.
+const FEED_1205 = readFileSync(new URL('./fixtures/xai-feed-2026-12-05.xml', import.meta.url), 'utf8')
+
+function stubFeed1205() {
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(typeof input === 'string' || input instanceof URL ? input : input.url)
+    return new Response(url.endsWith('/feed.xml') ? FEED_1205 : '<html>ok</html>', { status: 200 })
+  }))
+}
+
+describe('#2116 — the 2026-12-05 status.x.ai feed shape', () => {
+  it('xAI API card: [Grok API: …] items admitted, one incident per event, unique ids', async () => {
+    stubFeed1205()
+    const svc = await fetchService(xai, undefined, mockKV(), {})
+
+    expect(svc.incidents.map((i) => i.title)).toEqual([
+      '[API] API model outage (regions: Global, US)',
+      '[Grok API: Chat (Global, api.x.ai)] API Document Search Outage',
+      '[API] Outages across API, Grok.com, and Grok Build (regions: Global, US)',
+      '[Grok API: Voice] Enterprise Voice Degraded',
+    ])
+    expect(new Set(svc.incidents.map((i) => i.id)).size).toBe(svc.incidents.length)
+  })
+
+  it('Grok card: [Grok: …] surfaces admitted and merged per event; Grok Bot / Grok Build stay off', async () => {
+    stubFeed1205()
+    const svc = await fetchService(grok, undefined, mockKV(), {})
+
+    expect(svc.incidents.map((i) => i.title)).toEqual([
+      '[Grok: grok.com] API model outage',
+      '[Grok: grok.com] Usage data slow or unavailable for some users.',
+      '[Grok (Android, grok.com, Imagine, iOS, Voice)] Grok Degradation',
+      '[Grok (Build, grok.com)] Outages across API, Grok.com, and Grok Build',
+      '[Grok: Voice] Enterprise Voice Degraded',
+    ])
+    expect(new Set(svc.incidents.map((i) => i.id)).size).toBe(svc.incidents.length)
+  })
+
+  it('one event keeps one crossEventKey on both cards, and the 2026-09-22 event keeps its id across the rename', async () => {
+    stubFeed1205()
+    const api = await fetchService(xai, undefined, mockKV(), {})
+    const app = await fetchService(grok, undefined, mockKV(), {})
+    const byTitle = (incs: typeof api.incidents, prefix: string) => incs.find((i) => i.title.startsWith(prefix))!
+
+    expect(byTitle(app.incidents, '[Grok: grok.com] API model outage').crossEventKey)
+      .toBe(byTitle(api.incidents, '[API] API model outage').crossEventKey)
+    expect(byTitle(api.incidents, '[API] Outages across API').id).toBe('xai-evt:w28qgm')
+  })
+})
