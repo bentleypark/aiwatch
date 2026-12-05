@@ -49,11 +49,18 @@ export const MAINTENANCE_DESCRIPTION_MAX = 280
 
 export const withDescription = (description: string | undefined) => description ? { description } : {}
 
+/** githubstatus.com update bodies carry `<br />`. Other `<…>` text can be the provider's own words
+ *  and is left as written. */
+export function breaksToNewlines(text: string): string {
+  return text.replace(/<br\s*\/?>/gi, '\n').trim()
+}
+
 /** #1405 — the provider's latest note on a window, on one line, capped at MAINTENANCE_DESCRIPTION_MAX.
  *  Undefined when there is no text. */
 export function maintenanceDescription(updates: ReadonlyArray<{ text: unknown; at: unknown }>): string | undefined {
   const latest = updates
-    .filter((u): u is { text: string; at: unknown } => typeof u.text === 'string' && u.text.trim() !== '')
+    .map((u) => ({ ...u, text: typeof u.text === 'string' ? breaksToNewlines(u.text) : '' }))
+    .filter((u) => u.text !== '')
     .sort((a, b) => (Date.parse(String(b.at)) || 0) - (Date.parse(String(a.at)) || 0))[0]
   if (!latest) return undefined
   const plain = latest.text.replace(/\s+/g, ' ').trim()
@@ -166,7 +173,7 @@ export function parseIncidents(data: StatuspageResponse): Incident[] {
           : u.status === 'monitoring' ? 'monitoring' as const
           : u.status === 'identified' ? 'identified' as const
           : 'investigating' as const,
-        text: u.body || null,
+        text: breaksToNewlines(u.body ?? '') || null,
         at: u.display_at ?? u.created_at,
       }))
       .reverse() // oldest first
