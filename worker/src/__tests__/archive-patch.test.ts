@@ -781,6 +781,21 @@ describe('#1830 — rows added to a service archived with no incidents', () => {
   })
 })
 
+describe('#2117 — the 2026-11 xai incident the [Grok API: …] filter dropped', () => {
+  const spec = ROW_REPLACEMENTS['2026-11-xai']
+  const window = monthWindow(spec.period)
+
+  it('adds the 2026-11-27 document search outage to an empty month, resolved, with its duration', () => {
+    const svc: Record<string, unknown> = { officialUptime: null }
+    const archived = { ...svc, ...figuresFrom(spec.service, svc, [], window) }
+    const { changes, refusals } = planRowReplacement({ services: { xai: archived } }, window, spec)
+    expect(refusals).toEqual([])
+    expect(changes[0].keptList.map((e) => [e.id, e.durationMin, e.finalStatus, e.impact])).toEqual([['xai-evt:1jcu6l5', 836, 'resolved', 'major']])
+    expect(changes[0].keptList[0].timeline?.map((t) => t.at)).toEqual(['2026-11-27T04:26:05.000Z', '2026-11-27T05:47:13.000Z', '2026-11-27T16:31:07.000Z', '2026-11-27T17:19:00.000Z', '2026-11-27T18:21:22.000Z'])
+    expect(changes[0].after).toMatchObject({ incidents: 1, countedIncidents: 1, longestIncidentMin: 836 })
+  })
+})
+
 // #1805 — entries copied from `security:monthly:2026-09`. The LangChain advisory was GitHub-reviewed
 // 2025-12-23 and re-modified on 2026-09-10, which is when it was archived; the NVD CVE is genuine.
 describe('#1805 — planSecurityPatch', () => {
