@@ -6,7 +6,7 @@
 // full-Chromium new-headless and real-Chrome-channel headless are all 403; headed is 200. Confirmed
 // from a GitHub runner under xvfb, run 34421800205). #1510 — headed does not reliably SOLVE a served
 // challenge (in-run retries cleared it only 1 of 21 times); most passes are simply not challenged in
-// the first place. So a scheduled Action browses the page and POSTs
+// the first place. So a browser reads the page and the scraper POSTs
 // what it read; this module owns every INTERPRETATION of that payload, so the fragile parts are pure
 // functions a test can pin rather than DOM code running in a browser nobody can assert on.
 //
@@ -185,8 +185,7 @@ export function isStorableRootlyFeed(
   // and carry it into the ranking.
   //
   // Refusing the push instead leaves the previous good feed in KV, so the last computable figure
-  // keeps serving — and the scraper exits non-zero on the rejection, so the Action fails and GitHub
-  // says so. If nothing clean lands before the 3h TTL, the key expires and the caller publishes
+  // keeps serving. If nothing clean lands before the 3h TTL, the key expires and the caller publishes
   // `unknown`, the honest reading of "no complete scrape in three hours".
   //
   // Two costs, both accepted. An uptime-only failure also holds back the components and incidents in
@@ -716,7 +715,7 @@ export function computeRootlyUptime(
     // Not for the operator's benefit, though: `readRootlyStatus` runs the storability gate first, and
     // the gate refuses anything with `unreadBars > 0`, so the `rootly read:` warn is unreachable for
     // this counter and prints `unreadBars=0` whenever it prints at all. The operator's real signal is
-    // the ingest 400 and the Action's non-zero exit. The split is for whoever reads this function's
+    // the ingest 400. The split is for whoever reads this function's
     // RESULT — a test, or a future caller that does not gate first.
     unreadBars += comp.unreadBars
     const covered = Math.min(windowDays, Math.max(0, comp.barCount))

@@ -637,7 +637,7 @@ function formatSourceReadFailure(failure: StatusSourceReadFailure): string {
     rss: 'RSS feed',
     gcloud: 'Google Cloud incidents.json',
     betterstack: 'Better Stack index.json',
-    'rootly-feed': 'Rootly scrape feed (KV, pushed by its GitHub Action)',
+    'rootly-feed': 'Rootly scrape feed (KV, pushed by the mistral-reader Worker)',
   }[failure.source]
   if (failure.phase === 'absent') return `${source} absent`
   if (failure.phase === 'transport') return `${source} transport ${failure.errorKind ?? 'unknown'}`

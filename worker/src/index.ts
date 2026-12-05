@@ -62,7 +62,7 @@ import { atlassianRosterEntries } from './parsers/statuspage'
 import { parseMistralFeedObservation, recordMistralFeedObservation, observeMistralPageContract, observeMistralRejectedPushes } from './mistral-feed-observation'
 import { recordStatusFetchRun } from './status-fetch-run'
 import { isDue, REFRESH_COMPONENT_INTERVAL_MS, REFRESH_COUNTER_INTERVAL_MS, shouldRequestRefresh, shouldScheduleRun } from './status-refresh'
-import { maybeDispatchWorkflow, DEEPSEEK_DISPATCH_CONFIG, MISTRAL_DISPATCH_CONFIG } from './workflow-dispatch'
+import { maybeDispatchWorkflow, DEEPSEEK_DISPATCH_CONFIG } from './workflow-dispatch'
 import { isReportableService, hashIp, reportDateKey, reportCountKey, reportSeenKey, extReportCountKey, isExtReportSource, nextCount, REPORT_COUNT_TTL_SECONDS, REPORT_SEEN_TTL_SECONDS, REPORT_MAX_PER_HOUR, formatReportCountsSection, isValidCategory, sanitizeReportDescription, reportFeedKey, appendReportFeed, recentReportFeed, reportWindowFloor, REPORT_FEED_TTL_SECONDS, shouldSurfaceReports, type ReportFeedEntry } from './report'
 
 interface Env {
@@ -103,14 +103,15 @@ interface Env {
   // this. Set via `wrangler secret put DEEPSEEK_FEED_TOKEN` and the same value as a GH Action
   // secret. Absent secret → endpoint always 401.
   DEEPSEEK_FEED_TOKEN?: string
-  // #1381: Bearer token for POST /api/internal/mistral-feed — the Action that browser-renders
+  // #1381: Bearer token for POST /api/internal/mistral-feed — what `mistral-reader` and the
+  // `mistral-feed` Action push with after browser-rendering
   // status.mistral.ai (Rootly, behind a Cloudflare managed challenge no server-side fetch clears).
-  // Set via `wrangler secret put MISTRAL_FEED_TOKEN` and the same value as a GH Action secret.
+  // Set via `wrangler secret put MISTRAL_FEED_TOKEN`, and the same value on both pushers.
   MISTRAL_FEED_TOKEN?: string
   // #629/#1395: fine-grained GitHub PAT (actions: write on this repo) so the */5 cron can dispatch
-  // deepseek-feed AND mistral-feed itself rather than relying on GitHub's own `schedule` alone (see
+  // deepseek-feed itself rather than relying on GitHub's own `schedule` alone (see
   // workflow-dispatch.ts's header). Set via `wrangler secret put GH_DISPATCH_TOKEN`. Absent → the
-  // worker skips both dispatches.
+  // worker skips the dispatch.
   GH_DISPATCH_TOKEN?: string
   // #1510 Part B: verified Email Routing destination the email() handler forwards every mail to. Set
   // via `wrangler secret put MISTRAL_EMAIL_FORWARD_TO`. Absent → mail is not forwarded.
@@ -2605,7 +2606,8 @@ export async function handleDeepseekFeed(request: Request, env: Env, cors: Recor
 // challenge. Unlike DeepSeek's TLS-fingerprint wall (#618), a headless browser does not clear it
 // either — only a headed one, which on a runner means xvfb, has ever gotten past. #1510 — headed does
 // not reliably SOLVE a served challenge; most passes are simply not challenged in the first place. So
-// a scheduled Action reads the page and POSTs what it saw; we cache it and `fetchService('mistral')`
+// the `mistral-reader` Worker (or a manual `mistral-feed` Action run) reads the page and POSTs what
+// it saw; we cache it and `fetchService('mistral')`
 // normalizes at READ time via
 // parsers/rootly.ts, so a malformed push cannot corrupt the served status mid-write.
 //
@@ -3371,12 +3373,6 @@ const workerExport = {
       ctx.waitUntil(
         maybeDispatchWorkflow(env, DEEPSEEK_DISPATCH_CONFIG).catch((err) =>
           console.warn('[cron] deepseek dispatch failed:', err instanceof Error ? err.message : err)
-        )
-      )
-      // #1395 — same mechanism, ~hourly cadence (its own cooldown, not */5) — see MISTRAL_DISPATCH_CONFIG.
-      ctx.waitUntil(
-        maybeDispatchWorkflow(env, MISTRAL_DISPATCH_CONFIG).catch((err) =>
-          console.warn('[cron] mistral dispatch failed:', err instanceof Error ? err.message : err)
         )
       )
       // #1510 — also writes the active-incident overlay `services.ts` reads when the Mistral scrape
@@ -5278,7 +5274,7 @@ const workerExport = {
       return handleDeepseekFeed(request, env, cors)
     }
 
-    // POST /api/internal/mistral-feed — Action scraper pushes what it read from the Rootly page
+    // POST /api/internal/mistral-feed — the scraper pushes what it read from the Rootly page
     // for Mistral (#1381), cached in KV for fetchService to normalize.
     if (request.method === 'POST' && url.pathname === '/api/internal/mistral-feed') {
       return handleMistralFeed(request, env, cors)

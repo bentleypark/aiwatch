@@ -39,7 +39,7 @@ function nonNegativeInteger(value: unknown): number | null {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : null
 }
 
-/** Parse the Action's intentionally small, authenticated terminal observation.
+/** Parse the scraper's intentionally small, authenticated terminal observation.
  *
  * A no-payload run is a real observation too: the page/browser failed before
  * coverage was knowable. Once any coverage counter is supplied, all three page

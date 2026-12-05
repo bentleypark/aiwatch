@@ -117,7 +117,7 @@ test('the data point carries zero counters when no payload was read', () => {
   assert.deepEqual(browserRunDataPoint('error', 5, undefined).doubles, [1, 5, 0, 0, 0])
 })
 
-test('a tick reads at :41 or on a consumed wake; any KV failure means no wake and never costs the :41 read', async () => {
+test('a tick reads at :11 and :41 or on a consumed wake; any KV failure means no wake and never costs a scheduled read', async () => {
   const tick = async (hhmm, kv) => {
     let reads = 0
     const ran = await onReaderTick({ scheduledTime: Date.parse(`2026-10-29T${hhmm}:00Z`), env: { STATUS_CACHE: kv }, read: async () => { reads++ } })
@@ -133,6 +133,9 @@ test('a tick reads at :41 or on a consumed wake; any KV failure means no wake an
     ['08:41', store(), { ran: true, reads: 1 }],
     ['08:40', store(), { ran: false, reads: 0 }],
     ['08:42', store(), { ran: false, reads: 0 }],
+    ['08:11', store(), { ran: true, reads: 1 }],
+    ['08:10', store(), { ran: false, reads: 0 }],
+    ['08:12', store(), { ran: false, reads: 0 }],
     ['08:23', store([['mistral:wake', '1']]), { ran: true, reads: 1 }],
     ['08:41', store([['mistral:wake', '1']]), { ran: true, reads: 1 }],
     ['08:41', { get: fail, delete: fail }, { ran: true, reads: 1 }],
@@ -168,7 +171,7 @@ test('the flag the email handler sets is the one a reader tick consumes, from th
   assert.equal(kvId('../mistral-reader/wrangler.toml'), kvId('../worker/wrangler.toml'))
 })
 
-test('a reader with no STATUS_CACHE binding still reads at :41, and says so in the log', async () => {
+test('a reader with no STATUS_CACHE binding still reads on schedule, and says so in the log', async () => {
   const warns = []
   const warn = console.warn
   console.warn = (msg) => warns.push(msg)
@@ -185,7 +188,7 @@ test('a reader with no STATUS_CACHE binding still reads at :41, and says so in t
   assert.match(warns[0], /\[browser-run\] wake flag unreadable/)
 })
 
-test('the reader Worker reads at :41 and on a wake, launching on env.BROWSER and pushing over env.AIWATCH with env.MISTRAL_FEED_TOKEN', async () => {
+test('the reader Worker reads on schedule and on a wake, launching on env.BROWSER and pushing over env.AIWATCH with env.MISTRAL_FEED_TOKEN', async () => {
   const m = new Map()
   const launched = []
   let closed = 0
@@ -204,12 +207,13 @@ test('the reader Worker reads at :41 and on a wake, launching on env.BROWSER and
   })
   await reader.scheduled({ scheduledTime: Date.parse('2026-10-29T08:23:00Z') }, env)
   assert.equal(launched.length, 0)
+  await reader.scheduled({ scheduledTime: Date.parse('2026-10-29T08:11:00Z') }, env)
   await reader.scheduled({ scheduledTime: Date.parse('2026-10-29T08:41:00Z') }, env)
   m.set('mistral:wake', '1')
   await reader.scheduled({ scheduledTime: Date.parse('2026-10-29T08:24:00Z') }, env)
-  assert.deepEqual(launched, ['browser-binding', 'browser-binding'])
-  assert.equal(closed, 2)
-  assert.deepEqual(posts.map(([url]) => url), Array(2).fill(['https://aiwatch-worker/api/internal/mistral-feed', 'https://aiwatch-worker/api/internal/mistral-feed-observation']).flat())
+  assert.deepEqual(launched, Array(3).fill('browser-binding'))
+  assert.equal(closed, 3)
+  assert.deepEqual(posts.map(([url]) => url), Array(3).fill(['https://aiwatch-worker/api/internal/mistral-feed', 'https://aiwatch-worker/api/internal/mistral-feed-observation']).flat())
   assert.ok(posts.every(([, auth]) => auth === 'Bearer tok'))
-  assert.deepEqual(points.map((p) => p.blobs[1]), ['pass', 'pass'])
+  assert.deepEqual(points.map((p) => p.blobs[1]), ['pass', 'pass', 'pass'])
 })
