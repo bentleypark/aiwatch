@@ -299,11 +299,9 @@ describe('service-count lockstep across public surfaces (#1074)', () => {
 
   it('the Component-breakdown bullet states NO count — it is a parse outcome, not a constant', () => {
     // It read 24 while live was 31. The set is NOT config-determined: `resolveSvcComponents` is gated on
-    // displayAllComponents / displayComponentIds / statusComponentIds (26 services), but
+    // displayAllComponents / displayComponentIds / statusComponentIds, but
     // `parseBetterStackComponents` attaches components with no COMPONENT-LIST config gate (only a
-    // denylist + a >= 2 self-gate; reaching it needs just `betterStackUrl`), which is why 6 unconfigured
-    // BetterStack services render one while characterai — configured, dead status page (#689/#800) —
-    // does not. 26 − 1 + 6 = 31 was the coincidence of the day, not a fact to publish.
+    // denylist + a >= 2 self-gate; reaching it needs just `betterStackUrl`).
     //
     // Assert NO DIGIT in the bullet rather than banning the literal phrase: matching `N multi-component`
     // let a paraphrase ("24 services with multiple components") ship green, and rephrasing is the exact

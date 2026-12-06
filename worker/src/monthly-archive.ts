@@ -18,7 +18,7 @@ import { findReissuedDuplicates, type ReissuedPair } from './reissued-duplicates
 import type { OsvTimeline, OsvTimelineEntry } from './security-monitor'
 import { osvTimelineKey, isPubliclyVerifiedAlert } from './security-monitor'
 import { generateMonthlyNarrative, type MonthlyNarrativeDraft, type NarrativeAiOptions } from './monthly-narrative'
-import { SERVICE_ADDED_AT, SERVICES, existedInMonth } from './services'
+import { SERVICE_ADDED_AT, SERVICE_REMOVED_AT, SERVICES, existedInMonth, removedByMonth } from './services'
 import { pageIncidents } from './incident-presence'
 import { incidentDay, isEntryWithoutEnd, isResolvedWithoutEnd, normalizeIncidentTimes } from './utils'
 import { readIncidentHistory, summarizeAccuracy, type AccuracyStats, type IncidentHistoryRecord } from './incident-history'
@@ -411,6 +411,15 @@ export function joinDegradationFollowThrough(
     }
     return out
   })
+}
+
+/** Drops the services removed by `period` (SERVICE_REMOVED_AT) from the raw accumulator, so the archive's degradation figures agree with its `services` map. */
+export function withoutRemovedServices(raw: DegradationMonthly, period: string): DegradationMonthly {
+  const keep = (id: string) => !removedByMonth(SERVICE_REMOVED_AT[id], period)
+  const pick = (m: Record<string, number>) => Object.fromEntries(Object.entries(m).filter(([id]) => keep(id)))
+  const out: DegradationMonthly = { byService: pick(raw.byService), noStatusByService: pick(raw.noStatusByService) }
+  if (raw.events) out.events = raw.events.filter(e => keep(e.svcId))
+  return out
 }
 
 /** Aggregate the raw monthly accumulator into a permanent archive summary. Returns null on empty
@@ -2249,7 +2258,7 @@ export async function buildMonthlyArchive(
   let degradation: MonthlyDegradationSummary | null = null
   if (degRaw) {
     try {
-      degradation = summarizeDegradation(normalizeDegradationMonthly(JSON.parse(degRaw)))
+      degradation = summarizeDegradation(withoutRemovedServices(normalizeDegradationMonthly(JSON.parse(degRaw)), period))
     } catch (err) {
       console.warn(`[monthly-archive] corrupt degradation accumulation for ${period}:`, err instanceof Error ? err.message : err)
     }
@@ -2294,6 +2303,7 @@ export async function buildMonthlyArchive(
 
   for (const id of allIds) {
     if (!existedInMonth(SERVICE_ADDED_AT[id], monthEnd)) continue
+    if (removedByMonth(SERVICE_REMOVED_AT[id], period)) continue
     const scoreSvc = scoreData?.find(s => s.id === id)
     const incSvc = incidentData?.services[id]
 
@@ -2525,6 +2535,9 @@ export function mergeRebuiltArchive(
       carried.push({ service: id, fields: [...group] })
     }
     services[id] = out as unknown as MonthlyServiceData
+  }
+  for (const [id, stored] of Object.entries(prior.services ?? {})) {
+    if (SERVICE_REMOVED_AT[id] && !removedByMonth(SERVICE_REMOVED_AT[id], rebuilt.period)) services[id] = stored
   }
   return { archive: { ...rebuilt, services }, carried }
 }

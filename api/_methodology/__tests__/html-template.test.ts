@@ -115,7 +115,7 @@ describe('renderMethodologyPage', () => {
     // the no-uptime-records services must be named with the honest "Not provided" treatment.
     // Mistral + Perplexity were removed once their Instatus pages were read (#1006); OpenRouter followed
     // once AIWatch computed its uptime from openrouter's own incident records (#1006).
-    for (const svc of ['Bedrock', 'Azure', 'Gemini', 'SpaceXSI', 'Deepgram', 'Replicate', 'Character']) {
+    for (const svc of ['Bedrock', 'Azure', 'Gemini', 'SpaceXSI', 'Deepgram', 'Replicate']) {
       expect(html, `limits table should name ${svc}`).toContain(svc)
     }
     expect(html).toMatch(/Not provided|not provided|미제공|제공.*않/)

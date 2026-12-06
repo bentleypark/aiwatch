@@ -586,17 +586,6 @@ const SEO_CONTENT: Record<string, ServiceSEO> = {
     ],
   },
   // AI apps (#263)
-  'character-ai': {
-    displayName: 'Character.AI',
-    description: 'Character.AI is a consumer AI chatbot platform where users create and interact with custom AI characters.',
-    whenDown: 'When Character.AI is down, users cannot start conversations, continue existing chats, or create new characters.',
-    faqs: [
-      { q: 'Is Character.AI down right now?', a: 'Check the live status indicator at the top of this page. AIWatch monitors Character.AI every 5 minutes and shows real-time operational status.' },
-      { q: 'Why is Character.AI not loading?', a: 'Character.AI may be experiencing high traffic, server issues, or maintenance. Check this page for current status.' },
-      { q: 'What are alternatives to Character.AI?', a: 'When Character.AI is down, ChatGPT, claude.ai, Grok, or the DeepSeek App are other AI chat apps that AIWatch monitors. AIWatch shows which AI chat services are currently operational.' },
-      { q: 'How long do Character.AI outages usually last?', a: 'Character.AI outage durations vary by cause.' },
-    ],
-  },
   // DeepSeek App (#619) — the consumer chat app (chat.deepseek.com + the "DeepSeek - AI Assistant"
   // mobile app), distinct from the 'deepseek' (DeepSeek API) page for developers.
   'deepseek-app': {

@@ -27,7 +27,7 @@ Every link points at the matching SEO page **with a UTM tag** so GA4 attributes 
 https://ai-watch.dev/is-<slug>-down?utm_source=twitter
 ```
 
-`<slug>` matches the `/is-<slug>-down` route (e.g. `is-openai-down`, `is-claude-down`; multi-word services hyphenate — `is-claude-code-down`, `is-character-ai-down`, `is-github-copilot-down`). GA4 captures `utm_source=twitter` automatically under **Acquisition → Traffic Acquisition** — no code needed. Drop the UTM and the experiment is unmeasurable, so it is mandatory.
+`<slug>` matches the `/is-<slug>-down` route (e.g. `is-openai-down`, `is-claude-down`; multi-word services hyphenate — `is-claude-code-down`, `is-github-copilot-down`). GA4 captures `utm_source=twitter` automatically under **Acquisition → Traffic Acquisition** — no code needed. Drop the UTM and the experiment is unmeasurable, so it is mandatory.
 
 ---
 

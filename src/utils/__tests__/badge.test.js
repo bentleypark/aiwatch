@@ -16,7 +16,6 @@ describe('buildBadgeLinkTarget — #805 backlinks must hit the crawlable is-down
     ['claudecode', 'claude-code'],
     ['langsmith', 'langchain'],
     ['bfl', 'flux'],
-    ['characterai', 'character-ai'],
     // #1164 — 'claude'/'openai' moved to '-api-down' slugs when those bare URLs became
     // provider-family group pages; the badge (a single-service embed) must still target the
     // service's OWN page, not the group.

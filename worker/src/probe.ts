@@ -55,16 +55,6 @@ export const PROBE_TARGETS: ProbeTarget[] = [
   // #1690 — the Kimi Code plan's overseas API base (official docs). From Workers, /models answers 401 (~0.4s) where the sibling /v1/models and a
   // garbage path answer 404. api.kimi.com answers every path 403 in ~2ms from Workers, so it would measure a block, not the gateway.
   { id: 'kimicode', url: 'https://api.kimi.ai/coding/v1/models' },                  // 401 from Workers, distinct from its controls
-  // #921 — Character.AI's official Statuspage has been dead since ~2026-06-18 (the exact response has
-  // moved: 401 "page inactive" when this was written, 302 -> /page-deleted -> 200 HTML as of 2026-08-20)
-  // (#689/#800, statusSourceDeactivated) with no first-party replacement, leaving the card a dead
-  // surface. neo.character.ai (its backend API host) exposes a plain-fetch, non-bot-walled health
-  // endpoint — verified 2026-07-06: 200 {"redis":"UP"}, x-envoy-upstream-service-time header (real
-  // backend, not a CDN edge), RTT ~0.2s, no browser UA needed (the main character.ai root is CF-403
-  // bot-walled). This is a `probeConfirmed` case (services.ts): a healthy probe keeps the badge
-  // operational (probe-backed) despite the dead source. CAVEAT: it's a BACKEND health proxy — the
-  // user-facing app could be down while /health is UP; it does NOT restore incidents/uptime.
-  { id: 'characterai', url: 'https://neo.character.ai/health' },                    // 200 {"redis":"UP"}, app-category detail-card only (not Latency-ranked)
   // #1633 — control-plane model list (the /v1/models analogue), 403 without auth. Not bedrock-runtime:
   // it answers the same 404 UnknownOperationException for any path.
   { id: 'bedrock', url: 'https://bedrock.us-east-1.amazonaws.com/foundation-models' },

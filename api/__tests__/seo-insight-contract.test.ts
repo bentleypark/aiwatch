@@ -10,7 +10,7 @@ import { SERVICES } from '../../worker/src/services'
  * or truncated insight fails here, omitting one stays a deliberate edit rather than an accident, and
  * the render path keeps a pin now that the per-page e2e assertion is gone.
  */
-const OMITTED = ['claude-api', 'cohere', 'fireworks', 'elevenlabs', 'assemblyai', 'stability', 'voyageai', 'deepseek-app', 'character-ai', 'modal', 'groq', 'helicone', 'kimi-app', 'runway', 'luma', 'flux', 'langchain', 'langfuse', 'fish-audio']
+const OMITTED = ['claude-api', 'cohere', 'fireworks', 'elevenlabs', 'assemblyai', 'stability', 'voyageai', 'deepseek-app', 'modal', 'groq', 'helicone', 'kimi-app', 'runway', 'luma', 'flux', 'langchain', 'langfuse', 'fish-audio']
 
 describe('is-down insight contract', () => {
   it('an insight that exists carries real copy', () => {
@@ -57,7 +57,7 @@ describe('is-down insight contract', () => {
 })
 
 describe('is-down app copy (#1028 apps batch)', () => {
-  const APPS = ['claude-ai', 'chatgpt', 'grok', 'character-ai', 'deepseek-app']
+  const APPS = ['claude-ai', 'chatgpt', 'grok', 'deepseek-app']
   const copyOf = (slug: string) => {
     const seo = getSEOContent(slug)!
     return [seo.description, seo.insight ?? '', seo.whenDown, ...seo.faqs.map((f) => f.a)].join('\n')
@@ -67,26 +67,12 @@ describe('is-down app copy (#1028 apps batch)', () => {
     for (const slug of APPS) expect(copyOf(slug), slug).not.toMatch(/Gemini|chat\.openai\.com/)
   })
 
-  it('Character.AI states no daily-active-user or most-used claim', () => {
-    expect(copyOf('character-ai')).not.toMatch(/daily active users|most-used/i)
-  })
-
   it('Grok copy makes no claim about the integration in X, which this page does not track', () => {
     expect(copyOf('grok')).not.toMatch(/integration in X|via X\b/)
   })
 
   it('Grok does not enumerate which surfaces the page tracks', () => {
     expect(copyOf('grok')).not.toMatch(/grok\.com and the mobile apps|iOS, Android, and Web app surfaces|those three app tags|Grok iOS \/ Grok Android/)
-  })
-
-  it('Character.AI points readers to no incident history or resolution times its page cannot show', () => {
-    const answers = getSEOContent('character-ai')!.faqs.map((f) => f.a).join('\n')
-    expect(answers).not.toMatch(/incident history|incidents section|resolution times/i)
-  })
-
-  it('Character.AI names every eligible chat-app peer', () => {
-    const a = getSEOContent('character-ai')!.faqs.find((f) => /alternatives/i.test(f.q))!.a
-    for (const peer of ['ChatGPT', 'claude.ai', 'Grok', 'DeepSeek App']) expect(a).toContain(peer)
   })
 
   it('Grok says nothing about whether AIWatch merges per-platform incidents', () => {

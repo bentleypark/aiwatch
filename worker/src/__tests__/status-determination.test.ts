@@ -779,12 +779,6 @@ describe('displayComponentIds config sanity (#606)', () => {
   // `componentsUrl` per service is asserted in component-mismatch.test.ts (#783/#1175), beside the
   // miss-check it protects.
 
-  it('#800 — characterai is flagged statusSourceDeactivated (its Statuspage is a known 401 deactivation)', () => {
-    // The production wiring of the #800 recurring-alert suppression. A silent drop of this flag would
-    // resume the daily #500 + weekly #689 dead-source alerts for an acknowledged dead source, so pin it.
-    expect(SERVICES.find((s) => s.id === 'characterai')!.statusSourceDeactivated).toBe(true)
-  })
-
   describe('coverageDaysFrom (#802)', () => {
     const NOW = '2026-06-26T00:00:00.000Z'
     it('returns null for an absent addedAt (established service → full coverage)', () => {
@@ -852,7 +846,7 @@ describe('displayComponentIds config sanity (#606)', () => {
 
   // #606 — single-owner statuspages: a curated displayComponentIds breakdown + the existing
   // single statusComponentId badge (so the badge is unchanged; statusComponentIds plural absent).
-  const SINGLE_OWNER_COUNT: Record<string, number> = { assemblyai: 6, characterai: 5 }
+  const SINGLE_OWNER_COUNT: Record<string, number> = { assemblyai: 6 }
 
   it('single-owner services carry the curated displayComponentIds count, keep their badge statusComponentId, and have no worst-of statusComponentIds', () => {
     for (const [id, count] of Object.entries(SINGLE_OWNER_COUNT)) {

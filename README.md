@@ -20,7 +20,7 @@ Real-time monitoring dashboard for **AI services** — track status, latency, up
 
 | Desktop | Mobile |
 |---------|--------|
-| ![AIWatch Dashboard](docs/screenshot.png?v=3) | ![AIWatch Mobile](docs/screenshot-mobile.png?v=1) |
+| ![AIWatch Dashboard](docs/screenshot.png?v=4) | ![AIWatch Mobile](docs/screenshot-mobile.png?v=2) |
 
 **Share**
 [![Share on X](https://img.shields.io/badge/Share-X-000000?logo=x&logoColor=white)](https://twitter.com/intent/tweet?text=AIWatch%20%E2%80%94%20Real-time%20monitoring%20for%20AI%20services%20%28Claude%2C%20ChatGPT%2C%20Gemini%2C%20and%20more%29&url=https%3A%2F%2Fgithub.com%2Fbentleypark%2Faiwatch)
@@ -154,7 +154,6 @@ Grouped by the dashboard's category taxonomy (sidebar filters / Overview section
 |---------|----------|
 | claude.ai | Anthropic |
 | ChatGPT | OpenAI |
-| Character.AI | Character AI |
 | DeepSeek App | DeepSeek |
 | Grok | SpaceXSI |
 | Kimi App | Moonshot AI |
@@ -355,12 +354,11 @@ Every monitored service — the same ids `/api/v1/status` returns.
 | `codex` | Codex | `bfl` | Black Forest Labs (FLUX) |
 | `cursor` | Grok Build (Cursor) | `claudeai` | claude.ai |
 | `copilot` | GitHub Copilot | `chatgpt` | ChatGPT |
-| `windsurf` | Windsurf (Devin Desktop) | `characterai` | Character.AI |
+| `windsurf` | Windsurf (Devin Desktop) | `kimicode` | Kimi Code |
 | `junie` | Junie | `deepseekapp` | DeepSeek App |
 | `grok` | Grok | `fishaudio` | Fish Audio |
 | `jina` | Jina AI | `kimiapp` | Kimi App |
 | `grokbot` | Grok Bot | `speechmatics` | Speechmatics |
-| `kimicode` | Kimi Code | | |
 
 ## Claude Code Statusline Integration
 

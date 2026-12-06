@@ -464,7 +464,7 @@ describe('buildGroupedFallbackText', () => {
     { id: 'openai', category: 'api', name: 'OpenAI API', status: 'operational', aiwatchScore: 86 },
     { id: 'gemini', category: 'api', name: 'Gemini API', status: 'operational', aiwatchScore: 76 },
     { id: 'chatgpt', category: 'app', name: 'ChatGPT', status: 'operational', aiwatchScore: 67 },
-    { id: 'characterai', category: 'app', name: 'Character.AI', status: 'operational', aiwatchScore: 79 },
+    { id: 'grokbot', category: 'app', name: 'Grok Bot', status: 'operational', aiwatchScore: 79 },
     { id: 'cursor', category: 'agent', name: 'Cursor', status: 'operational', aiwatchScore: 75 },
     { id: 'github-copilot', category: 'agent', name: 'GitHub Copilot', status: 'operational', aiwatchScore: 80 },
   ]
@@ -486,10 +486,10 @@ describe('buildGroupedFallbackText', () => {
   })
 
   it('skips excluded services', () => {
-    const text = buildGroupedFallbackText(['characterai', 'claudeai'], services)
-    // characterai is in EXCLUDE_FALLBACK, only app from claudeai
-    expect(text).toContain('AI Apps:')
-    expect(text).not.toContain('Character.AI:')
+    const text = buildGroupedFallbackText(['grokbot', 'claudeai'], services)
+    // grokbot is in EXCLUDE_FALLBACK: never recommended, even though it is operational
+    expect(text).toContain('AI Apps: ChatGPT (Score 67)')
+    expect(text).not.toContain('Grok Bot')
   })
 
   it('returns an empty string when all services are excluded (#641 — no "no fallback" claim)', () => {

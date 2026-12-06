@@ -388,7 +388,6 @@ describe('feed slug resolution', () => {
     // #1164 — 'claude' stopped being an identity slug when /is-claude-down became the group page.
     expect(feedSlug('claude')).toBe('claude-api')
     expect(feedSlug('claudecode')).toBe('claude-code')
-    expect(feedSlug('characterai')).toBe('character-ai')
     expect(feedSlug('bedrock')).toBe('bedrock')
   })
 

@@ -572,13 +572,6 @@ export const MOCK_SERVICES = [
     ],
   },
   {
-    id: 'characterai', category: 'app', name: 'Character.AI', provider: 'Character AI', status: 'operational',
-    latency: null, uptime30d: null,
-    history30d: hist(),
-    history3m: null,
-    incidents: [],
-  },
-  {
     id: 'deepseekapp', category: 'app', name: 'DeepSeek App', provider: 'DeepSeek', status: 'operational',
     latency: null, uptime30d: 99.48,
     history30d: hist([13, 18, 22]),

@@ -258,10 +258,14 @@ export function buildGoodbyeMessage(site: string, installUrl: string, filters: S
   const settings = `${site.replace(/\/$/, '')}/#settings?focus=alerts`
   const services = filters.alertTarget === 'custom' ? filters.alertServices.filter((id) => KNOWN_SERVICE_IDS.has(id)) : []
   const reinstall = installUrl + slackInstallQuery(services, filters)
+  // A custom selection with no monitored service left would re-install as "every service".
+  const selectionGone = filters.alertTarget === 'custom' && services.length === 0
   return {
     text: [
       ':no_bell: *AIWatch alerts are turned off for this channel.*',
-      `To get them again: <${reinstall}|Add to Slack> (one click, same settings) or <${settings}|AIWatch settings>.`,
+      selectionGone
+        ? `To get them again, choose services in <${settings}|AIWatch settings>.`
+        : `To get them again: <${reinstall}|Add to Slack> (one click, same settings) or <${settings}|AIWatch settings>.`,
       'You can also remove the AIWatch app from this workspace under Manage apps.',
     ].join('\n'),
   }

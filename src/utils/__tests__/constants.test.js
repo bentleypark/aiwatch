@@ -192,7 +192,7 @@ describe('getGroupedFallbacks (#445 multi-category incident alternatives)', () =
   it('returns [] when every affected service is in EXCLUDE_FALLBACK', () => {
     const excluded = [
       { ...op('bedrock', 'api', 'AWS', 90), status: 'down' },
-      { ...op('characterai', 'app', 'Character AI', 90), status: 'down' },
+      { ...op('grokbot', 'app', 'SpaceXSI', 90), status: 'down' },
     ]
     expect(getGroupedFallbacks(excluded, all)).toEqual([])
   })
@@ -651,13 +651,13 @@ describe('shouldShowFallback (#454 status-based modal gate)', () => {
   })
 
   it('hides when every affected service is excluded from fallback', () => {
-    // characterai is in EXCLUDE_FALLBACK — no meaningful alternative to recommend.
-    expect(shouldShowFallback([{ id: 'characterai', status: 'down' }], false)).toBe(false)
+    // grokbot is in EXCLUDE_FALLBACK — no meaningful alternative to recommend.
+    expect(shouldShowFallback([{ id: 'grokbot', status: 'down' }], false)).toBe(false)
   })
 
   it('shows when a non-excluded service is affected alongside an excluded one', () => {
     expect(shouldShowFallback([
-      { id: 'characterai', status: 'down' },
+      { id: 'grokbot', status: 'down' },
       { id: 'chatgpt', status: 'down' },
     ], false)).toBe(true)
   })

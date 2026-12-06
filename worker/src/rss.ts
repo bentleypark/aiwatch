@@ -176,7 +176,6 @@ const FEED_DIV = '<p>┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈</p>'
 export const IS_DOWN_SLUG_OVERRIDE: Record<string, string> = {
   claudeai: 'claude-ai',
   claudecode: 'claude-code',
-  characterai: 'character-ai',
   copilot: 'github-copilot',
   langsmith: 'langchain',
   deepseekapp: 'deepseek-app',

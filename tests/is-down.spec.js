@@ -25,7 +25,7 @@ const PAGES = [
   { slug: 'elevenlabs', title: 'Is ElevenLabs Down?', displayName: 'ElevenLabs' }, // estimate source, voice
   { slug: 'replicate', title: 'Is Replicate Down?', displayName: 'Replicate' },   // EXCLUDE_FALLBACK
   { slug: 'pinecone', title: 'Is Pinecone Down?', displayName: 'Pinecone' },      // top-ranked vector DB
-  { slug: 'character-ai', title: 'Is Character.AI Down?', displayName: 'Character.AI' }, // dashed slug, app category
+  { slug: 'deepseek-app', title: 'Is DeepSeek App Down?', displayName: 'DeepSeek App' }, // dashed slug, app category
   { slug: 'codex', title: 'Is Codex Down?', displayName: 'Codex' }, // coding agent, no umbrella component (#294)
 ]
 
@@ -293,7 +293,7 @@ test.describe('Is X Down? SSR pages', () => {
   })
 
   test('hides "Uptime: N/A" when no uptime data is available', async ({ page }) => {
-    // Services like xai/perplexity/gemini/mistral/character-ai/etc. don't always have
+    // Services like xai/perplexity/gemini/mistral/etc. don't always have
     // uptime data. The header meta line must omit the Uptime segment entirely rather
     // than show "Uptime: N/A" (regression: previously hardcoded with N/A literal).
     // #654 — the "(30d)" window qualifier was dropped (the source window varies: official pages

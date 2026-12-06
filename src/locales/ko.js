@@ -135,7 +135,7 @@ const ko = {
   'latency.slowest': '가장 느림',
   'latency.trend': '24시간 추세',
   'latency.top8': 'Score 상위 8개',
-  'latency.excludeNote': '* 랭킹은 앱을 제외한 모든 분야에서 직접 probe하는 서비스를 대상으로 합니다. probe할 수 있는 엔드포인트가 없는 서비스(대부분의 AI 앱, 일부 코딩 에이전트)는 제외되며, Character.AI는 백엔드 health 엔드포인트로 probe하지만 앱이라 상세 페이지에만 표시합니다.',
+  'latency.excludeNote': '* 랭킹은 앱을 제외한 모든 분야에서 직접 probe하는 서비스를 대상으로 합니다. probe할 수 있는 엔드포인트가 없는 서비스(AI 앱, 일부 코딩 에이전트)는 제외됩니다.',
   'latency.dummy': '데이터 수집 중 (24시간 후 실데이터로 전환)',
   'latency.avg.services': '개 서비스',
 

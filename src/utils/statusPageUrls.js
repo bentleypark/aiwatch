@@ -43,7 +43,6 @@ export const STATUS_URL = {
   fishaudio:   'https://status.fish.audio',
   speechmatics: 'https://status.speechmatics.com',
   azureopenai: 'https://azure.status.microsoft/en-us/status',
-  characterai: 'https://status.character.ai',
   claudeai:    'https://status.claude.com',
   chatgpt:     'https://status.openai.com',
   deepseekapp: 'https://status.deepseek.com',
