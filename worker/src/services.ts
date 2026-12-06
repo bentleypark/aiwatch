@@ -510,8 +510,6 @@ export const SERVICES: ServiceConfig[] = [
   // visible on the card whose badge it now moves (the #379 trade-off noted on claudecode).
   // rosterAuditExclude: API, Code (sibling cards), Console (a `claude` reference component, #1669), Government (out of scope).
   { id: 'claudeai', name: 'claude.ai', provider: 'Anthropic', category: 'app', statusUrl: 'https://status.claude.com', apiUrl: 'https://status.claude.com/api/v2/summary.json', incidentKeywords: ['claude.ai', 'across surfaces', 'claude desktop', 'cowork'], statusComponent: 'claude.ai', statusComponentId: 'rwppv331jlwc', statusComponentIds: ['rwppv331jlwc', 'bpp5gb3hpjcl'], rosterAuditExclude: ['0qbwn08sd68x', 'k8w3r06qmzrp', 'yyzkbfz2thpt', '0scnb50nvy53'] },
-  // displayComponentIds (#606): all Character.AI surfaces (single-owner page). Display-only.
-  { id: 'characterai', name: 'Character.AI', provider: 'Character AI', category: 'app', statusUrl: 'https://status.character.ai', apiUrl: 'https://status.character.ai/api/v2/summary.json', statusComponentId: 'fw8g76r7dqcl', displayComponentIds: ['fw8g76r7dqcl', 'ngscynkb3c53', 'v58xb4x4tg0l', '8b8kpp2h7w82', 'dtcqb0ffqv21'], statusSourceDeactivated: true }, // #800 — status source dead since ~2026-06-18 (#689), no replacement; suppresses recurring dead-source alerts. ALERT SUPPRESSION ONLY — nothing published to readers may key off this flag (#1268): it is a hand-written claim that goes stale the moment the page comes back, and what we tell readers about a status source has to come from tracking that source. REMOVE when the page comes back. FYI the response shape has already moved once — 401 "page inactive" when #800 shipped, 302 → characteraistatus.statuspage.io/page-deleted → 200 HTML as of 2026-08-20.
   // #1006 — uptime is now COMPUTED from the impact records of the ChatGPT badge scope (the full
   // `statusComponentIds` worst-of, matching the badge), over a common 30 days, instead of copying the
   // page's published ChatGPT-group aggregate (#367). That aggregate is
@@ -1539,6 +1537,16 @@ export function existedInMonth(addedAt: string | undefined, monthEndDate: string
   const date = addedAt.slice(0, 10)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return true // malformed → fail-open (keep, never silently drop a real service)
   return date <= monthEndDate
+}
+
+/** id → ISO date a service was removed from SERVICES. */
+export const SERVICE_REMOVED_AT: Record<string, string> = {
+  characterai: '2026-12-06', // #2127 — no readable official status source
+}
+
+/** Does the archive for `period` (`YYYY-MM`) leave a removed service out? From the removal month on. */
+export function removedByMonth(removedAt: string | undefined, period: string): boolean {
+  return removedAt != null && removedAt.slice(0, 7) <= period
 }
 
 /** #983 — does this incident's title match one of the provider's machine-emitted auto-monitor titles?

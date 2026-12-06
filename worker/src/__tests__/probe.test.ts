@@ -75,14 +75,13 @@ describe('PROBE_TARGETS', () => {
     'pinecone', 'langsmith', 'runway', 'luma', // #678 — added (stable representative API path)
     'turbopuffer', // #857
     'cursor', // #883 — coding agent with its own API infra (api2.cursor.sh), independent signal
-    'characterai', // #921 — app whose Statuspage died (#689/#800); neo.character.ai/health backend probe
     'fishaudio', // #1549
     'jina', // #880
     'speechmatics', // #1973
   ]
 
-  it('has all 38 probe targets', () => {
-    expect(PROBE_TARGETS).toHaveLength(38)
+  it('has all 37 probe targets', () => {
+    expect(PROBE_TARGETS).toHaveLength(37)
     const ids = PROBE_TARGETS.map((t) => t.id)
     for (const expected of EXPECTED_IDS) {
       expect(ids).toContain(expected)
@@ -112,11 +111,6 @@ describe('PROBE_TARGETS', () => {
     expect(PROBE_INHERIT.cursor).toBeUndefined() // #883 — cursor is directly probed, never inherits
   })
 
-  it('probes characterai on its backend health endpoint (#921 — Statuspage dead)', () => {
-    const ca = PROBE_TARGETS.find((t) => t.id === 'characterai')
-    expect(ca?.url).toBe('https://neo.character.ai/health')
-    expect(PROBE_INHERIT.characterai).toBeUndefined() // directly probed, own infra
-  })
 })
 
 describe('resolveProbeId (#883 parent-probe inheritance)', () => {

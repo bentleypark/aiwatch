@@ -136,7 +136,7 @@ const en = {
   'latency.slowest': 'Slowest',
   'latency.trend': '24h Trend',
   'latency.top8': 'Top 8 by Score',
-  'latency.excludeNote': '* Ranking covers services we probe directly, in every category except apps. Services with no endpoint we can probe (most AI apps, some coding agents) are excluded; Character.AI is probed on its backend health endpoint but, as an app, shown on its detail page only.',
+  'latency.excludeNote': '* Ranking covers services we probe directly, in every category except apps. Services with no endpoint we can probe (AI apps, some coding agents) are excluded.',
   'latency.dummy': 'Collecting data (switches to real data after 24h)',
   'latency.avg.services': 'services',
 

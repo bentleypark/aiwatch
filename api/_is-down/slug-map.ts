@@ -75,7 +75,6 @@ export const SLUG_TO_SERVICE: Record<string, { id: string; name: string; provide
   // Luma / Dream Machine (#602) — generative-video AI; slug == worker id ('luma'), no override needed.
   'luma':            { id: 'luma',       name: 'Luma (Dream Machine)', provider: 'Luma',     category: 'api', group: 'video' },
   // AI apps (#263)
-  'character-ai':    { id: 'characterai', name: 'Character.AI',    provider: 'Character AI', category: 'app', group: 'apps' },
   // DeepSeek App (#619) — DeepSeek's consumer chat app (chat.deepseek.com), distinct from the
   // 'deepseek' (DeepSeek API) page. Slug 'deepseek-app' ≠ worker id 'deepseekapp'; the id≠slug
   // mapping is mirrored in worker/src/rss.ts IS_DOWN_SLUG_OVERRIDE + src/utils/constants.js
@@ -149,9 +148,8 @@ export const RELATED_SLUGS: Record<string, string[]> = {
   'runway':         ['replicate', 'stability', 'huggingface'],
   'luma':           ['runway', 'replicate', 'stability'],
   // Apps
-  'character-ai':   ['chatgpt', 'claude-ai', 'gemini'],
-  'deepseek-app':   ['deepseek', 'chatgpt', 'claude-ai', 'character-ai'],
-  'grok':           ['chatgpt', 'claude-ai', 'deepseek-app', 'character-ai'],
+  'deepseek-app':   ['deepseek', 'chatgpt', 'claude-ai'],
+  'grok':           ['chatgpt', 'claude-ai', 'deepseek-app'],
   'kimi-app':       ['kimi', 'chatgpt', 'claude-ai', 'deepseek-app'],
   'grok-bot':       ['grok', 'cursor', 'chatgpt', 'claude-ai'],
 }
@@ -192,7 +190,7 @@ export const FAMILY_GROUPS: Record<string, ServiceFamily> = {
 // affordance (graceful). NOT an endorsement or paid placement — the link is disclosed + `rel="nofollow"`
 // (unpaid editorial; `sponsored` would falsely mark it paid) and rankings stay Score-only. Kept
 // byte-identical to the SPA mirror in src/utils/constants.js (pinned by service-site-url-sync test).
-// EXCLUDE_FALLBACK services (replicate/huggingface/fal/modal/characterai/bedrock/azureopenai/
+// EXCLUDE_FALLBACK services (replicate/huggingface/fal/modal/bedrock/azureopenai/
 // twelvelabs) are intentionally absent — they never appear as a fallback candidate.
 export const SERVICE_SITE_URL: Record<string, string> = {
   // LLM APIs

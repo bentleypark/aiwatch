@@ -10,7 +10,7 @@ import { substituteGroupsFor, pickSubstitutes, flattenSubstitutes, type Substitu
 // each other in Tier 8); turbopuffer is fallback-eligible from the start (never added here).
 // #880 — voyageai un-excluded now that the embeddings category has ≥2 members (Voyage + Jina recommend
 // each other in Tier 9); jina is fallback-eligible from the start (never added here).
-export const EXCLUDE_FALLBACK = ['replicate', 'huggingface', 'fal', 'modal', 'characterai', 'bedrock', 'azureopenai', 'twelvelabs', 'grokbot']
+export const EXCLUDE_FALLBACK = ['replicate', 'huggingface', 'fal', 'modal', 'bedrock', 'azureopenai', 'twelvelabs', 'grokbot']
 
 // Tier-based priority — same-tier services first via orderForFallback (#1186 — a confidence-aware
 // proportional interleave, NOT a raw Score sort; see that function's doc comment), then adjacent tiers
@@ -54,12 +54,12 @@ export const API_TIER: Record<string, number> = {
   voyageai: 9, jina: 9,
   // Tier 11 = Coding agents (#1027) — one tier for all of them; multi-form (CLI + IDE), Score-ordered.
   claudecode: 11, codex: 11, cursor: 11, windsurf: 11, copilot: 11, junie: 11, kimicode: 11,
-  // App-category services. All six share tier 21, so same-tier distance collapses to 0
+  // App-category services. All five share tier 21, so same-tier distance collapses to 0
   // across every pairing and ordering reduces to Score — identical to the pre-#403 `?? 99`
   // fall-through, just without the warn-once noise. Entries exist only to suppress the
   // `tierFor` warn-once that would otherwise fire whenever chatgpt/claudeai/deepseekapp/grok/kimiapp surface
-  // as the affected service in a fallback flow (Character.AI is in EXCLUDE_FALLBACK so it never does).
-  chatgpt: 21, claudeai: 21, characterai: 21, deepseekapp: 21, grok: 21, kimiapp: 21,
+  // as the affected service in a fallback flow.
+  chatgpt: 21, claudeai: 21, deepseekapp: 21, grok: 21, kimiapp: 21,
 }
 
 // #403 — surfaces the silent-fallback failure mode that produced #402 (Junie-as-#1) without

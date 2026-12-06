@@ -75,7 +75,7 @@ Use the slug verbatim in `/is-${slug}-down`.
 | Fireworks | `fireworks` | Stability AI | `stability` |
 | Perplexity | `perplexity` | Voyage AI | `voyageai` |
 | xAI / Grok | `xai` | Modal | `modal` |
-| Character.AI | `character-ai` | claude.ai | `claude-ai` |
+| claude.ai | `claude-ai` | | |
 | Claude Code | `claude-code` | Codex | `codex` |
 | Cursor | `cursor` | GitHub Copilot | `github-copilot` |
 | Windsurf | `windsurf` | | |

@@ -27,7 +27,8 @@
       "destination": "/is-:slug-down?utm_source=claude-code&utm_medium=plugin&utm_campaign=outage",
       "permanent": false
     },
-    { "source": "/is-windsurf-down", "destination": "/is-devin-desktop-down", "permanent": true }
+    { "source": "/is-windsurf-down", "destination": "/is-devin-desktop-down", "permanent": true },
+    { "source": "/is-character-ai-down", "destination": "/intro", "permanent": false }
   ],
   "rewrites": [
     { "source": "/sitemap.xml", "destination": "/api/sitemap" },
@@ -79,7 +80,6 @@
     { "source": "/is-langfuse-down", "destination": "/api/is-down?slug=langfuse" },
     { "source": "/is-runway-down", "destination": "/api/is-down?slug=runway" },
     { "source": "/is-luma-down", "destination": "/api/is-down?slug=luma" },
-    { "source": "/is-character-ai-down", "destination": "/api/is-down?slug=character-ai" },
     { "source": "/is-codex-down", "destination": "/api/is-down?slug=codex" },
     { "source": "/is-junie-down", "destination": "/api/is-down?slug=junie" },
     { "source": "/is-kimi-code-down", "destination": "/api/is-down?slug=kimi-code" },

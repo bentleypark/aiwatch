@@ -19,7 +19,7 @@
 
 | 데스크탑 | 모바일 |
 |---------|--------|
-| ![AIWatch 대시보드](docs/screenshot.png?v=3) | ![AIWatch 모바일](docs/screenshot-mobile.png?v=1) |
+| ![AIWatch 대시보드](docs/screenshot.png?v=4) | ![AIWatch 모바일](docs/screenshot-mobile.png?v=2) |
 
 **공유**
 [![X에 공유](https://img.shields.io/badge/Share-X-000000?logo=x&logoColor=white)](https://twitter.com/intent/tweet?text=AIWatch%20%E2%80%94%20AI%20%EC%84%9C%EB%B9%84%EC%8A%A4%20%EC%8B%A4%EC%8B%9C%EA%B0%84%20%EC%9E%A5%EC%95%A0%20%EB%AA%A8%EB%8B%88%ED%84%B0%EB%A7%81%20%28Claude%2C%20ChatGPT%2C%20Gemini%20%EC%99%B8%29&url=https%3A%2F%2Fgithub.com%2Fbentleypark%2Faiwatch)
@@ -153,7 +153,6 @@
 |--------|----------|
 | claude.ai | Anthropic |
 | ChatGPT | OpenAI |
-| Character.AI | Character AI |
 | DeepSeek App | DeepSeek |
 | Grok | SpaceXSI |
 | Kimi App | Moonshot AI |
@@ -354,12 +353,11 @@ README, 문서, 블로그에 실시간 상태 배지를 임베드할 수 있습�
 | `codex` | Codex | `bfl` | Black Forest Labs (FLUX) |
 | `cursor` | Grok Build (Cursor) | `claudeai` | claude.ai |
 | `copilot` | GitHub Copilot | `chatgpt` | ChatGPT |
-| `windsurf` | Windsurf (Devin Desktop) | `characterai` | Character.AI |
+| `windsurf` | Windsurf (Devin Desktop) | `kimicode` | Kimi Code |
 | `junie` | Junie | `deepseekapp` | DeepSeek App |
 | `grok` | Grok | `fishaudio` | Fish Audio |
 | `jina` | Jina AI | `kimiapp` | Kimi App |
 | `grokbot` | Grok Bot | `speechmatics` | Speechmatics |
-| `kimicode` | Kimi Code | | |
 
 ## Claude Code Statusline 통합
 

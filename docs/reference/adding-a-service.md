@@ -132,12 +132,10 @@ A service is only worth adding if its source carries real signal. **Fetch the ca
 >   FLOOR (a transient fetch failure moves a service out). Live had already reached 31 after Kimi (#1067).
 > - The READMEs said `24 multi-component services` — live was **31**. The set is not config-determined:
 >   `resolveSvcComponents` is gated on `displayAllComponents` / `displayComponentIds` /
->   `statusComponentIds` (26 services), but `parseBetterStackComponents` attaches components with no
+>   `statusComponentIds`, but `parseBetterStackComponents` attaches components with no
 >   COMPONENT-LIST config gate (it takes only a denylist and self-gates on `>= 2`; reaching it needs
 >   only `betterStackUrl`), so 6 unconfigured BetterStack
->   services render one while
->   `characterai` — configured, but its status page is dead (#689/#800) — does not. `26 − 1 + 6 = 31`
->   was a coincidence of the day, not a fact to publish.
+>   services render one.
 >
 > By contrast the READMEs' **OSV package count** (`24 AI SDK packages`) IS pinned — `OSV_PACKAGES` is a
 > static array, so that number is a config fact.
@@ -193,6 +191,10 @@ No service count is written by hand: a report's count and category breakdown, an
 29. `docs/screenshot.png` — recapture desktop dashboard
 30. `docs/screenshot-mobile.png` — recapture mobile dashboard
 31. GitHub Settings → Social preview — re-upload
+
+## Removing a service
+
+Reverse the sections above, add the id to `SERVICE_REMOVED_AT` (`worker/src/services.ts`), redirect its is-down URL in `vercel.json`, and give `aiwatch-reports` its name and group.
 
 ## Deployment
 32. `npx wrangler deploy --config worker/wrangler.toml --dry-run` — build check
