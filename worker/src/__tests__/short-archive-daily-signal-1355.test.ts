@@ -122,7 +122,7 @@ describe('buildDailySummary archive-health line (#1355)', () => {
     expect(buildDailySummary(base)).not.toContain('Monthly archive')
   })
 
-  it('places the line above the traffic sections, where an action item belongs', () => {
+  it('places the line in the needs-action group: after growth, before today\'s status (#2124)', () => {
     const out = buildDailySummary({
       ...base,
       archiveHealth: { state: 'short', period: '2026-08', daysCollected: 30, expectedDays: 31, missingDays: 1 },
@@ -132,7 +132,8 @@ describe('buildDailySummary archive-health line (#1355)', () => {
     const pluginAt = out.indexOf('Plugin (Claude Code)')
     expect(shortAt).toBeGreaterThan(-1)
     expect(pluginAt).toBeGreaterThan(-1)
-    expect(shortAt).toBeLessThan(pluginAt)
+    expect(pluginAt).toBeLessThan(shortAt)
+    expect(shortAt).toBeLessThan(out.indexOf('**Services**'))
   })
 })
 

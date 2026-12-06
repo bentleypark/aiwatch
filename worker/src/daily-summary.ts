@@ -22,6 +22,7 @@ import { formatCspViolationLine, type CspViolationCounts } from './csp-violation
 import { clientMinutesFromPolls, formatClientTime, EXT_POLL_PERIOD_MINUTES, PLUGIN_POLL_PERIOD_SECONDS } from './api-traffic'
 import type { StatuslineTrafficCounts, StatuslineTrafficDelta, BadgeTrafficCounts, FeedTrafficCounts, FeedPollsByTarget } from './api-traffic'
 import { BADGE_UNKNOWN_SERVICE, FEED_UNKNOWN_TARGET, rollupByClient, subscriberFeeds, type AllFeedState } from './api-traffic'
+import { GROWTH_TREND_METRICS, meanOver, type GrowthDailyRow } from './growth-series'
 
 // #679 — the "detection lead" (faster-than-official) metric was removed (structurally null — status-page
 // polling is always later than the official publish; #464 already retired the framing). The RTT-degradation
@@ -186,6 +187,10 @@ export interface DailySummaryData {
   archiveHealth?: ArchiveHealth | null
   /** #1091 — services with no New Incident alert for a `monitoring` incident. */
   withheldMonitoring?: WithheldMonitoringItem[] | null
+  /** #2124 — today's `growth:daily` row; absent = no trend block. */
+  growthToday?: GrowthDailyRow
+  /** #2124 — stored rows from the 7 days before today; `null` = the series could not be read. */
+  growthPrior?: GrowthDailyRow[] | null
 }
 
 const WITHHELD_WINDOW_MS = 86_400_000
@@ -307,144 +312,85 @@ export function formatDarkFor(ms: number): string {
   return hours < 24 ? `for ${hours}h` : `for ${Math.floor(hours / 24)}d+`
 }
 
-export function buildDailySummary(data: DailySummaryData): string {
+export type DailySummaryGroupKey = 'growth' | 'action' | 'status' | 'ops'
+
+/** #2124 — the report's groups in reading order: growth, needs action, today's status, ops detail. A
+ *  group with nothing to say is left out. */
+export function buildDailySummaryGroups(data: DailySummaryData): Array<{ key: DailySummaryGroupKey; text: string }> {
   const { services, aiUsage, incidentCountToday, alertCounts, pushCount, webhookCounts, deliveryCounts, redditCount, vitals, fetchFailureCounts, fetchFailureReasons, crossValidSuppressed, degradationCounts, degradationNoStatusCounts } = data
-  const total = services.length
-  const operational = services.filter(s => s.status === 'operational').length
-  const degraded = services.filter(s => s.status === 'degraded').length
-  const down = services.filter(s => s.status === 'down').length
-  // #1233 — services whose status source AIWatch could not read. Counted separately and printed, not
-  // folded into any of the three above: without its own part the four counts silently stop summing to
-  // `total`, and the reader has no way to tell whether the missing services were fine.
-  const unreadable = services.filter(s => isUnreadableStatus(s.status)).length
+  const nameMap = new Map(services.map(s => [s.id, s.name]))
+  const growth: string[] = []
+  const action: string[] = []
+  const status: string[] = []
+  const ops: string[] = []
+  const push = (group: string[], line: string) => { if (line) group.push(line) }
 
-  const lines: string[] = []
+  // ── Growth ──
+  push(growth, formatGrowthTrend(data.growthToday, data.growthPrior))
+  push(growth, formatAudienceLine(data.audience))
+  if (webhookCounts) {
+    growth.push(webhookCounts.slack === undefined
+      ? `🔗 **Active Discord Webhooks**: ${webhookCounts.discord}${formatSubscriberDelta(webhookCounts.newToday)}`
+      : `🔗 **Active Alert Webhooks**: ${webhookCounts.discord + webhookCounts.slack} (Discord ${webhookCounts.discord} · Slack ${webhookCounts.slack})${webhookCounts.newTodayByType ? formatTypeDelta(webhookCounts.newTodayByType) : formatSubscriberDelta(webhookCounts.newToday)}`)
+  }
+  push(growth, formatReferralLine(data.referralCounts, services))
+  push(growth, formatHistoryClickLine(data.historyClicks))
+  push(growth, formatDeviceCheckLine(data.deviceChecks))
+  push(growth, formatFeedTrafficSection(data.feedTraffic))
+  push(growth, formatBadgeTrafficSection(data.badgeTraffic))
+  push(growth, formatExtActivitySection(data.extActivity))
+  push(growth, formatStatuslineTrafficSection(data.statuslineTraffic))
+  push(growth, formatPluginTrafficSection(data.pluginTraffic))
+  push(growth, formatV1TrafficSection(data.v1Traffic))
+  // #575 Phase A — crowd "Report an issue" counts — internal demand signal only.
+  if (data.reportCounts) push(growth, formatReportCountsSection(data.reportCounts, (id) => nameMap.get(id) ?? id))
 
-  // Section 1: Service overview
-  const statusParts = [`${operational} operational`]
-  if (degraded > 0) statusParts.push(`${degraded} degraded`)
-  if (down > 0) statusParts.push(`${down} down`)
-  if (unreadable > 0) statusParts.push(`${unreadable} source unreadable`)
-  lines.push(`📡 **Services**: ${total} monitored · ${statusParts.join(' · ')}`)
-
-  // Section 2: Active issues
+  // ── Needs action ──
   // #1233 — `isAffectedStatus`: an unreadable source is not an active issue. It is disclosed by the
-  // count in Section 1 instead, where it makes no claim about the service.
+  // count in the status line instead, where it makes no claim about the service.
   const activeIssues = services.filter(s => isAffectedStatus(s.status))
   if (activeIssues.length > 0) {
     const issueList = activeIssues.map(s => {
       // #1623 — a synthesized today-row's start is an estimate, so no elapsed time is quoted from it.
       const activeInc = (s.incidents ?? []).find(i => i.status !== 'resolved' && i.derived !== 'status_history')
-      const status = activeInc ? activeInc.status : s.status
+      const st = activeInc ? activeInc.status : s.status
       const duration = activeInc ? formatDurationFromStart(activeInc.startedAt) : ''
-      return `${s.status === 'down' ? '🔴' : '🟡'} ${s.name} (${status}${duration ? `, ${duration}` : ''})`
+      return `${s.status === 'down' ? '🔴' : '🟡'} ${s.name} (${st}${duration ? `, ${duration}` : ''})`
     }).join('\n')
-    lines.push(`\n🔔 **Active Issues**\n${issueList}`)
+    action.push(`\n🔔 **Active Issues**\n${issueList}`)
+  }
+  push(action, formatArchiveHealthLine(data.archiveHealth))
+  push(action, formatWithheldMonitoringLine(data.withheldMonitoring))
+
+  // Unreadable status sources (#500) — a source we repeatedly could not read.
+  // fetch-fail:daily = times the degraded threshold was hit today.
+  // cross-valid:suppressed = subset where probe confirmed the API was healthy (false positives caught).
+  if (fetchFailureCounts && Object.keys(fetchFailureCounts).length > 0) {
+    const items = Object.entries(fetchFailureCounts)
+      .sort(([, a], [, b]) => b - a)
+      .map(([id, total]) => {
+        const suppressed = crossValidSuppressed?.[id] ?? 0
+        const real = Math.max(0, total - suppressed)
+        const detail = suppressed === total
+          ? `all false positives — probe healthy`
+          : suppressed > 0
+            ? `${real} real, ${suppressed} probe-suppressed`
+            : `${real} real`
+        const reasons = fetchFailureReasons?.[id]
+        const reasonDetail = reasons?.length ? `; reasons: ${reasons.join(', ')}` : ''
+        return `   ${nameMap.get(id) ?? id}: ${total}× threshold hit (${detail}${reasonDetail})`
+      })
+      .join('\n')
+    action.push(`\n⚠️ **Unreadable Status Sources Today** (#500)\n${items}`)
   }
 
-  // #1355 — directly under Active Issues on purpose: an operator ACTION item, not a metric. Below the
-  // traffic / observability sections it would be read at the same glance-rate as a poll count.
-  const archiveHealthLine = formatArchiveHealthLine(data.archiveHealth)
-  if (archiveHealthLine) lines.push(archiveHealthLine)
-
-  const withheldLine = formatWithheldMonitoringLine(data.withheldMonitoring)
-  if (withheldLine) lines.push(withheldLine)
-
-  // Section 3: AI Analysis usage
-  const aiUsageLine = formatAiUsageSection(aiUsage)
-  if (aiUsageLine) lines.push(aiUsageLine)
-
-  // #827 Feature 1 — AI recovery-prediction accuracy (predicted vs actual, across the durable corpus)
-  const accuracyLine = formatAccuracyLine(data.accuracy)
-  if (accuracyLine) lines.push(accuracyLine)
-  const snapshotLine = formatSnapshotCoverageLine(data.snapshotCoverage)
-  if (snapshotLine) lines.push(snapshotLine)
-
-  // Section 4: Uptime Best/Worst — only services that report an official uptime%. #713: services with
-  // no official uptime now leave `uptime30d` null (no estimate), so the null check alone excludes them.
-  const withUptime = services.filter(s => s.uptime30d != null && !isNaN(s.uptime30d!))
-  if (withUptime.length >= 3) {
-    const sorted = [...withUptime].sort((a, b) => (b.uptime30d ?? 0) - (a.uptime30d ?? 0))
-    const best = sorted.slice(0, 2).map(s => `${s.name} ${s.uptime30d!.toFixed(2)}%`).join(' · ')
-    const worst = sorted.slice(-2).reverse().map(s => `${s.name} ${s.uptime30d!.toFixed(2)}%`).join(' · ')
-    lines.push(`\n📈 **Uptime**\n   Best: ${best}\n   Worst: ${worst}`)
-  }
-
-  // Section 5: Probe RTT (24h)
   const probeSnaps = data.probeSnapshots ?? []
   if (probeSnaps.length > 0) {
-    // TODO(#132): pass incident windows to exclude RTT during outages — see probe-archival.ts:202
-    const probeDaily = aggregateProbeDaily(probeSnaps)
-    const probeEntries = Object.entries(probeDaily).filter(([, v]) => v.p75 > 0)
-    if (probeEntries.length >= 3) {
-      const sorted = probeEntries.sort((a, b) => a[1].p75 - b[1].p75)
-      const nameMap = new Map(services.map(s => [s.id, s.name]))
-      const fastest = sorted.slice(0, 3).map(([id, s]) => `${nameMap.get(id) ?? id} ${s.p75}ms`).join(' · ')
-      const slowest = sorted.slice(-2).reverse().map(([id, s]) => `${nameMap.get(id) ?? id} ${s.p75}ms`).join(' · ')
-      const slowCount = (s: ProbeDailyData[string]) => s.spikes - (s.failures ? s.failures.timeout + s.failures.http5xx : 0)
-      const spikeServices = probeEntries.filter(([, s]) => slowCount(s) > 0)
-      const spikeLine = spikeServices.length > 0
-        ? `\n   Spikes: ${spikeServices.map(([id, s]) => `${nameMap.get(id) ?? id} (${slowCount(s)})`).join(', ')}`
-        : ''
-      lines.push(`\n⚡ **API Response Time (p75)**\n   Fastest: ${fastest}\n   Slowest: ${slowest}${spikeLine}`)
-    }
     const lastMs = Date.parse(probeSnaps[probeSnaps.length - 1].t)
     const last24h = probeSnaps.filter((s) => Date.parse(s.t) > lastMs - 86_400_000)
-    const failureLine = formatProbeFailureLine(aggregateProbeDaily(last24h), new Map(services.map(s => [s.id, s.name])))
-    if (failureLine) lines.push(failureLine)
+    push(action, formatProbeFailureLine(aggregateProbeDaily(last24h), nameMap))
   }
 
-  // Section 6: Daily alert count + Reddit
-  if (alertCounts) {
-    const total = alertCounts.incidents + alertCounts.resolved + alertCounts.down + alertCounts.degraded + alertCounts.recovered
-    if (total > 0) {
-      const parts: string[] = []
-      if (alertCounts.incidents > 0) parts.push(`${alertCounts.incidents} incidents`)
-      if (alertCounts.resolved > 0) parts.push(`${alertCounts.resolved} resolved`)
-      if (alertCounts.down > 0) parts.push(`${alertCounts.down} down`)
-      if (alertCounts.degraded > 0) parts.push(`${alertCounts.degraded} degraded`)
-      if (alertCounts.recovered > 0) parts.push(`${alertCounts.recovered} recovered`)
-      lines.push(`\n📬 **Alerts Sent Today**: ${total} (${parts.join(', ')})`)
-    }
-  } else {
-    // Fallback: use current cron cycle counts
-    const incParts: string[] = []
-    if (incidentCountToday.newCount > 0) incParts.push(`${incidentCountToday.newCount} new`)
-    if (incidentCountToday.resolvedCount > 0) incParts.push(`${incidentCountToday.resolvedCount} resolved`)
-    if (incParts.length > 0) lines.push(`\n📬 **Alerts Sent Today**: ${incParts.join(' · ')}`)
-  }
-  // #815 — Tier-1 ntfy phone-push count (#778). Makes the otherwise-unobservable push visible so the
-  // operator can confirm it fires on a real incident (closes the #778 verify gap).
-  const pushLine = formatPushLine(pushCount)
-  if (pushLine) lines.push(pushLine)
-  // #842 — outbound-referral count (is-down "Open ↗" clicks, consent-free). The Rung-1 sponsor evidence.
-  const referralLine = formatReferralLine(data.referralCounts, data.services)
-  if (referralLine) lines.push(referralLine)
-  // #842-B — outage-moment audience by source (is-down views, consent-free). 근거 ① for the sponsor.
-  const audienceLine = formatAudienceLine(data.audience)
-  if (audienceLine) lines.push(audienceLine)
-  const historyClickLine = formatHistoryClickLine(data.historyClicks)
-  if (historyClickLine) lines.push(historyClickLine)
-  const deviceCheckLine = formatDeviceCheckLine(data.deviceChecks)
-  if (deviceCheckLine) lines.push(deviceCheckLine)
-  const cspLine = formatCspViolationLine(data.cspViolations)
-  if (cspLine) lines.push(cspLine)
-  if (deliveryCounts && (deliveryCounts.discord > 0 || deliveryCounts.failed > 0)) {
-    const failText = deliveryCounts.failed > 0 ? ` (${deliveryCounts.failed} failed)` : ''
-    lines.push(`📨 **User Webhook Delivery**: ${deliveryCounts.discord} Discord${failText}`)
-  }
-  if (webhookCounts) {
-    lines.push(webhookCounts.slack === undefined
-      ? `🔗 **Active Discord Webhooks**: ${webhookCounts.discord}${formatSubscriberDelta(webhookCounts.newToday)}`
-      : `🔗 **Active Alert Webhooks**: ${webhookCounts.discord + webhookCounts.slack} (Discord ${webhookCounts.discord} · Slack ${webhookCounts.slack})${webhookCounts.newTodayByType ? formatTypeDelta(webhookCounts.newTodayByType) : formatSubscriberDelta(webhookCounts.newToday)}`)
-  }
-  const fanoutLine = formatFanoutLine(data.fanoutCounts)
-  if (fanoutLine) lines.push(fanoutLine)
-  const guardLine = formatGuardSkipLine(data.guardSkips)
-  if (guardLine) lines.push(guardLine)
-  const guard3Line = formatGuard3HoldLine(data.guard3Holds)
-  if (guard3Line) lines.push(guard3Line)
-  lines.push(formatDropLine(data.drops))
   // Health outranks the count. `reddit:seen:*` keys live 24h, so a source that dies at noon still
   // shows a real non-zero count — and printing it would read as health on the very day detection
   // went dark. The reason is carried through because the remediations differ: `block` is the
@@ -467,88 +413,145 @@ export function buildDailySummary(data: DailySummaryData): string {
   // sustained outage had been running — one terminal reason avoids that).
   const health = data.redditSourceDead
   if (health === 'unknown') {
-    lines.push('⚠️ **Reddit source health UNKNOWN**: KV read failed — cannot confirm detection is live')
+    action.push('⚠️ **Reddit source health UNKNOWN**: KV read failed — cannot confirm detection is live')
   } else if (health?.reason === 'throttled') {
     const countSuffix = redditCount > 0 ? ` — ${redditCount} posts still detected today` : ''
-    lines.push(`🐢 **Reddit rate-limited**: HTTP 429 on some subreddits this run (shared egress IP, not a code issue — usually self-heals)${countSuffix}`)
+    status.push(`🐢 **Reddit rate-limited**: HTTP 429 on some subreddits this run (shared egress IP, not a code issue — usually self-heals)${countSuffix}`)
   } else if (health) {
     const age = formatDarkFor(Date.now() - health.at)
     const detail = health.reason === 'partial' ? 'some subreddits blocked (401/403) — detection is partly dark'
       : health.reason === 'streak' ? 'no subreddit returned a usable response for ~3h of scans — could be an egress/connectivity issue, a 200 bot wall (body present but not a valid Atom feed), or sustained Reddit rate-limiting (429) on the shared Cloudflare egress IP; check recent Worker logs for the per-run status codes AND bodies'
       : 'the listing feed returned a block status (401/403) — detection is dark'
-    lines.push(`⚠️ **Reddit source DOWN**: ${detail} (${age})`)
+    action.push(`⚠️ **Reddit source DOWN**: ${detail} (${age})`)
   } else if (redditCount > 0) {
-    lines.push(`📢 **Reddit**: ${redditCount} posts detected`)
+    status.push(`📢 **Reddit**: ${redditCount} posts detected`)
   }
-  if (data.securityCount && data.securityCount > 0) lines.push(`🔒 **Security**: ${data.securityCount} alerts detected`)
-
-  // Section: Web Vitals
-  if (vitals && vitals.count > 0) {
-    lines.push(formatVitalsSection(vitals))
-  }
-
-  // Section: Unreadable status sources (#500) — surfaces a source we repeatedly could not read.
-  // fetch-fail:daily = times the degraded threshold was hit today.
-  // cross-valid:suppressed = subset where probe confirmed the API was healthy (false positives caught).
-  if (fetchFailureCounts && Object.keys(fetchFailureCounts).length > 0) {
-    const nameMap = new Map(services.map(s => [s.id, s.name]))
-    const items = Object.entries(fetchFailureCounts)
-      .sort(([, a], [, b]) => b - a)
-      .map(([id, total]) => {
-        const suppressed = crossValidSuppressed?.[id] ?? 0
-        const real = Math.max(0, total - suppressed)
-        const detail = suppressed === total
-          ? `all false positives — probe healthy`
-          : suppressed > 0
-            ? `${real} real, ${suppressed} probe-suppressed`
-            : `${real} real`
-        const reasons = fetchFailureReasons?.[id]
-        const reasonDetail = reasons?.length ? `; reasons: ${reasons.join(', ')}` : ''
-        return `   ${nameMap.get(id) ?? id}: ${total}× threshold hit (${detail}${reasonDetail})`
-      })
-      .join('\n')
-    lines.push(`\n⚠️ **Unreadable Status Sources Today** (#500)\n${items}`)
+  if (data.securityCount && data.securityCount > 0) action.push(`🔒 **Security**: ${data.securityCount} alerts detected`)
+  push(action, formatGuardSkipLine(data.guardSkips))
+  push(action, formatGuard3HoldLine(data.guard3Holds))
+  // A measured "none" is a status reading; anything else names something to look at.
+  push(Array.isArray(data.drops) && data.drops.length === 0 ? status : action, formatDropLine(data.drops))
+  if (deliveryCounts && (deliveryCounts.discord > 0 || deliveryCounts.failed > 0)) {
+    const failText = deliveryCounts.failed > 0 ? ` (${deliveryCounts.failed} failed)` : ''
+    ;(deliveryCounts.failed > 0 ? action : status).push(`📨 **User Webhook Delivery**: ${deliveryCounts.discord} Discord${failText}`)
   }
 
-  // Section: RTT degradation detection (#464) — the honest differentiator that replaced the
-  // unverifiable "faster than official" claim. probe-degradation:daily = every probe RTT spike;
-  // :nostatus = the subset where the official status page showed nothing (our edge).
-  const degSection = formatDegradationSection(degradationCounts, degradationNoStatusCounts, services)
-  if (degSection) lines.push(degSection)
+  // ── Today's status ──
+  const total = services.length
+  const operational = services.filter(s => s.status === 'operational').length
+  const degraded = services.filter(s => s.status === 'degraded').length
+  const down = services.filter(s => s.status === 'down').length
+  // #1233 — services whose status source AIWatch could not read. Counted separately and printed, not
+  // folded into any of the three above: without its own part the four counts silently stop summing to
+  // `total`, and the reader has no way to tell whether the missing services were fine.
+  const unreadable = services.filter(s => isUnreadableStatus(s.status)).length
+  const statusParts = [`${operational} operational`]
+  if (degraded > 0) statusParts.push(`${degraded} degraded`)
+  if (down > 0) statusParts.push(`${down} down`)
+  if (unreadable > 0) statusParts.push(`${unreadable} source unreadable`)
+  status.unshift(`\n📡 **Services**: ${total} monitored · ${statusParts.join(' · ')}`)
 
-  // Section: public API (/api/v1) traffic (#518) — usage leading indicator for product decisions.
-  const v1Section = formatV1TrafficSection(data.v1Traffic)
-  if (v1Section) lines.push(v1Section)
+  if (alertCounts) {
+    const alertTotal = alertCounts.incidents + alertCounts.resolved + alertCounts.down + alertCounts.degraded + alertCounts.recovered
+    if (alertTotal > 0) {
+      const parts: string[] = []
+      if (alertCounts.incidents > 0) parts.push(`${alertCounts.incidents} incidents`)
+      if (alertCounts.resolved > 0) parts.push(`${alertCounts.resolved} resolved`)
+      if (alertCounts.down > 0) parts.push(`${alertCounts.down} down`)
+      if (alertCounts.degraded > 0) parts.push(`${alertCounts.degraded} degraded`)
+      if (alertCounts.recovered > 0) parts.push(`${alertCounts.recovered} recovered`)
+      status.push(`📬 **Alerts Sent Today**: ${alertTotal} (${parts.join(', ')})`)
+    }
+  } else {
+    // Fallback: use current cron cycle counts
+    const incParts: string[] = []
+    if (incidentCountToday.newCount > 0) incParts.push(`${incidentCountToday.newCount} new`)
+    if (incidentCountToday.resolvedCount > 0) incParts.push(`${incidentCountToday.resolvedCount} resolved`)
+    if (incParts.length > 0) status.push(`📬 **Alerts Sent Today**: ${incParts.join(' · ')}`)
+  }
+  // #815 — Tier-1 ntfy phone-push count (#778).
+  push(status, formatPushLine(pushCount))
+  push(status, formatFanoutLine(data.fanoutCounts))
 
-  // Section: feed-poll volume (#548) — consent-free retention proxy (post-outage step-up = retained subs).
-  const feedSection = formatFeedTrafficSection(data.feedTraffic)
-  if (feedSection) lines.push(feedSection)
+  // ── Ops detail ──
+  push(ops, formatAiUsageSection(aiUsage))
+  // #827 Feature 1 — AI recovery-prediction accuracy (predicted vs actual, across the durable corpus)
+  push(ops, formatAccuracyLine(data.accuracy))
+  push(ops, formatSnapshotCoverageLine(data.snapshotCoverage))
 
-  // Section: badge-request volume (#1157) — SVG status-badge embed signal (READMEs, status pages).
-  const badgeSection = formatBadgeTrafficSection(data.badgeTraffic)
-  if (badgeSection) lines.push(badgeSection)
-
-  // Section: Chrome-extension activity (#837) — consent-free usage proxy (poll volume + ext reports).
-  const extSection = formatExtActivitySection(data.extActivity)
-  if (extSection) lines.push(extSection)
-
-  // Section: statusline poll volume (#918) — consent-free adoption proxy for the Claude Code
-  // statusline snippets (#400 Phase 1 measurement gate).
-  const statuslineSection = formatStatuslineTrafficSection(data.statuslineTraffic)
-  if (statuslineSection) lines.push(statuslineSection)
-
-  // Section: Claude Code plugin usage (#920) — monitor polls + /aiwatch briefings.
-  const pluginSection = formatPluginTrafficSection(data.pluginTraffic)
-  if (pluginSection) lines.push(pluginSection)
-
-  // Section: crowd "Report an issue" counts (#575 Phase A) — internal demand signal only.
-  if (data.reportCounts) {
-    const nameOf = new Map(services.map((s) => [s.id, s.name]))
-    const reportSection = formatReportCountsSection(data.reportCounts, (id) => nameOf.get(id) ?? id)
-    if (reportSection) lines.push(reportSection)
+  // Uptime Best/Worst — only services that report an official uptime%. #713: services with no
+  // official uptime leave `uptime30d` null (no estimate), so the null check alone excludes them.
+  const withUptime = services.filter(s => s.uptime30d != null && !isNaN(s.uptime30d!))
+  if (withUptime.length >= 3) {
+    const sorted = [...withUptime].sort((a, b) => (b.uptime30d ?? 0) - (a.uptime30d ?? 0))
+    const best = sorted.slice(0, 2).map(s => `${s.name} ${s.uptime30d!.toFixed(2)}%`).join(' · ')
+    const worst = sorted.slice(-2).reverse().map(s => `${s.name} ${s.uptime30d!.toFixed(2)}%`).join(' · ')
+    ops.push(`\n📈 **Uptime**\n   Best: ${best}\n   Worst: ${worst}`)
   }
 
-  return lines.join('\n')
+  // Probe RTT (24h)
+  if (probeSnaps.length > 0) {
+    // TODO(#132): pass incident windows to exclude RTT during outages — see probe-archival.ts:202
+    const probeDaily = aggregateProbeDaily(probeSnaps)
+    const probeEntries = Object.entries(probeDaily).filter(([, v]) => v.p75 > 0)
+    if (probeEntries.length >= 3) {
+      const sorted = probeEntries.sort((a, b) => a[1].p75 - b[1].p75)
+      const fastest = sorted.slice(0, 3).map(([id, s]) => `${nameMap.get(id) ?? id} ${s.p75}ms`).join(' · ')
+      const slowest = sorted.slice(-2).reverse().map(([id, s]) => `${nameMap.get(id) ?? id} ${s.p75}ms`).join(' · ')
+      const slowCount = (s: ProbeDailyData[string]) => s.spikes - (s.failures ? s.failures.timeout + s.failures.http5xx : 0)
+      const spikeServices = probeEntries.filter(([, s]) => slowCount(s) > 0)
+      const spikeLine = spikeServices.length > 0
+        ? `\n   Spikes: ${spikeServices.map(([id, s]) => `${nameMap.get(id) ?? id} (${slowCount(s)})`).join(', ')}`
+        : ''
+      ops.push(`\n⚡ **API Response Time (p75)**\n   Fastest: ${fastest}\n   Slowest: ${slowest}${spikeLine}`)
+    }
+  }
+  // RTT degradation detection (#464). probe-degradation:daily = every probe RTT spike;
+  // :nostatus = the subset where the official status page showed nothing.
+  push(ops, formatDegradationSection(degradationCounts, degradationNoStatusCounts, services))
+  if (vitals && vitals.count > 0) ops.push(formatVitalsSection(vitals))
+  push(ops, formatCspViolationLine(data.cspViolations))
+  if (ops.length > 0) ops.unshift('\n🔧 **Ops detail**')
+
+  return ([['growth', growth], ['action', action], ['status', status], ['ops', ops]] as const)
+    .filter(([, lines]) => lines.length > 0)
+    .map(([key, lines]) => ({ key, text: lines.join('\n') }))
+}
+
+export function buildDailySummary(data: DailySummaryData): string {
+  return buildDailySummaryGroups(data).map((g) => g.text).join('\n')
+}
+
+/** Discord's embed description cap. */
+export const DISCORD_DESCRIPTION_MAX = 4096
+
+/**
+ * #2124 — pack the report's groups into as few descriptions as fit under `max`, splitting only at
+ * group boundaries, and inside a group that alone exceeds `max`, at line boundaries; a line longer
+ * than `max` is cut. Nothing is dropped. Pure.
+ */
+export function packDailyReport(groups: readonly string[], max = DISCORD_DESCRIPTION_MAX): string[] {
+  const pieces: string[] = []
+  for (const group of groups) {
+    const body = group.replace(/^\n+/, '')
+    if (body.length <= max) { pieces.push(body); continue }
+    let chunk = ''
+    for (const line of body.split('\n')) {
+      for (let i = 0; i < Math.max(line.length, 1); i += max) {
+        const seg = line.slice(i, i + max)
+        if (chunk && chunk.length + 1 + seg.length > max) { pieces.push(chunk); chunk = seg }
+        else chunk = chunk ? `${chunk}\n${seg}` : seg
+      }
+    }
+    if (chunk) pieces.push(chunk)
+  }
+  const parts: string[] = []
+  for (const piece of pieces) {
+    const last = parts.length - 1
+    if (last >= 0 && parts[last].length + 2 + piece.length <= max) parts[last] = `${parts[last]}\n\n${piece}`
+    else parts.push(piece)
+  }
+  return parts
 }
 
 function signed(n: number): string {
@@ -653,6 +656,27 @@ export function formatAudienceLine(audience: AudienceCounts | null | undefined):
     formatAudienceScreenRow(audience.byScreen) +
     formatAudienceAgentRow(audience)
   )
+}
+
+function formatMean(n: number): string {
+  return Math.abs(n) < 10 ? String(Number(n.toFixed(1))) : String(Math.round(n))
+}
+
+/** #2124 — each stored growth metric, today against its mean over the prior 7 days. '' without a
+ *  today row; a metric with neither a today value nor a mean is left out. */
+export function formatGrowthTrend(today: GrowthDailyRow | undefined, prior: readonly GrowthDailyRow[] | null | undefined): string {
+  if (!today) return ''
+  const rows: string[] = []
+  for (const { label, read } of GROWTH_TREND_METRICS) {
+    const value = read(today)
+    const avg = prior ? meanOver(prior, read) : null
+    if (value === null && !avg) continue
+    const avgText = avg ? ` · 7d avg ${formatMean(avg.mean)}${avg.days < 7 ? ` (${avg.days}d)` : ''}` : ''
+    rows.push(`   ${label}: ${value ?? 'n/a'}${avgText}`)
+  }
+  if (rows.length === 0) return ''
+  const head = prior === null ? '📈 **Growth** (today · 7-day history unreadable)' : '📈 **Growth** (today · 7-day avg)'
+  return [head, ...rows].join('\n')
 }
 
 /** #1612 — is-down "30-day history" link clicks over views of the pages that carry it, split by
