@@ -11,6 +11,7 @@ import { buildShareUrl } from './share-url'
 // refactored to delegated listeners (CSP can't admit inline on*= via hashes cleanly).
 import { audienceBeaconScript } from '../_shared/audience-beacon'
 import { historyLinkAttrs, historyClickBeacon } from '../_shared/history-link'
+import { slackCtaAttr, slackCtaClickBeacon } from '../_shared/slack-cta-click'
 import { CONSENT_INIT_COMMENT, consentInitScript } from '../_shared/consent-init'
 import { clarityInitScript } from '../_shared/clarity'
 import { cookieBannerHtml } from '../_shared/cookie-banner'
@@ -892,6 +893,8 @@ export function renderDelegatedListeners(svcId: string, active: boolean): string
 // server-side. → one WAE point → daily is-down Audience. Shared with the group page (#1193), which
 // the Reddit block's family link points at — see api/_shared/audience-beacon.ts. This is the per-service surface (#1280).
 ${audienceBeaconScript(svcId, active, 'service')}
+// #2129 — consent-free count of the two Slack alert buttons (GA below is the consent-gated floor).
+${slackCtaClickBeacon(active, 'service')}
 document.addEventListener('click', function (e) {
   var g = e.target.closest('[data-ga]');
   if (g) {
@@ -1517,8 +1520,7 @@ button.btn{cursor:pointer;font-family:inherit;line-height:inherit}
 .cta-alt{font-size:12px;margin-top:10px;color:#8b949e}
 .cta-alt a{color:#8b949e;text-decoration:underline}
 .cta-alt a:hover{color:#c9d1d9}
-.link-btn{background:none;border:none;padding:0;font:inherit;color:#8b949e;text-decoration:underline;cursor:pointer}
-.link-btn:hover{color:#c9d1d9}
+.cta-alt a[data-slack-cta]{white-space:nowrap}
 `
 
 export function alertCtaTitle(displayName: string, status: string, unknownNames?: string): string {
@@ -1543,8 +1545,8 @@ export function alertCopyClientJs(location: string): string {
   else{prompt('Copy RSS URL:',u)}
 }
 function copySlackFeed(b){
-  var c=b.dataset.slack, orig=b.textContent;
-  function done(){b.textContent='Copied! Paste into any Slack channel';setTimeout(function(){b.textContent=orig},2200);typeof gtag==='function'&&gtag('event','copy_slack_feed',{location:'${location}',service_id:b.dataset.svc})}
+  var c=b.dataset.slack, l=b.querySelector('.btn-label')||b, orig=l.textContent;
+  function done(){l.textContent='Copied! Paste into any Slack channel';setTimeout(function(){l.textContent=orig},2200);typeof gtag==='function'&&gtag('event','copy_slack_feed',{location:'${location}',service_id:b.dataset.svc})}
   if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(c).then(done).catch(function(){prompt('Copy Slack command:',c)})}
   else{prompt('Copy Slack command:',c)}
 }
@@ -1577,10 +1579,10 @@ export function renderCTA(seo: ServiceSEO, status: string, slug: string, svcId: 
   return `<div class="cta">
 <p class="cta-title">${esc(message)}</p>
 <div class="cta-buttons">
-<a class="btn btn-brand btn-slack" href="${esc(slackInstallUrl([svcId]))}" data-ga="click_add_to_slack" data-ga-loc="is_down_page" data-ga-svc="${esc(svcId)}">${slackLogoSvg()}<span>Add to Slack</span></a>
+<button type="button" class="btn btn-brand btn-slack" data-slack="/feed subscribe https://ai-watch.dev/feed/${esc(slug)}" data-svc="${esc(svcId)}" data-action="copy-slack" ${slackCtaAttr('copy')}>${slackLogoSvg()}<span class="btn-label">Copy Slack /feed command</span></button>
 <button type="button" class="btn btn-brand" data-rss="https://ai-watch.dev/feed/${esc(slug)}" data-svc="${esc(svcId)}" data-action="copy-rss">${RSS_ICON_SVG}<span class="btn-label">Copy RSS feed</span></button>
 </div>
-<p class="cta-alt">Can't install Slack apps? <button type="button" class="link-btn" data-slack="/feed subscribe https://ai-watch.dev/feed/${esc(slug)}" data-svc="${esc(svcId)}" data-action="copy-slack">Copy the /feed command</button></p>
+<p class="cta-alt">Or install the AIWatch app in a Slack channel: <a href="${esc(slackInstallUrl([svcId]))}" data-ga="click_add_to_slack" data-ga-loc="is_down_page" data-ga-svc="${esc(svcId)}" ${slackCtaAttr('install')}>Add to Slack</a></p>
 <p class="cta-alt"><a href="https://ai-watch.dev/#settings?focus=alerts" data-ga="click_cta_alerts" data-ga-loc="is_down_page" data-ga-source="status_banner_secondary">Prefer Discord push alerts? Set up here &rarr;</a></p>
 <!-- #575: 1st-party crowd report (category + short description). We COLLECT it; the recent-report
      list is shown ONLY on a gated surface (when an independent signal already shows a problem) — we

@@ -1262,6 +1262,19 @@ describe('formatAudienceLine (#842-B)', () => {
     expect(buildDailySummary({ ...minimal })).not.toContain('Check Connection')
   })
 
+  it('#2129 — the Slack alert-button line reaches the assembled summary, and is absent when the read was not made', () => {
+    const minimal = { services: [makeSvc()], aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 }, redditCount: 0 }
+    const out = buildDailySummary({
+      ...minimal,
+      slackCtaClicks: {
+        copy: { active: { clicks: 1, views: 3 }, clear: { clicks: 4, views: 50 } },
+        install: { active: { clicks: 0, views: 3 }, clear: { clicks: 1, views: 50 } },
+      },
+    })
+    expect(out).toContain('💬 **Slack Alert Buttons** (24h): during outages 1 /feed copy · 0 Add to Slack / 3 views · clear 4 /feed copy · 1 Add to Slack / 50 views')
+    expect(buildDailySummary({ ...minimal })).not.toContain('Slack Alert Buttons')
+  })
+
   it('renders the CSP violation read, and nothing when the read failed (#2026)', () => {
     const minimal = { services: [makeSvc()], aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 }, redditCount: 0 }
     const out = buildDailySummary({ ...minimal, cspViolations: { total: 3, rows: [{ directive: 'connect-src', blocked: 'www.google.com', source: '', n: 3 }] } })

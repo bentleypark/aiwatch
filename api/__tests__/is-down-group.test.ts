@@ -13,6 +13,7 @@ import { runLocalTimeScript, viewIn } from './local-time-helpers'
 import { expectEveryStoreLink } from '../_shared/__tests__/expect-store-links'
 import { LAST_GOOD_COPY_URL } from '../../worker/src/last-good-copy-path'
 import { DEVICE_CHECK_JS } from '../_shared/device-check'
+import { SLACK_CTA_BUTTONS } from '../../worker/src/slack-cta-click'
 
 // Every handler invocation begins with the status fetch, and a degraded/down fixture may make a
 // second, best-effort report-feed request. Keep any unlisted call local to the test so a fixture
@@ -1703,7 +1704,7 @@ describe('is-down-group.ts — delegated [data-ga] listener, executed (#1243)', 
     const html = await (await handler(makeReq('claude'))).text()
     const shareRow = html.match(/<div class="share-row">[\s\S]*?<\/div>/)
     const alertCta = html.match(/<p class="cta-alt"><a [\s\S]*?<\/p>/)
-    const installLink = html.match(/<a class="btn btn-brand btn-slack" id="alert-slack-install"[\s\S]*?<\/a>/)
+    const installLink = html.match(/<a id="alert-slack-install"[\s\S]*?<\/a>/)
     const monthly = html.match(/<section class="monthly-report"[\s\S]*?<\/section>/)
     const listener = html.match(/document\.addEventListener\('click', function\(e\)\{[\s\S]*?\n\}\)\n/)
     expect(shareRow, 'share bar markup not found — the harness selector needs updating').toBeTruthy()
@@ -2077,8 +2078,8 @@ describe('is-down-group.ts — the alert block matches the per-service page, per
     return (await handler(makeReq('claude'))).text()
   }
 
-  async function bootAlerts() {
-    const html = await render()
+  async function bootAlerts(statuses: Record<string, string> = {}) {
+    const html = await render(statuses)
     const block = html.match(/<div class="cta">[\s\S]*?Prefer Discord push alerts\?[\s\S]*?<\/p>\n<\/div>/)
     expect(block, 'alert block not found — the harness selector needs updating').toBeTruthy()
     const start = html.indexOf('function copyRss(b){')
@@ -2087,6 +2088,7 @@ describe('is-down-group.ts — the alert block matches the per-service page, per
     document.body.innerHTML = block![0]
     new Function(script)()
     return {
+      html,
       picker: document.getElementById('alert-service') as HTMLSelectElement,
       slack: document.getElementById('alert-slack') as HTMLButtonElement,
       rss: document.getElementById('alert-rss') as HTMLButtonElement,
@@ -2149,6 +2151,67 @@ describe('is-down-group.ts — the alert block matches the per-service page, per
     picker.dispatchEvent(new Event('change'))
     expect(link.getAttribute('href')).toBe('https://aiwatch-worker.p2c2kbf.workers.dev/api/slack/install?services=claudecode')
     expect(link.dataset.gaSvc).toBe('claudecode')
+  })
+
+  it('leads with the /feed copy command, ahead of RSS, and keeps Add to Slack as a text link (#2129)', async () => {
+    const html = await render()
+    expect(html.indexOf('id="alert-slack"')).toBeGreaterThan(-1)
+    expect(html.indexOf('id="alert-slack"')).toBeLessThan(html.indexOf('id="alert-rss"'))
+    expect(html).toContain('<span class="btn-label">Copy Slack /feed command</span></button>')
+    expect(html).toMatch(/<p class="cta-alt">Or install the AIWatch app in a Slack channel: <a id="alert-slack-install" href="[^"]+" data-ga="click_add_to_slack"/)
+  })
+
+  it('marks one element per button the Worker counts, and no value it would reject (#2129)', async () => {
+    const rendered = [...(await render()).matchAll(/data-slack-cta="([^"]*)"/g)].map((m) => m[1])
+    expect([...rendered].sort()).toEqual([...SLACK_CTA_BUTTONS].sort())
+  })
+
+  describe('click beacon (#2129)', () => {
+    const registered: EventListener[] = []
+    afterEach(() => { for (const fn of registered.splice(0)) document.removeEventListener('click', fn) })
+
+    async function bootBeacons(statuses: Record<string, string>) {
+      const { html, picker, slack } = await bootAlerts(statuses)
+      const slice = html.match(/document\.addEventListener\('click', function \(e\) \{\n  var t = e\.target\.closest\('\[data-slack-cta\]'\);[\s\S]*?\n\}\);/)
+      expect(slice, 'Slack CTA beacon not found — the harness selector needs updating').toBeTruthy()
+      const realAdd = document.addEventListener.bind(document)
+      const spy = vi.spyOn(document, 'addEventListener').mockImplementation((type, fn, opts) => {
+        if (type === 'click') registered.push(fn as EventListener)
+        realAdd(type, fn as EventListener, opts)
+      })
+      new Function(slice![0])()
+      spy.mockRestore()
+      fetchMock.mockClear()
+      fetchMock.mockResolvedValue(new Response(null, { status: 204 }))
+      vi.stubGlobal('gtag', vi.fn())
+      vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } })
+      const install = document.getElementById('alert-slack-install') as HTMLAnchorElement
+      install.addEventListener('click', (e) => e.preventDefault())
+      const posted = () => fetchMock.mock.calls
+        .filter((c) => String(c[0]).endsWith('/api/slack-cta'))
+        .map((c) => JSON.parse(String((c[1] as { body: string }).body)))
+      return { picker, slack, install, posted }
+    }
+
+    it('counts both buttons against the member the picker shows, tagged as the group surface with the family phase', async () => {
+      const { picker, slack, install, posted } = await bootBeacons({ claude: 'degraded' })
+      picker.value = 'claudeai'
+      picker.dispatchEvent(new Event('change'))
+      slack.click()
+      install.click()
+      expect(posted()).toEqual([
+        { svc: 'claudeai', button: 'copy', active: true, surface: 'group' },
+        { svc: 'claudeai', button: 'install', active: true, surface: 'group' },
+      ])
+    })
+
+    it('counts the default member on a clear family, and nothing for a click elsewhere in the block', async () => {
+      const { slack, posted } = await bootBeacons({})
+      ;(document.getElementById('alert-rss') as HTMLButtonElement).click()
+      expect(posted()).toEqual([])
+      slack.click()
+      expect(posted()).toEqual([{ svc: 'claude', button: 'copy', active: false, surface: 'group' }])
+    })
   })
 
   it('copies the selected member RSS link', async () => {

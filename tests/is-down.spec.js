@@ -87,14 +87,14 @@ test.describe('Is X Down? SSR pages', () => {
       test(`has CTA alert banner`, async ({ page: p }) => {
         await p.goto(`/is-${page.slug}-down`, { waitUntil: 'domcontentloaded' })
         await expect(p.locator('.cta')).toBeVisible()
-        // #1581: the PRIMARY CTA is Add to Slack, with the /feed copy kept as a fallback; RSS is the
-        // secondary button; the Discord double-opt-in stays a de-emphasized secondary text link
-        // (.cta-alt) that still carries the focus=alerts href.
-        await expect(p.locator('.cta a.btn-slack')).toBeVisible()
-        await expect(p.locator('.cta button.link-btn[data-slack]')).toBeVisible()
+        // #2129: the PRIMARY CTA is the Slack /feed copy button, RSS is the second button, and Add to
+        // Slack is a secondary text link; the Discord double-opt-in is a de-emphasized secondary
+        // text link (.cta-alt) that carries the focus=alerts href.
+        await expect(p.locator('.cta button.btn-slack[data-slack]')).toBeVisible()
+        await expect(p.locator('.cta .cta-alt a[data-ga="click_add_to_slack"]')).toBeVisible()
         await expect(p.locator('.cta button[data-rss]')).toBeVisible()
         await expect(p.locator('.cta a.btn-primary')).toHaveCount(0)
-        await expect(p.locator('.cta .cta-alt a')).toHaveAttribute('href', 'https://ai-watch.dev/#settings?focus=alerts')
+        await expect(p.locator('.cta .cta-alt a[data-ga="click_cta_alerts"]')).toHaveAttribute('href', 'https://ai-watch.dev/#settings?focus=alerts')
       })
 
       test(`has GA4 tag once analytics consent is stored`, async ({ page: p }) => {
@@ -348,17 +348,20 @@ test.describe('Is X Down? SSR pages', () => {
       if (aiIdx >= 0) expect(aiIdx).toBeGreaterThan(ctaIdx)
     })
 
-    test('primary CTA is Add to Slack; /feed copy and RSS secondary; Discord demoted to a text link (#547/#696/#1581)', async ({ page }) => {
+    test('primary CTA is the Slack /feed copy; RSS second; Add to Slack and Discord demoted to text links (#547/#696/#1581/#2129)', async ({ page }) => {
       await page.goto('/is-claude-api-down', { waitUntil: 'domcontentloaded' })
-      const primary = page.locator('.cta a.btn-slack')
-      await expect(primary).toBeVisible()
-      expect(await primary.getAttribute('href')).toBe('https://aiwatch-worker.p2c2kbf.workers.dev/api/slack/install?services=claude')
-      expect(await primary.getAttribute('data-ga')).toBe('click_add_to_slack')
       // #482: the /feed copy fires from the delegated [data-action] dispatcher (no inline onclick).
-      const feedCopy = page.locator('.cta button.link-btn[data-slack]')
+      const feedCopy = page.locator('.cta button.btn-slack[data-slack]')
       await expect(feedCopy).toBeVisible()
       expect(await feedCopy.getAttribute('data-action')).toBe('copy-slack')
       expect(await feedCopy.getAttribute('onclick')).toBeNull()
+      // It leads the button row: the first button is the Slack copy, the RSS copy follows.
+      expect(await page.locator('.cta .cta-buttons > :first-child').getAttribute('data-action')).toBe('copy-slack')
+      // Add to Slack is the secondary text link, not a button.
+      const install = page.locator('.cta .cta-alt a[data-ga="click_add_to_slack"]')
+      await expect(install).toBeVisible()
+      expect(await install.getAttribute('href')).toBe('https://aiwatch-worker.p2c2kbf.workers.dev/api/slack/install?services=claude')
+      expect(await install.getAttribute('class')).toBeNull()
       // RSS is the secondary button now (.btn, not .btn-primary).
       const rss = page.locator('.cta button[data-rss]')
       await expect(rss).toBeVisible()
@@ -385,9 +388,10 @@ test.describe('Is X Down? SSR pages', () => {
       const isOperationalCopy = /Get notified the next time .* goes down/i.test(ctaText || '')
       expect(isDownCopy || isOperationalCopy).toBe(true)
 
-      // #1581: the primary is Add to Slack (both states).
-      const btnText = (await page.locator('.cta a.btn-slack').textContent()) || ''
-      expect(btnText).toMatch(/Add to Slack/i)
+      // #2129: the primary is the Slack /feed copy (both states), with Add to Slack as a text link.
+      const btnText = (await page.locator('.cta button.btn-slack').textContent()) || ''
+      expect(btnText).toMatch(/Copy Slack \/feed command/i)
+      expect((await page.locator('.cta .cta-alt a[data-ga="click_add_to_slack"]').textContent()) || '').toMatch(/Add to Slack/i)
     })
   })
 

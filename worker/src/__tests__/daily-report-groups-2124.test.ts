@@ -121,6 +121,10 @@ describe('buildDailySummaryGroups', () => {
       referralCounts: { total: 2, byService: { claude: 2 } },
       historyClicks: { active: { clicks: 0, views: 3 }, clear: { clicks: 2, views: 50 } },
       deviceChecks: { active: { clicks: 1, views: 3 }, clear: { clicks: 4, views: 50 } },
+      slackCtaClicks: {
+        copy: { active: { clicks: 1, views: 3 }, clear: { clicks: 4, views: 50 } },
+        install: { active: { clicks: 0, views: 3 }, clear: { clicks: 1, views: 50 } },
+      },
       feedTraffic: { all: 10, service: 5, total: 15, byFeed: { __all__: { slack: 10 }, claude: { slack: 5 } } },
       badgeTraffic: { byService: { claude: 7 }, total: 7 },
       extActivity: { polls: 300, reports: 0 },
@@ -148,7 +152,7 @@ describe('buildDailySummaryGroups', () => {
     })
     const expected: Array<[string, DailySummaryGroupKey]> = [
       ['**Growth**', 'growth'], ['**is-down Audience**', 'growth'], ['**Active Alert Webhooks**', 'growth'], ['**Outbound Referrals**', 'growth'],
-      ['**30-day History Link**', 'growth'], ['**Check Connection**', 'growth'], ['**Feed Polls (RSS/Slack)**', 'growth'], ['**Badge Requests**', 'growth'],
+      ['**30-day History Link**', 'growth'], ['**Check Connection**', 'growth'], ['**Slack Alert Buttons**', 'growth'], ['**Feed Polls (RSS/Slack)**', 'growth'], ['**Badge Requests**', 'growth'],
       ['**Chrome Extension**', 'growth'], ['**Statusline Polls (Claude Code)**', 'growth'], ['**Plugin (Claude Code)**', 'growth'],
       ['**Public API (/api/v1)**', 'growth'], ['**User Reports (today)**', 'growth'],
       ['**Active Issues**', 'action'], ['**Monthly archive MISSING**', 'action'], ['**Services with no New Incident alert for a monitoring incident**', 'action'], ['**Unreadable Status Sources Today**', 'action'],

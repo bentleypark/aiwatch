@@ -1,12 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { renderEstimateAccuracy, RSS_ICON_SVG, buildMetaDescription, renderIncidents, renderErrors, renderFooter, renderRegionRecommendation, renderComponents, renderShareButtons, downHashtag, renderBadgeEmbed, renderPage, renderScheduledMaintenance, linkifyFaqAnswer, FOOTER_CATEGORY_ORDER, type ServiceData } from '../html-template'
+import { alertCopyClientJs, renderEstimateAccuracy, RSS_ICON_SVG, buildMetaDescription, renderIncidents, renderErrors, renderFooter, renderRegionRecommendation, renderComponents, renderShareButtons, downHashtag, renderBadgeEmbed, renderPage, renderScheduledMaintenance, linkifyFaqAnswer, FOOTER_CATEGORY_ORDER, type ServiceData } from '../html-template'
 import type { ServiceSEO } from '../seo-content'
 import { SLUG_TO_SERVICE, RELATED_SLUGS, outboundReferralUrl, SERVICE_SITE_URL } from '../slug-map'
 import { getSEOContent } from '../seo-content'
 import type { RegionStatusResult } from '../region-status'
 import { slackLogoSvg } from '../../_shared/slack-install'
+import { SLACK_CTA_BUTTONS } from '../../../worker/src/slack-cta-click'
 import { noJs } from '../../__tests__/local-time-helpers'
 
 // Incidents are filtered to a rolling 30-day window (the `Date.now() - 30 * 86_400_000`
@@ -1398,18 +1399,53 @@ describe('RSS feed surfacing on /is-*-down (#430)', () => {
     }
   })
 
-  it('renders Add to Slack as the PRIMARY link, scoped to this service (#1581)', () => {
+  it('renders the /feed copy command as the PRIMARY button, scoped to this service (#696 → #2129)', () => {
     const html = renderPage('claude', mkService(), mkSeo(), [])
     expect(html).toContain(
-      `<a class="btn btn-brand btn-slack" href="https://aiwatch-worker.p2c2kbf.workers.dev/api/slack/install?services=claude" data-ga="click_add_to_slack" data-ga-loc="is_down_page" data-ga-svc="claude">${slackLogoSvg()}<span>Add to Slack</span></a>`,
+      `<button type="button" class="btn btn-brand btn-slack" data-slack="/feed subscribe https://ai-watch.dev/feed/claude" data-svc="claude" data-action="copy-slack" data-slack-cta="copy">${slackLogoSvg()}<span class="btn-label">Copy Slack /feed command</span></button>`,
+    )
+    // First in the button row, ahead of RSS — the order is the point of #2129.
+    expect(html.indexOf('data-action="copy-slack"')).toBeLessThan(html.indexOf('data-action="copy-rss"'))
+  })
+
+  it('keeps Add to Slack as a secondary text link, scoped to this service (#1581 → #2129)', () => {
+    const html = renderPage('claude', mkService(), mkSeo(), [])
+    expect(html).toContain(
+      '<p class="cta-alt">Or install the AIWatch app in a Slack channel: <a href="https://aiwatch-worker.p2c2kbf.workers.dev/api/slack/install?services=claude" data-ga="click_add_to_slack" data-ga-loc="is_down_page" data-ga-svc="claude" data-slack-cta="install">Add to Slack</a></p>',
     )
   })
 
-  it('keeps the /feed command as a secondary copy action for workspaces that block app installs (#696 → #1581)', () => {
+  it('marks one element per button the Worker counts, and no value it would reject (#2129)', () => {
     const html = renderPage('claude', mkService(), mkSeo(), [])
-    expect(html).toContain(
-      '<p class="cta-alt">Can\'t install Slack apps? <button type="button" class="link-btn" data-slack="/feed subscribe https://ai-watch.dev/feed/claude" data-svc="claude" data-action="copy-slack">Copy the /feed command</button></p>',
-    )
+    const rendered = [...html.matchAll(/data-slack-cta="([^"]*)"/g)].map((m) => m[1])
+    expect([...rendered].sort()).toEqual([...SLACK_CTA_BUTTONS].sort())
+  })
+
+  it('shows Copied in the label and keeps the Slack icon, then restores the label (#2129)', async () => {
+    vi.useFakeTimers()
+    const gtag = vi.fn()
+    vi.stubGlobal('gtag', gtag)
+    vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } })
+    const html = renderPage('claude', mkService(), mkSeo(), [])
+    const button = html.match(/<button[^>]*data-action="copy-slack"[\s\S]*?<\/button>/)
+    expect(button, 'copy button markup not found — the harness selector needs updating').toBeTruthy()
+    document.body.innerHTML = button![0]
+    const copySlackFeed = new Function(`${alertCopyClientJs('is_down_page')}; return copySlackFeed`)() as (b: Element) => void
+    const el = document.querySelector('[data-action="copy-slack"]') as HTMLElement
+    copySlackFeed(el)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(el.querySelector('svg')).not.toBeNull()
+    expect(el.querySelector('.btn-label')!.textContent).toBe('Copied! Paste into any Slack channel')
+    expect(gtag).toHaveBeenCalledWith('event', 'copy_slack_feed', { location: 'is_down_page', service_id: 'claude' })
+    await vi.advanceTimersByTimeAsync(2200)
+    expect(el.querySelector('svg')).not.toBeNull()
+    expect(el.querySelector('.btn-label')!.textContent).toBe('Copy Slack /feed command')
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it('keeps the shared copy handler wiring and the prompt() fallback (#696 → #2129)', () => {
+    const html = renderPage('claude', mkService(), mkSeo(), [])
     expect(html).toContain('function copySlackFeed(b)')
     expect(html).toContain("gtag('event','copy_slack_feed',{location:'is_down_page',service_id:b.dataset.svc})")
     // prompt() fallback for insecure-context / writeText-rejection paths

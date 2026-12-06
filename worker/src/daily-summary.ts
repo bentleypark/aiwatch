@@ -18,6 +18,7 @@ import { ARCHIVE_REBUILD_CAVEAT, type ArchiveHealth, type Guard3HoldRecord } fro
 import { AUDIENCE_SOURCES, AUDIENCE_SURFACES, AUDIENCE_SURFACE_UNKNOWN, type AudienceByScreen, type AudienceCounts, type AudienceSource } from './outage-audience'
 import { ALERTED_NEW_TTL_S, FAMILY_OF_SERVICE, parseAlertedRoster } from './alerts'
 import type { ClickRateCounts, HistoryClickCounts } from './history-click'
+import type { SlackCtaCounts } from './slack-cta-click'
 import { formatCspViolationLine, type CspViolationCounts } from './csp-violation'
 import { clientMinutesFromPolls, formatClientTime, EXT_POLL_PERIOD_MINUTES, PLUGIN_POLL_PERIOD_SECONDS } from './api-traffic'
 import type { StatuslineTrafficCounts, StatuslineTrafficDelta, BadgeTrafficCounts, FeedTrafficCounts, FeedPollsByTarget } from './api-traffic'
@@ -160,6 +161,8 @@ export interface DailySummaryData {
   historyClicks?: HistoryClickCounts | null
   // #2009 — last-24h completed "Check connection" checks and the views of the pages that carry the button (WAE). null when unconfigured.
   deviceChecks?: ClickRateCounts | null
+  // #2129 — Slack alert-button clicks and the views of the pages that carry them (WAE). null when unconfigured or either read failed.
+  slackCtaClicks?: SlackCtaCounts | null
   cspViolations?: CspViolationCounts | null
   /** #1257 — `null` = not read (no credentials, or the query failed); the line says so. */
   drops?: DropCount[] | null
@@ -336,6 +339,7 @@ export function buildDailySummaryGroups(data: DailySummaryData): Array<{ key: Da
   push(growth, formatReferralLine(data.referralCounts, services))
   push(growth, formatHistoryClickLine(data.historyClicks))
   push(growth, formatDeviceCheckLine(data.deviceChecks))
+  push(growth, formatSlackCtaLine(data.slackCtaClicks))
   push(growth, formatFeedTrafficSection(data.feedTraffic))
   push(growth, formatBadgeTrafficSection(data.badgeTraffic))
   push(growth, formatExtActivitySection(data.extActivity))
@@ -694,6 +698,15 @@ export function formatDeviceCheckLine(counts: ClickRateCounts | null | undefined
   if (!counts) return ''
   const part = (label: string, c: { clicks: number; views: number }) => `${label} ${c.clicks} checks / ${c.views} views`
   return `🌐 **Check Connection** (24h): ${part('during outages', counts.active)} · ${part('clear', counts.clear)}`
+}
+
+/** #2129 — clicks on the two Slack alert buttons over the views of the pages that carry them, split by outage
+ *  phase, flagged bots excluded. */
+export function formatSlackCtaLine(counts: SlackCtaCounts | null | undefined): string {
+  if (!counts) return ''
+  const part = (label: string, copy: { clicks: number; views: number }, install: { clicks: number }) =>
+    `${label} ${copy.clicks} /feed copy · ${install.clicks} Add to Slack / ${copy.views} views`
+  return `💬 **Slack Alert Buttons** (24h): ${part('during outages', counts.copy.active, counts.install.active)} · ${part('clear', counts.copy.clear, counts.install.clear)}`
 }
 
 /** #1083 — flagged-bot views as a share of each number above. `''` until a tagged row exists. */
