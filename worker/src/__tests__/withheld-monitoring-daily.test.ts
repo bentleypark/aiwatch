@@ -247,7 +247,7 @@ describe('buildDailySummary withheld-monitoring line (#1091)', () => {
   const base = { services: [] as ServiceStatus[], aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 }, redditCount: 0 }
   const withheld: WithheldMonitoringItem[] = [{ incId: 'i', names: ['Black Forest Labs (FLUX)'], title: 'Europe reduced model set', status: 'monitoring', startedAt: iso(2 * H), resolvedAt: null, duration: null }]
 
-  it('includes the line, below Active Issues and above the traffic sections', () => {
+  it('includes the line below Active Issues, in the needs-action group before today\'s status (#2124)', () => {
     const out = buildDailySummary({
       ...base,
       services: [{ id: 'bfl', name: 'Black Forest Labs (FLUX)', status: 'degraded', incidents: [] } as unknown as ServiceStatus],
@@ -259,7 +259,8 @@ describe('buildDailySummary withheld-monitoring line (#1091)', () => {
     const pluginAt = out.indexOf('Plugin (Claude Code)')
     expect(activeAt).toBeGreaterThan(-1)
     expect(withheldAt).toBeGreaterThan(activeAt)
-    expect(pluginAt).toBeGreaterThan(withheldAt)
+    expect(activeAt).toBeGreaterThan(pluginAt)
+    expect(withheldAt).toBeLessThan(out.indexOf('**Services**'))
   })
 
   it('omits the line when there is nothing withheld', () => {

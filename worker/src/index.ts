@@ -2257,7 +2257,7 @@ import { generateOgSvg } from './og'
 import { detectRedditPosts, isRedditScanTick, formatRedditAlert, formatCompetitiveAlert, formatSecurityAlert as formatRedditSecurityAlert, promoteReason, promoteStatusGate, promoteJoinReading, promoteIncidentWindows, matchPromoteIncident, gatePromotes, buildPromoteRecord, PROMOTE_RECORD_TTL_SEC, readRedditSourceDead, type PromoteJoinReading, type PromoteIncidentWindow } from './reddit'
 import { detectSecurityAlerts, fetchOSVAlerts, formatSecurityDigest, securityDetectedKey, incrementSecurityCount, appendSecurityMonthly, readRecentSecurityAlerts, planOsvTimelineCycle } from './security-monitor'
 import { detectNewRepos, formatGitHubAlert } from './competitive'
-import { buildDailySummary, isInSummaryWindow, readWithheldMonitoring } from './daily-summary'
+import { buildDailySummaryGroups, isInSummaryWindow, packDailyReport, readWithheldMonitoring } from './daily-summary'
 import { parseFailKey, parseParseFailDay, reasonsFor } from './parse-failure-log'
 import { collectChangelogs, readStaleSourcesCounted } from './changelog'
 import { runProviderChanges } from './provider-changes'
@@ -2265,7 +2265,7 @@ import { getBriefingWindow, previousWindowDates, buildIncidentSummary, buildStab
 import { searchBadgeEmbeds, diffBadgeRepoDiscovery, parseBadgeReposSeen, type BadgeRepoDiscoveryDiff } from './badge-repo-discovery'
 import { parseVitals, writeVitalsToKV, readVitalsSummary, archiveVitals } from './vitals'
 import { parseReferralBody, recordReferral, type ReferralCounts } from './referral'
-import { buildGrowthDailyRow, recordGrowthDaily, countIncidentsInWindow, fillOutageWindows, nominalWindowEnd, previousPeriod, periodsCoveringWindow, type GrowthDailyRow } from './growth-series'
+import { buildGrowthDailyRow, recordGrowthDaily, growthSeriesKey, parseGrowthSeries, preserveMeasured, priorWeekRows, countIncidentsInWindow, fillOutageWindows, nominalWindowEnd, previousPeriod, periodsCoveringWindow, type GrowthDailyRow } from './growth-series'
 import { parsePageviewBody, recordOutageView, queryOutageAudience, classifyAgent, type AudienceCounts } from './outage-audience'
 import { parseHistoryClickBody, recordHistoryClick, queryHistoryClicks } from './history-click'
 import { parseDeviceCheckBody, recordDeviceCheck, queryDeviceChecks } from './device-check-click'
@@ -4640,46 +4640,6 @@ const workerExport = {
 
             const withheldMonitoring = await readWithheldMonitoring(env.STATUS_CACHE, dailyServices, now.getTime())
 
-            const description = buildDailySummary({
-              services: dailyServices,
-              aiUsage,
-              incidentCountToday: { newCount: result.newCount, resolvedCount: result.resolvedCount },
-              alertCounts,
-              pushCount,
-              referralCounts,
-              accuracy,
-              snapshotCoverage,
-              webhookCounts,
-              fanoutCounts,
-              guardSkips,
-              guard3Holds,
-              deliveryCounts,
-              redditCount,
-              redditSourceDead,
-              securityCount,
-              vitals: vitalsSummary,
-              probeSnapshots,
-              fetchFailureCounts,
-              fetchFailureReasons,
-              crossValidSuppressed,
-              degradationCounts,
-              degradationNoStatusCounts,
-              v1Traffic,
-              feedTraffic,
-              badgeTraffic,
-              audience,
-              historyClicks,
-              deviceChecks,
-              cspViolations,
-              drops,
-              extActivity,
-              statuslineTraffic,
-              pluginTraffic,
-              reportCounts,
-              archiveHealth,
-              withheldMonitoring,
-            })
-
             // #986 — mirror today's consent-free growth counters into the permanent monthly series.
             // The values above are about to expire (referral:out 2d, webhook:sub:count 7d) and nothing
             // else accrues them, so the #547·16 lift measurement had no dataset to read. One KV write/day,
@@ -4761,8 +4721,8 @@ const workerExport = {
             }
             // #1273 — one judgement over the read, logged AND stored. The verdict used to exist only in
             // the log line below; the durable row got a bare `null` that meant four different things.
-            // Workers discards these logs within days and this series has no reader yet, so whichever
-            // fact is not written into the row is the fact nobody will ever have.
+            // Workers discards these logs within days, so whichever fact is not written into the row is
+            // the fact nobody will ever have.
             const feedRead = readFeedPolls(feedTraffic)
             // #1293 — the same judgement over the two other retention counters. Both AE reads already
             // happened above for the Discord sections; this keeps them instead of dropping them. Note
@@ -4788,9 +4748,7 @@ const workerExport = {
             if (statuslineRead.verdict === 'failed') {
               console.warn(`[growth-series] statuslinePolls read FAILED for ${today} — cause not distinguishable at this boundary; see readStatuslinePolls`)
             }
-            // A `zero` gets its own line, mirroring the feedPolls path below. Without it the verdict
-            // exists only in a row nothing reads yet, and the operator-exclusion window — where zero is
-            // the EXPECTED reading — would produce no daily signal at all.
+            // A `zero` gets its own line, mirroring the feedPolls path below.
             for (const [name, verdict] of [
               ['extPolls', extRead.verdict],
               ['pluginPolls', pluginRead.verdict],
@@ -4807,29 +4765,30 @@ const workerExport = {
             } else if (feedRead.verdict === 'unclassifiable') {
               console.warn(`[growth-series] feedPolls read no servable feed for ${today} — of ${feedTraffic?.total} polls`)
             }
+            const growthRow = buildGrowthDailyRow({
+              date: today,
+              alertCounts,
+              referralTotal: referralReadFailed ? null : (referralCounts?.total ?? 0),
+              subscribers: subscribersSnapshot,
+              subscribersByType,
+              subscriberNewToday: webhookCounts.newToday,
+              audience,
+              outage: outageWindow,
+              // #1273 — the same 24h AE read the Discord section already made, now kept. `polls` is
+              // non-null on exactly one verdict, and the verdict rides along so `null` is readable
+              // (see the field docs in growth-series.ts).
+              feedPolls: feedRead,
+              // #1293 — same pairing: the verdict rides along so a `null` in the row is readable.
+              extPolls: extRead,
+              pluginPolls: pluginRead,
+              statuslinePolls: statuslineRead,
+            })
             // Hoisted (rather than asserted inside the closure) so the backfill closes over a definite
             // value. Null when nothing parsed — there is then no month to backfill any row against.
             const backfillSources = covered.size ? outageSources : null
 
             try {
-              const wrote = await recordGrowthDaily(env.STATUS_CACHE, buildGrowthDailyRow({
-                date: today,
-                alertCounts,
-                referralTotal: referralReadFailed ? null : (referralCounts?.total ?? 0),
-                subscribers: subscribersSnapshot,
-                subscribersByType,
-                subscriberNewToday: webhookCounts.newToday,
-                audience,
-                outage: outageWindow,
-                // #1273 — the same 24h AE read the Discord section already made, now kept. `polls` is
-                // non-null on exactly one verdict, and the verdict rides along so `null` is readable
-                // (see the field docs in growth-series.ts).
-                feedPolls: feedRead,
-                // #1293 — same pairing: the verdict rides along so a `null` in the row is readable.
-                extPolls: extRead,
-                pluginPolls: pluginRead,
-                statuslinePolls: statuslineRead,
-              }), backfillSources
+              const wrote = await recordGrowthDaily(env.STATUS_CACHE, growthRow, backfillSources
                 ? (rows: GrowthDailyRow[]) => fillOutageWindows(rows, (date) => {
                     // Older rows anchor on the NOMINAL 09:00 UTC run instant — their real run time is
                     // not recorded. `outageWindowEnd` on each row says which anchor it got.
@@ -4851,12 +4810,67 @@ const workerExport = {
             }
 
             if (isCatchUp) console.log(`[daily-summary] catch-up run for ${today}`)
-            const sent = await sendDiscordAlert(env.DISCORD_WEBHOOK_URL, {
-              title: `📊 AIWatch Daily Report — ${today}`,
-              description,
-              color: 0x9B59B6, // purple
-            })
-            if (!sent) throw new Error(`Discord send failed (description ${description.length} chars)`)
+            // #2124 — today merged exactly as `recordGrowthDaily` merges it, and the 7 days before it.
+            let growthToday = growthRow
+            let growthPrior: GrowthDailyRow[] | null = null
+            try {
+              const period = today.slice(0, 7)
+              const [cur, prev] = await Promise.all([growthSeriesKey(period), growthSeriesKey(previousPeriod(period))].map((k) => env.STATUS_CACHE.get(k)))
+              const stored = [...parseGrowthSeries(prev), ...parseGrowthSeries(cur)]
+              growthToday = preserveMeasured(stored.find((r) => r.date === today), growthRow)
+              growthPrior = priorWeekRows(stored, today)
+            } catch (err) {
+              console.warn('[daily-summary] growth series read failed — no 7-day mean today:', err instanceof Error ? err.message : err)
+            }
+            const reportParts = packDailyReport(buildDailySummaryGroups({
+              services: dailyServices,
+              aiUsage,
+              incidentCountToday: { newCount: result.newCount, resolvedCount: result.resolvedCount },
+              alertCounts,
+              pushCount,
+              referralCounts,
+              accuracy,
+              snapshotCoverage,
+              webhookCounts,
+              fanoutCounts,
+              guardSkips,
+              guard3Holds,
+              deliveryCounts,
+              redditCount,
+              redditSourceDead,
+              securityCount,
+              vitals: vitalsSummary,
+              probeSnapshots,
+              fetchFailureCounts,
+              fetchFailureReasons,
+              crossValidSuppressed,
+              degradationCounts,
+              degradationNoStatusCounts,
+              v1Traffic,
+              feedTraffic,
+              badgeTraffic,
+              audience,
+              historyClicks,
+              deviceChecks,
+              cspViolations,
+              drops,
+              extActivity,
+              statuslineTraffic,
+              pluginTraffic,
+              reportCounts,
+              archiveHealth,
+              withheldMonitoring,
+              growthToday,
+              growthPrior,
+            }).map((g) => g.text))
+            for (const [i, description] of reportParts.entries()) {
+              const sent = await sendDiscordAlert(env.DISCORD_WEBHOOK_URL, {
+                title: `📊 AIWatch Daily Report — ${today}${reportParts.length > 1 ? ` (${i + 1}/${reportParts.length})` : ''}`,
+                description,
+                color: 0x9B59B6, // purple
+              })
+              if (!sent) throw new Error(`Discord send failed (part ${i + 1}/${reportParts.length}, description ${description.length} chars)`)
+            }
             // Mark today's summary as done (prevents re-send on subsequent cron cycles)
             await kvPut(env.STATUS_CACHE, `daily-summary:${today}`, '1', { expirationTtl: 604800 })
 

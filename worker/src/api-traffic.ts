@@ -123,7 +123,7 @@ export type FeedPollsRead =
  * `polls` is `null` on every verdict but `ok`, and `verdict` is stored beside it — so `null` is no
  * longer four different facts wearing one spelling. It used to mean "the AE query failed" by
  * documentation and "failed, or a quiet window, or thousands of polls none of which carried the
- * blobs" in practice, in a permanent no-TTL series whose first reader does not exist yet. The run
+ * blobs" in practice, in a permanent no-TTL series. The run
  * already knew which; it wrote the answer to a log Workers discards within days and the durable row
  * got the ambiguous half.
  *
@@ -1126,8 +1126,8 @@ export function readPluginPolls(counts: PluginTrafficCounts | null | undefined):
  * per-value cap and the put fails, stopping the entire series. One outside caller could silence the
  * growth measurement quietly.
  *
- * Nothing needs the breakdown here: the series has no reader yet, and the Discord section renders from
- * the live query rather than from the row. So it is not stored, rather than stored behind a new
+ * Nothing needs the breakdown here: the Discord section renders it from the live query rather than from
+ * the row. So it is not stored, rather than stored behind a new
  * allowlist or a size cap.
  */
 export interface StatuslinePollTotals {
