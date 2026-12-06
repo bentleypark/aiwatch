@@ -8,6 +8,7 @@ import { FAMILY_GROUPS, SERVICE_ID_TO_SLUG, SLUG_TO_SERVICE, type ServiceFamily 
 import { buildShareUrl } from './_is-down/share-url'
 import { audienceBeaconScript } from './_shared/audience-beacon'
 import { historyLinkAttrs, historyClickBeacon } from './_shared/history-link'
+import { slackCtaAttr, slackCtaClickBeacon } from './_shared/slack-cta-click'
 import { cspForHtml } from './_shared/csp-hash'
 import { renderDeviceCheckGroup, deviceCheckGroupConnectSrc, DEVICE_CHECK_CSS, DEVICE_CHECK_JS } from './_shared/device-check'
 import { hedgedJsonFetch } from './_shared/hedged-fetch'
@@ -427,10 +428,10 @@ ${memberErrors.map(({ member, errors }) => `<details class="err-group"${SLUG_TO_
 <p class="cta-title">${esc(alertCtaTitle(family.name, headline, unknownNames))}</p>
 <label class="cta-member" for="alert-service">Alerts for <select id="alert-service" class="report-input">${alertOptions}</select></label>
 <div class="cta-buttons">
-<a class="btn btn-brand btn-slack" id="alert-slack-install" href="${esc(slackInstallUrl([firstMember.id]))}" data-ga="click_add_to_slack" data-ga-loc="is_down_group_page" data-ga-svc="${esc(firstMember.id)}">${slackLogoSvg()}<span>Add to Slack</span></a>
+<button type="button" class="btn btn-brand btn-slack" id="alert-slack" data-slack="/feed subscribe ${alertFeed(firstMember.slug)}" data-svc="${esc(firstMember.id)}" ${slackCtaAttr('copy')}>${slackLogoSvg()}<span class="btn-label">Copy Slack /feed command</span></button>
 <button type="button" class="btn btn-brand" id="alert-rss" data-rss="${alertFeed(firstMember.slug)}" data-svc="${esc(firstMember.id)}">${RSS_ICON_SVG}<span class="btn-label">Copy RSS feed</span></button>
 </div>
-<p class="cta-alt">Can't install Slack apps? <button type="button" class="link-btn" id="alert-slack" data-slack="/feed subscribe ${alertFeed(firstMember.slug)}" data-svc="${esc(firstMember.id)}">Copy the /feed command</button></p>
+<p class="cta-alt">Or install the AIWatch app in a Slack channel: <a id="alert-slack-install" href="${esc(slackInstallUrl([firstMember.id]))}" data-ga="click_add_to_slack" data-ga-loc="is_down_group_page" data-ga-svc="${esc(firstMember.id)}" ${slackCtaAttr('install')}>Add to Slack</a></p>
 <p class="cta-alt"><a href="https://ai-watch.dev/#settings?focus=alerts" data-ga="click_cta_alerts" data-ga-loc="is_down_group_page" data-ga-source="status_banner_secondary">Prefer Discord push alerts? Set up here &rarr;</a></p>
 </div>`
 
@@ -649,6 +650,8 @@ ${reportSection}
 // (No backticks in this comment: it sits inside a template literal — see #842-B.)
 // #1280 — 'group' is what makes beaconSvcId readable; see worker/src/outage-audience.ts.
 ${audienceBeaconScript(beaconSvcId, outageActive, 'group')}
+// #2129 — consent-free count of the two Slack alert buttons (GA is the consent-gated floor).
+${slackCtaClickBeacon(outageActive, 'group')}
 // #1243 — hold the BUTTON in a variable instead of reading e.currentTarget inside the async callback.
 // The DOM resets currentTarget to null once dispatch finishes, and the clipboard promise resolves
 // after that, so the old code threw a TypeError in .then(): the copy succeeded but the confirmation
