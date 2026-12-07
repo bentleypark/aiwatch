@@ -290,8 +290,8 @@ function componentUptime(
 /** #1006 — the trailing-30-day uptime for a service, computed from the provider's impact records.
  *
  *  A LIST of ids is a WORST-OF (the badge convention for a multi-component service, #379/#857 —
- *  turbopuffer's per-region components have no group aggregate, so the honest headline is the worst
- *  region, not an arbitrary one). #1601 — every component is measured over ONE common window, the
+ *  turbopuffer's API components have no group aggregate, so the honest headline is the worst
+ *  component, not an arbitrary one). #1601 — every component is measured over ONE common window, the
  *  OLDEST resolved component's (capped at `windowDays`), so a component created days ago neither
  *  shortens the service's window nor has its outage divided by only its own few days. An all-young
  *  scope (a whole-page migration) still yields the short window, disclosed as `days`.

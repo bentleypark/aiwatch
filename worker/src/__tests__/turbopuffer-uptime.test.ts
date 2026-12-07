@@ -5,7 +5,7 @@ import { SERVICES, fetchService } from '../services'
 // #857 — turbopuffer's status page is an **incident.io** page (ULID component ids) that merely serves a
 // Statuspage-compatible summary.json. It was configured as an Atlassian Statuspage, so `needsHtml` never
 // fetched the status HTML and uptime30d stayed null. The page has no group aggregate (every component is
-// ungrouped), so uptime is a WORST-OF across the per-region API components.
+// ungrouped), so uptime is a WORST-OF across the API components.
 //
 // #1006 — the mechanism changed underneath: AIWatch no longer copies the page's published
 // `component_uptimes[].uptime`, it COMPUTES from `component_impacts` with the weights on /methodology.
@@ -39,7 +39,7 @@ const page = (impacts: string[], uptimes: string[]) =>
 
 afterEach(() => vi.restoreAllMocks())
 
-describe('turbopuffer — the real region roster resolves to a worst-of uptime (#857 + #1006)', () => {
+describe('turbopuffer — the real API-component roster resolves to a worst-of uptime (#857 + #1006)', () => {
   const turbopuffer = SERVICES.find((s) => s.id === 'turbopuffer')!
   const ids = turbopuffer.incidentIoComponentId as string[]
   const established = () => ids.map((id) => uptimeEntry(id, '2023-12-07T00:00:00Z'))
