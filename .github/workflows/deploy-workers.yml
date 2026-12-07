@@ -119,7 +119,7 @@ jobs:
           url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           msg="✅ Deployed $names @ $(git log -1 --format='%h — %s')"$'\n'"$url"
           jq -n --arg content "$msg" '{content: $content}' |
-            curl -sS --max-time 20 -X POST -H 'Content-Type: application/json' --data @- "$DISCORD_WEBHOOK_URL" ||
+            curl -sS --fail-with-body --max-time 20 -X POST -H 'Content-Type: application/json' --data @- "$DISCORD_WEBHOOK_URL" ||
             echo "::warning::deployed, but the Discord message was not sent"
       - name: Tell the operator (failed)
         if: failure()
@@ -131,4 +131,4 @@ jobs:
           head=$(git log -1 --format='%h — %s' 2>/dev/null) || head="unknown commit"
           msg="❌ Deploy Workers failed @ $head"$'\n'"$url"
           jq -n --arg content "$msg" '{content: $content}' |
-            curl -sS --max-time 20 -X POST -H 'Content-Type: application/json' --data @- "$DISCORD_WEBHOOK_URL"
+            curl -sS --fail-with-body --max-time 20 -X POST -H 'Content-Type: application/json' --data @- "$DISCORD_WEBHOOK_URL"
