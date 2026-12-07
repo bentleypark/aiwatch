@@ -487,7 +487,7 @@ A zero-length record carries BOTH flags, so the note branch is order-sensitive a
 exactly as for #1390's — no `recovered:` marker, no analysis `resolvedAt` (#1643); pinned in the `#1643`
 block of `impossible-incident-times.test.ts`.
 `buildHistoryRecord` refuses it outright: the no-TTL corpus grounds the AI's next estimate via
-`findSimilarHistory` and its `accuracyOf` ratio is published daily, so a fabricated zero-minute record there
+`findSimilarHistory` and its `accuracyOf` ratio is published weekly, so a fabricated zero-minute record there
 would be permanent. The monthly accumulator also accepts duration corrections in both directions — but
 only for an id the CURRENT cycle's feed still carries, since that branch runs inside the live-incident
 loop. A banked minute on a row that has already aged out of its feed is frozen as it stands.

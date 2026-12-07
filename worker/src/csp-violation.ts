@@ -1,4 +1,4 @@
-// #2026 — CSP violation reports, kept where the daily summary can read them. The browser posts each
+// #2026 — CSP violation reports, kept where the weekly briefing can read them (#2126). The browser posts each
 // report to the Vercel sink (api/csp-report.ts), whose `forwardCspReports` posts to
 // POST /api/csp-violation; each accepted post writes one Analytics Engine point here.
 //   index1 = 'csp-violation'
@@ -59,11 +59,11 @@ export function recordCspViolation(analytics: AnalyticsEngineDataset | undefined
   }
 }
 
-export function buildCspViolationSql(dataset = V1_DATASET): string {
+export function buildCspViolationSql(days: number, dataset = V1_DATASET): string {
   return (
     `SELECT blob1 AS directive, blob2 AS blocked, blob4 AS source, SUM(_sample_interval) AS n ` +
     `FROM ${dataset} ` +
-    `WHERE timestamp > NOW() - INTERVAL '1' DAY AND index1 = '${CSP_VIOLATION_INDEX}' ` +
+    `WHERE timestamp > NOW() - INTERVAL '${days}' DAY AND index1 = '${CSP_VIOLATION_INDEX}' ` +
     `GROUP BY blob1, blob2, blob4 ` +
     `FORMAT JSON`
   )
@@ -88,13 +88,14 @@ export function parseCspViolationResponse(json: unknown): CspViolationCounts | n
 export async function queryCspViolations(
   accountId: string | undefined,
   token: string | undefined,
+  days: number,
   fetchImpl: typeof fetch = fetch,
 ): Promise<CspViolationCounts | null> {
   if (!accountId || !token) return null
   try {
     const res = await fetchImpl(
       `https://api.cloudflare.com/client/v4/accounts/${accountId}/analytics_engine/sql`,
-      { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: buildCspViolationSql() },
+      { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: buildCspViolationSql(days) },
     )
     if (!res.ok) {
       console.warn(`[wae] csp-violation SQL query failed: HTTP ${res.status}`)
@@ -110,10 +111,10 @@ export async function queryCspViolations(
 export const CSP_VIOLATION_TOP_N = 3
 
 /** '' when the read failed; a line (0 included) when it succeeded. */
-export function formatCspViolationLine(counts: CspViolationCounts | null | undefined): string {
+export function formatCspViolationLine(counts: CspViolationCounts | null | undefined, window: string): string {
   if (!counts) return ''
-  if (counts.total === 0) return '🛡️ **CSP Violations** (24h): 0'
+  if (counts.total === 0) return `🛡️ **CSP Violations** (${window}): 0`
   const top = counts.rows.slice(0, CSP_VIOLATION_TOP_N).map((r) => `${r.directive} ${r.blocked}${r.source ? ` (from ${r.source})` : ''} ×${r.n}`).join(' · ')
   const more = counts.rows.length > CSP_VIOLATION_TOP_N ? ` · +${counts.rows.length - CSP_VIOLATION_TOP_N} more` : ''
-  return `🛡️ **CSP Violations** (24h): ${counts.total} — ${top}${more}`
+  return `🛡️ **CSP Violations** (${window}): ${counts.total} — ${top}${more}`
 }

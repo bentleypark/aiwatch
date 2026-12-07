@@ -9,6 +9,14 @@ import { formatAiUsageTrendLine } from './ai-analysis'
 import type { BadgeRepoDiscoveryDiff } from './badge-repo-discovery'
 import { formatBadgeRepoDiscoverySection } from './badge-repo-discovery'
 import type { ServiceStatus } from './types'
+import type { AccuracyStats } from './incident-history'
+import type { SnapshotCoverage } from './prediction-snapshot'
+import type { ProbeDailyData, ProbeFailureCounts } from './probe-archival'
+import type { DegradationMonthly } from './monthly-archive'
+import type { CspViolationCounts } from './csp-violation'
+import { formatCspViolationLine } from './csp-violation'
+import { VITAL_NAMES, formatVitalValue, vitalsEmoji, vitalsGrade, type VitalName, type VitalsHistoryRow } from './vitals'
+import { formatAccuracyLine, formatDegradationSection, formatResponseTimeSection, formatSnapshotCoverageLine, formatUptimeBestWorst } from './daily-summary'
 
 export interface WeeklyIncidentSummary {
   serviceId: string
@@ -101,6 +109,117 @@ export interface WeeklyBriefingData {
   /** #1158 — GitHub repo discovery for badge embeds (Code Search, weekly sweep). Absent/null → the
    *  section is omitted (token not configured, search failed, or nothing new this week). */
   badgeRepoDiscovery?: BadgeRepoDiscoveryDiff | null
+  /** The Ops section. `null` on a field = its source could not be read; the section says so. */
+  ops?: WeeklyOpsData
+}
+
+export interface WeeklyVitals { count: number; days: number; p75: Partial<Record<VitalName, number>> }
+
+export interface WeeklyOpsData {
+  services: ServiceStatus[] | null
+  accuracy: AccuracyStats | null
+  snapshotCoverage: SnapshotCoverage | null
+  responseTime: { data: ProbeDailyData; days: number } | null
+  degradation: { counts: Record<string, number>; noStatus: Record<string, number> } | null
+  vitals: WeeklyVitals | null
+  csp: CspViolationCounts | null
+}
+
+/** Merge per-day `probe:daily` values: percentiles averaged over the days a service has, counts summed.
+ *  `days` counts the days that were readable. */
+export function mergeProbeDaily(rows: Array<ProbeDailyData | null>): { data: ProbeDailyData; days: number } | null {
+  const present = rows.filter((r): r is ProbeDailyData => r != null)
+  if (present.length === 0) return null
+  const acc: Record<string, ProbeDailyData[string][]> = {}
+  for (const row of present) for (const [id, stat] of Object.entries(row)) (acc[id] ??= []).push(stat)
+  const mean = (xs: number[]) => Math.round(xs.reduce((a, b) => a + b, 0) / xs.length)
+  const data: ProbeDailyData = {}
+  for (const [id, stats] of Object.entries(acc)) {
+    const withFailures = stats.filter((s) => s.failures)
+    const failures = withFailures.length
+      ? withFailures.reduce<ProbeFailureCounts>((f, s) => ({ timeout: f.timeout + (s.failures!.timeout ?? 0), http5xx: f.http5xx + (s.failures!.http5xx ?? 0), http429: f.http429 + (s.failures!.http429 ?? 0) }), { timeout: 0, http5xx: 0, http429: 0 })
+      : undefined
+    data[id] = {
+      p50: mean(stats.map((s) => s.p50)),
+      p75: mean(stats.map((s) => s.p75)),
+      p95: mean(stats.map((s) => s.p95)),
+      min: Math.min(...stats.map((s) => s.min)),
+      max: Math.max(...stats.map((s) => s.max)),
+      count: stats.reduce((a, s) => a + s.count, 0),
+      spikes: stats.reduce((a, s) => a + s.spikes, 0),
+      ...(failures ? { failures } : {}),
+    }
+  }
+  return { data, days: present.length }
+}
+
+/** Degradations counted in [weekStart, weekEnd] (UTC dates), from the monthly accumulators' events. */
+export function weeklyDegradation(
+  monthlies: DegradationMonthly[],
+  weekStart: string,
+  weekEnd: string,
+): { counts: Record<string, number>; noStatus: Record<string, number> } {
+  const counts: Record<string, number> = {}
+  const noStatus: Record<string, number> = {}
+  for (const m of monthlies) {
+    for (const e of m.events ?? []) {
+      const day = e.at.slice(0, 10)
+      if (day < weekStart || day > weekEnd) continue
+      counts[e.svcId] = (counts[e.svcId] ?? 0) + 1
+      if (e.noStatus) noStatus[e.svcId] = (noStatus[e.svcId] ?? 0) + 1
+    }
+  }
+  return { counts, noStatus }
+}
+
+/** Samples behind one day's p75 of a metric. A row without `n` stored 0 for a metric with no samples,
+ *  so there a 0 counts as none and the day's beacon count stands in for the metric's samples. */
+export function vitalsSamples(row: VitalsHistoryRow, name: VitalName): number {
+  if (row.n) return row.n[name] ?? 0
+  return (row.p75[name] ?? 0) > 0 ? row.count : 0
+}
+
+/** `vitals:history:{date}` rows → per metric, the sample-weighted mean of the daily p75s. null when no day had samples. */
+export function summarizeWeeklyVitals(rows: Array<VitalsHistoryRow | null>): WeeklyVitals | null {
+  const present = rows.filter((r): r is VitalsHistoryRow => r != null && r.count > 0)
+  if (present.length === 0) return null
+  const count = present.reduce((a, r) => a + r.count, 0)
+  const p75: Partial<Record<VitalName, number>> = {}
+  for (const name of VITAL_NAMES) {
+    const weights = present.map((r) => vitalsSamples(r, name))
+    const total = weights.reduce((a, w) => a + w, 0)
+    if (total > 0) p75[name] = Math.round(present.reduce((a, r, i) => a + (r.p75[name] ?? 0) * weights[i], 0) / total)
+  }
+  return { count, days: present.length, p75 }
+}
+
+export function formatWeeklyVitalsLine(v: WeeklyVitals): string {
+  const cells = VITAL_NAMES.filter((n) => v.p75[n] != null).map((n) => `${n} ${formatVitalValue(n, v.p75[n]!)} ${vitalsEmoji(vitalsGrade(n, v.p75[n]!))}`)
+  return `\n📊 **Web Vitals** (7d, n=${v.count} over ${v.days}d, daily p75 averaged)\n   ${cells.join(' · ')}`
+}
+
+const unreadable = (label: string, window: string | null = '7d') => `\n${label}${window ? ` (${window})` : ''}: unreadable`
+
+export function formatWeeklyOpsSection(ops: WeeklyOpsData): string {
+  const lines: string[] = ['\n🔧 **Ops**']
+  const services = ops.services ?? []
+  const nameMap = new Map(services.map((s) => [s.id, s.name]))
+  lines.push(ops.services ? formatUptimeBestWorst(ops.services) || '\n📈 **Uptime** (30d): fewer than 3 services publish an uptime' : unreadable('📈 **Uptime**', '30d'))
+  lines.push(ops.responseTime
+    ? formatResponseTimeSection(ops.responseTime.data, nameMap, ops.responseTime.days < 7 ? `${ops.responseTime.days}d` : '7d') || '\n⚡ **API Response Time** (7d): fewer than 3 probed services'
+    : unreadable('⚡ **API Response Time**'))
+  lines.push(ops.degradation
+    ? formatDegradationSection(ops.degradation.counts, ops.degradation.noStatus, services, '7d') || '\n📈 **RTT Degradations** (7d): none'
+    : unreadable('📈 **RTT Degradations**'))
+  lines.push(!ops.vitals ? unreadable('📊 **Web Vitals**') : ops.vitals.count > 0 ? formatWeeklyVitalsLine(ops.vitals) : '\n📊 **Web Vitals** (7d): no samples')
+  lines.push(ops.csp ? `\n${formatCspViolationLine(ops.csp, '7d')}` : unreadable('🛡️ **CSP Violations**'))
+  if (ops.accuracy) {
+    lines.push(formatAccuracyLine(ops.accuracy))
+    lines.push(formatSnapshotCoverageLine(ops.snapshotCoverage, '7d'))
+  } else {
+    lines.push(unreadable('🎯 **AI Recovery Prediction Accuracy**', null))
+  }
+  return lines.filter(Boolean).join('\n')
 }
 
 /**
@@ -383,6 +502,8 @@ export function buildWeeklyBriefing(data: WeeklyBriefingData): string {
   // week. Omitted when there's nothing new (see formatBadgeRepoDiscoverySection).
   const badgeSection = formatBadgeRepoDiscoverySection(data.badgeRepoDiscovery ?? null)
   if (badgeSection) lines.push(badgeSection)
+
+  if (data.ops) lines.push(formatWeeklyOpsSection(data.ops))
 
   // Section 5: Strategy (#917) — operator-authored initiative status, NOT derived metrics (those
   // ship daily via #986). This is the judgment layer above the numbers; it moves on a ~monthly

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { formatFeedClientLine, formatSubscribedFeedsLine, buildDailySummary, formatSnapshotCoverageLine, isInSummaryWindow, formatDegradationSection, formatV1TrafficSection, classifyDegradation, formatSubscriberDelta, formatFeedTrafficSection, formatBadgeTrafficSection, formatExtActivitySection, formatStatuslineTrafficSection, formatStatuslineDeltaSuffix, formatPluginTrafficSection, formatPushLine, formatAccuracyLine, formatReferralLine, formatAudienceLine, formatAudienceScreenRow, AUDIENCE_SCREEN_TOP_N, formatAiUsageSection } from '../daily-summary'
+import { formatFeedClientLine, formatSubscribedFeedsLine, buildDailySummary, formatSnapshotCoverageLine, isInSummaryWindow, formatDegradationSection, formatV1TrafficSection, classifyDegradation, formatSubscriberDelta, formatFeedTrafficSection, formatBadgeTrafficSection, formatExtActivitySection, formatStatuslineTrafficSection, formatStatuslineDeltaSuffix, formatPluginTrafficSection, formatPushLine, formatAccuracyLine, formatReferralLine, formatAudienceLine, formatAudienceScreenRow, AUDIENCE_SCREEN_TOP_N, formatAiUsageSection, formatUptimeBestWorst } from '../daily-summary'
 import { BADGE_UNKNOWN_SERVICE, clientMinutesFromPolls, formatClientTime, EXT_POLL_PERIOD_MINUTES, PLUGIN_POLL_PERIOD_SECONDS } from '../api-traffic'
 import type { ServiceStatus } from '../types'
 import type { AccuracyStats } from '../incident-history'
@@ -90,16 +90,11 @@ describe('buildDailySummary', () => {
   })
 
   it('shows uptime best/worst', () => {
-    const result = buildDailySummary({
-      services: [
-        makeSvc({ id: 'a', name: 'Alpha', uptime30d: 100.0 }),
-        makeSvc({ id: 'b', name: 'Beta', uptime30d: 99.50 }),
-        makeSvc({ id: 'c', name: 'Gamma', uptime30d: 97.28 }),
-      ],
-      aiUsage: null,
-      incidentCountToday: { newCount: 0, resolvedCount: 0 },
-      redditCount: 0,
-    })
+    const result = formatUptimeBestWorst([
+      makeSvc({ id: 'a', name: 'Alpha', uptime30d: 100.0 }),
+      makeSvc({ id: 'b', name: 'Beta', uptime30d: 99.50 }),
+      makeSvc({ id: 'c', name: 'Gamma', uptime30d: 97.28 }),
+    ])
     expect(result).toContain('📈 **Uptime**')
     expect(result).toContain('Alpha 100.00%')
     expect(result).toContain('Gamma 97.28%')
@@ -120,20 +115,15 @@ describe('buildDailySummary', () => {
   })
 
   it('#713: excludes services with no official uptime (Bedrock/Azure are uptime: null)', () => {
-    const result = buildDailySummary({
-      services: [
-        // #713 — no-official-uptime services carry uptime30d null (no estimate) → excluded from the
-        // official-uptime best/worst list by the null check alone.
-        makeSvc({ id: 'bedrock', name: 'Amazon Bedrock', uptime30d: null, incidents: [] }),
-        makeSvc({ id: 'azureopenai', name: 'Azure OpenAI', uptime30d: null, incidents: [] }),
-        makeSvc({ id: 'openai', name: 'OpenAI API', uptime30d: 99.99 }),
-        makeSvc({ id: 'claude', name: 'Claude API', uptime30d: 99.50 }),
-        makeSvc({ id: 'elevenlabs', name: 'ElevenLabs', uptime30d: 97.54 }),
-      ],
-      aiUsage: null,
-      incidentCountToday: { newCount: 0, resolvedCount: 0 },
-      redditCount: 0,
-    })
+    const result = formatUptimeBestWorst([
+      // #713 — no-official-uptime services carry uptime30d null (no estimate) → excluded from the
+      // official-uptime best/worst list by the null check alone.
+      makeSvc({ id: 'bedrock', name: 'Amazon Bedrock', uptime30d: null, incidents: [] }),
+      makeSvc({ id: 'azureopenai', name: 'Azure OpenAI', uptime30d: null, incidents: [] }),
+      makeSvc({ id: 'openai', name: 'OpenAI API', uptime30d: 99.99 }),
+      makeSvc({ id: 'claude', name: 'Claude API', uptime30d: 99.50 }),
+      makeSvc({ id: 'elevenlabs', name: 'ElevenLabs', uptime30d: 97.54 }),
+    ])
     expect(result).toContain('📈 **Uptime**')
     expect(result).not.toContain('Amazon Bedrock')
     expect(result).not.toContain('Azure OpenAI')
@@ -385,12 +375,12 @@ describe('formatDegradationSection (#464)', () => {
   ]
 
   it('returns empty string when no degradations recorded', () => {
-    expect(formatDegradationSection(undefined, undefined, svcs)).toBe('')
-    expect(formatDegradationSection({}, {}, svcs)).toBe('')
+    expect(formatDegradationSection(undefined, undefined, svcs, '~48h')).toBe('')
+    expect(formatDegradationSection({}, {}, svcs, '~48h')).toBe('')
   })
 
   it('renders total + not-on-status-page headline and per-service breakdown', () => {
-    const out = formatDegradationSection({ deepseek: 4, mistral: 1 }, { deepseek: 3 }, svcs)
+    const out = formatDegradationSection({ deepseek: 4, mistral: 1 }, { deepseek: 3 }, svcs, '~48h')
     expect(out).toContain('RTT Degradations (~48h)')
     expect(out).toContain('5 total')                      // 4 + 1
     expect(out).toContain('3 not on official status pages') // deepseek nostatus only
@@ -399,17 +389,17 @@ describe('formatDegradationSection (#464)', () => {
   })
 
   it('sorts services by spike count descending', () => {
-    const out = formatDegradationSection({ mistral: 2, deepseek: 9 }, {}, svcs)
+    const out = formatDegradationSection({ mistral: 2, deepseek: 9 }, {}, svcs, '~48h')
     expect(out.indexOf('DeepSeek API')).toBeLessThan(out.indexOf('Mistral API'))
   })
 
   it('falls back to svcId when name missing', () => {
-    const out = formatDegradationSection({ unknownsvc: 2 }, {}, svcs)
+    const out = formatDegradationSection({ unknownsvc: 2 }, {}, svcs, '~48h')
     expect(out).toContain('unknownsvc: 2 RTT spikes')
   })
 
   it('headline shows 0 not-on-status when all degradations are reflected on status pages', () => {
-    const out = formatDegradationSection({ deepseek: 3 }, {}, svcs)
+    const out = formatDegradationSection({ deepseek: 3 }, {}, svcs, '~48h')
     expect(out).toContain('3 total · 0 not on official status pages')
     expect(out).toContain('DeepSeek API: 3 RTT spikes (all reflected on status page)')
   })
@@ -417,7 +407,7 @@ describe('formatDegradationSection (#464)', () => {
   it('per-service loop iterates degradationCounts only — a nostatus-only entry is not attributed per-service', () => {
     // Production always writes degBase before the nostatus key, so this mismatch shouldn't occur;
     // this pins the formatter's behavior if it ever does (headline counts it, no orphan per-service line).
-    const out = formatDegradationSection({ deepseek: 2 }, { mistral: 1 }, svcs)
+    const out = formatDegradationSection({ deepseek: 2 }, { mistral: 1 }, svcs, '~48h')
     expect(out).toContain('2 total · 1 not on official status pages')
     expect(out).toContain('DeepSeek API: 2 RTT spikes')
     expect(out).not.toContain('Mistral API:')  // mistral only in nostatus → no per-service line
@@ -1000,10 +990,6 @@ describe('formatAccuracyLine (#827 Feature 1 — prediction accuracy)', () => {
     expect(formatAccuracyLine(null)).toBe('')
     expect(formatAccuracyLine(undefined)).toBe('')
   })
-  it('appears in the full daily summary only when total > 0', () => {
-    expect(buildDailySummary({ ...minimal, accuracy: stats() })).toContain('AI Recovery Prediction Accuracy')
-    expect(buildDailySummary({ ...minimal, accuracy: stats({ total: 0 }) })).not.toContain('AI Recovery Prediction Accuracy')
-  })
 })
 
 describe('formatExtActivitySection (#837)', () => {
@@ -1273,13 +1259,6 @@ describe('formatAudienceLine (#842-B)', () => {
     })
     expect(out).toContain('💬 **Slack Alert Buttons** (24h): during outages 1 /feed copy · 0 Add to Slack / 3 views · clear 4 /feed copy · 1 Add to Slack / 50 views')
     expect(buildDailySummary({ ...minimal })).not.toContain('Slack Alert Buttons')
-  })
-
-  it('renders the CSP violation read, and nothing when the read failed (#2026)', () => {
-    const minimal = { services: [makeSvc()], aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 }, redditCount: 0 }
-    const out = buildDailySummary({ ...minimal, cspViolations: { total: 3, rows: [{ directive: 'connect-src', blocked: 'www.google.com', source: '', n: 3 }] } })
-    expect(out).toContain('🛡️ **CSP Violations** (24h): 3 — connect-src www.google.com ×3')
-    expect(buildDailySummary({ ...minimal })).not.toContain('CSP Violations')
   })
 })
 
@@ -1572,18 +1551,13 @@ describe('#820 Reddit source-dead warning', () => {
 
 describe('formatSnapshotCoverageLine (#1695)', () => {
   it('states how many of the last day\'s resolved forecasts kept their snapshot', () => {
-    expect(formatSnapshotCoverageLine({ forecasts: 4, withSnapshot: 3 })).toContain('Prediction snapshots: 3 of 4 resolved forecasts (24h)')
-    expect(formatSnapshotCoverageLine({ forecasts: 1, withSnapshot: 0 })).toContain('0 of 1 resolved forecast (24h)')
+    expect(formatSnapshotCoverageLine({ forecasts: 4, withSnapshot: 3 }, '24h')).toContain('Prediction snapshots: 3 of 4 resolved forecasts (24h)')
+    expect(formatSnapshotCoverageLine({ forecasts: 1, withSnapshot: 0 }, '24h')).toContain('0 of 1 resolved forecast (24h)')
   })
   it('is empty when no forecast resolved in the window (never "0 of 0") or the figure is unavailable', () => {
-    expect(formatSnapshotCoverageLine({ forecasts: 0, withSnapshot: 0 })).toBe('')
-    expect(formatSnapshotCoverageLine(null)).toBe('')
-    expect(formatSnapshotCoverageLine(undefined)).toBe('')
-  })
-  it('appears in the full daily summary only when a forecast resolved', () => {
-    const minimal = { services: [makeSvc()], aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 }, redditCount: 0 }
-    expect(buildDailySummary({ ...minimal, snapshotCoverage: { forecasts: 2, withSnapshot: 1 } })).toContain('Prediction snapshots: 1 of 2')
-    expect(buildDailySummary({ ...minimal, snapshotCoverage: { forecasts: 0, withSnapshot: 0 } })).not.toContain('Prediction snapshots')
+    expect(formatSnapshotCoverageLine({ forecasts: 0, withSnapshot: 0 }, '24h')).toBe('')
+    expect(formatSnapshotCoverageLine(null, '24h')).toBe('')
+    expect(formatSnapshotCoverageLine(undefined, '24h')).toBe('')
   })
 })
 

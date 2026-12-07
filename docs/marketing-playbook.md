@@ -57,7 +57,7 @@ different from Downdetector / StatusGator:
   A detection is a signal, not a confirmed outage
   (aiwatch-reports#178). We do NOT claim "faster than the official status page"
   as a headline — status-page-based detection is structurally bounded by polling
-  lag (#464). Surfaced in the Discord daily summary + the monthly report.
+  lag (#464). Surfaced in the Discord weekly briefing + the monthly report.
 - Score — single 0-100 reliability metric combining uptime, incident impact
   days (Atlassian-weighted), recovery time, and response consistency for probed
   services.

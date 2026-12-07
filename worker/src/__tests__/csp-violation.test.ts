@@ -64,7 +64,7 @@ describe('recordCspViolation', () => {
 
 describe('daily read', () => {
   it('reads the last day of its own index, weighted by the sample interval', () => {
-    const sql = buildCspViolationSql('ds')
+    const sql = buildCspViolationSql(1, 'ds')
     expect(sql).toContain(`index1 = '${CSP_VIOLATION_INDEX}'`)
     expect(sql).toContain('SUM(_sample_interval)')
     expect(sql).toContain("INTERVAL '1' DAY")
@@ -86,22 +86,22 @@ describe('daily read', () => {
   })
 
   it('returns null without credentials and on an HTTP error, so the line is omitted', async () => {
-    expect(await queryCspViolations(undefined, 't')).toBeNull()
+    expect(await queryCspViolations(undefined, 't', 1)).toBeNull()
     const fail = vi.fn(async () => new Response('no', { status: 500 })) as unknown as typeof fetch
-    expect(await queryCspViolations('acct', 't', fail)).toBeNull()
+    expect(await queryCspViolations('acct', 't', 1, fail)).toBeNull()
     const ok = vi.fn(async () => new Response(JSON.stringify({ data: [] }))) as unknown as typeof fetch
-    expect(await queryCspViolations('acct', 't', ok)).toEqual({ total: 0, rows: [] })
+    expect(await queryCspViolations('acct', 't', 1, ok)).toEqual({ total: 0, rows: [] })
   })
 })
 
 describe('formatCspViolationLine', () => {
   it('omits the line when the read failed, prints 0 when nothing was blocked', () => {
-    expect(formatCspViolationLine(null)).toBe('')
-    expect(formatCspViolationLine({ total: 0, rows: [] })).toBe('🛡️ **CSP Violations** (24h): 0')
+    expect(formatCspViolationLine(null, '24h')).toBe('')
+    expect(formatCspViolationLine({ total: 0, rows: [] }, '24h')).toBe('🛡️ **CSP Violations** (24h): 0')
   })
   it('names the top three and counts the rest', () => {
     const rows = [5, 4, 3, 2, 1].map((n, i) => ({ directive: 'connect-src', blocked: `h${i}.com`, source: '', n }))
-    expect(formatCspViolationLine({ total: 15, rows })).toBe(
+    expect(formatCspViolationLine({ total: 15, rows }, '24h')).toBe(
       '🛡️ **CSP Violations** (24h): 15 — connect-src h0.com ×5 · connect-src h1.com ×4 · connect-src h2.com ×3 · +2 more',
     )
   })
@@ -109,7 +109,7 @@ describe('formatCspViolationLine', () => {
     expect(formatCspViolationLine({ total: 3, rows: [
       { directive: 'img-src', blocked: 'c.clarity.ms', source: 'www.clarity.ms', n: 2 },
       { directive: 'script-src', blocked: 'eval', source: 'chrome-extension', n: 1 },
-    ] })).toBe('🛡️ **CSP Violations** (24h): 3 — img-src c.clarity.ms (from www.clarity.ms) ×2 · script-src eval (from chrome-extension) ×1')
+    ] }, '24h')).toBe('🛡️ **CSP Violations** (24h): 3 — img-src c.clarity.ms (from www.clarity.ms) ×2 · script-src eval (from chrome-extension) ×1')
   })
 })
 

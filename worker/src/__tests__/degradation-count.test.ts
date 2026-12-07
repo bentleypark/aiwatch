@@ -19,8 +19,6 @@ const spike = (serviceId = 'deepgram', since = '2026-10-30T13:05:00.000Z'): Prob
 })
 
 const NOW = new Date('2026-10-30T13:15:00.000Z')
-const DAILY = 'probe-degradation:daily:deepgram:2026-10-30'
-const NOSTATUS = 'probe-degradation:nostatus:daily:deepgram:2026-10-30'
 const MONTHLY = 'probe-degradation:monthly:2026-10'
 const DEDUP = 'alerted:probe-spike:deepgram'
 
@@ -30,7 +28,7 @@ describe('recordDegradation (#1896)', () => {
   it('counts a run once and writes the dedup key with the hourly TTL', async () => {
     const kv = makeKV()
     expect(await recordDegradation(kv, spike(), 'operational', NOW)).toBe(true)
-    expect(kv.store.get(DAILY)).toBe('1')
+    expect([...kv.store.keys()].filter((k) => k.startsWith('probe-degradation:'))).toEqual([MONTHLY])
     expect(kv.store.get(DEDUP)).toBe('1')
     expect(kv.ttl.get(DEDUP)).toBe(DEGRADATION_DEDUP_TTL_SEC)
     expect(DEGRADATION_DEDUP_TTL_SEC).toBe(3600)
@@ -42,8 +40,6 @@ describe('recordDegradation (#1896)', () => {
     const kv = makeKV()
     await recordDegradation(kv, spike(), 'operational', NOW)
     expect(await recordDegradation(kv, spike(), 'operational', new Date('2026-10-30T13:20:00.000Z'))).toBe(false)
-    expect(kv.store.get(DAILY)).toBe('1')
-    expect(kv.store.get(NOSTATUS)).toBe('1')
     expect(monthly(kv).byService).toEqual({ deepgram: 1 })
     expect(monthly(kv).events).toHaveLength(1)
   })
@@ -53,8 +49,6 @@ describe('recordDegradation (#1896)', () => {
     await recordDegradation(kv, spike(), 'operational', NOW)
     kv.store.delete(DEDUP)
     expect(await recordDegradation(kv, spike(), 'operational', new Date('2026-10-30T14:20:00.000Z'))).toBe(true)
-    expect(kv.store.get(DAILY)).toBe('2')
-    expect(kv.store.get(NOSTATUS)).toBe('2')
     expect(monthly(kv).byService).toEqual({ deepgram: 2 })
     expect(monthly(kv).noStatusByService).toEqual({ deepgram: 2 })
   })
@@ -81,8 +75,6 @@ describe('recordDegradation (#1896)', () => {
     for (const [status, noStatus] of [['operational', 1], ['degraded', 0], ['down', 0], [undefined, 0]] as const) {
       const kv = makeKV()
       await recordDegradation(kv, spike(), status, NOW)
-      expect(kv.store.get(DAILY), `daily for ${status}`).toBe('1')
-      expect(kv.store.get(NOSTATUS) ?? '0', `nostatus for ${status}`).toBe(String(noStatus))
       expect(monthly(kv).noStatusByService.deepgram ?? 0, `monthly nostatus for ${status}`).toBe(noStatus)
     }
   })

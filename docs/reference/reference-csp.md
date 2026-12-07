@@ -66,7 +66,7 @@ report-uri /api/csp-report; report-to csp
   Worker fetches*, not browser loads — correctly excluded.
 
 ### Reviewing violations
-The daily Discord summary's `🛡️ CSP Violations` line counts the last 24h by directive and blocked host
+The weekly Discord briefing's `🛡️ CSP Violations` line counts the last 7 days by directive and blocked host (#2126; it was a daily 24h line before)
 (#2026). The Vercel function logs carry the full `[csp-report]` line (`directive=… blocked=… doc=…
 src=file:line`) only within their log window. Before merge, the `no CSP violation on load` e2e in
 `tests/edge-pages.spec.js` fails on a violation on any page it loads. Triage: a **legit origin** → add to the policy; an **inline

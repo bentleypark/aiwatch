@@ -246,9 +246,8 @@ export interface MonthlySecuritySummary {
 
 // ── Monthly RTT degradation summary (#511, follow-up to #464) ───────
 //
-// Accumulated from probe-degradation:monthly:{YYYY-MM} (60d TTL) — incremented alongside
-// the daily counter so the archive cron on the 1st can carry
-// month-complete figures past the 48h TTL on the per-day keys.
+// Accumulated in probe-degradation:monthly:{YYYY-MM} (60d TTL), so the archive cron on the 1st
+// can carry month-complete figures.
 // `noStatus*` = degradations flagged while the service's official status was still
 // operational (NOT on the status page) — the headline differentiator from #464.
 
@@ -300,8 +299,8 @@ export interface MonthlyDegradationSummary {
   followThrough?: DegradationFollowThrough[] // #1778 — one entry per FOLLOW_THROUGH_WINDOWS_HOURS
 }
 
-/** Monthly degradation accumulator key (60d TTL) — written alongside the daily counter so the
- *  archive cron can read month-complete figures past the daily 48h TTL (mirrors the security:monthly pattern). */
+/** Monthly degradation accumulator key (60d TTL), read by the archive cron for month-complete figures
+ *  (mirrors the security:monthly pattern). */
 export function degradationMonthlyKey(date: Date = new Date()): string {
   const m = String(date.getUTCMonth() + 1).padStart(2, '0')
   return `probe-degradation:monthly:${date.getUTCFullYear()}-${m}`
@@ -2249,9 +2248,8 @@ export async function buildMonthlyArchive(
     }
   }
 
-  // Snapshot RTT-degradation monthly accumulator before its 60d TTL lapses (#511). The per-day
-  // probe-degradation:* keys carry only 48h TTL, so the archive reads the dedicated monthly
-  // accumulator (built from the archive's own period string, not "now", so the cron archives the
+  // Snapshot RTT-degradation monthly accumulator before its 60d TTL lapses (#511). The archive reads
+  // the monthly accumulator (built from the archive's own period string, not "now", so the cron archives the
   // *previous* month). Missing/malformed must not fail the archive.
   const degKey = `probe-degradation:monthly:${period}`
   const degRaw = await kv.get(degKey).catch(() => null)
