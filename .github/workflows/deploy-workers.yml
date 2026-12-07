@@ -105,12 +105,30 @@ jobs:
           npm run deploy:mistral-reader -- --tag "$HEAD_SHA" --message "CI ${HEAD_SHA::7}" 2>&1 | tee "$RUNNER_TEMP/mistral-deploy.log"
           grep -q 'Uploaded mistral-reader' "$RUNNER_TEMP/mistral-deploy.log"
 
-      - name: Tell the operator
+      - name: Tell the operator (deployed)
+        if: steps.worker.outputs.deploy == 'true' || steps.mistral.outputs.deploy == 'true'
+        timeout-minutes: 2
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          WORKER: ${{ steps.worker.outputs.deploy }}
+          MISTRAL: ${{ steps.mistral.outputs.deploy }}
+        run: |
+          names=""
+          if [ "$WORKER" = true ]; then names="aiwatch-worker"; fi
+          if [ "$MISTRAL" = true ]; then names="${names:+$names, }mistral-reader"; fi
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          msg="✅ Deployed $names @ $(git log -1 --format='%h — %s')"$'\n'"$url"
+          jq -n --arg content "$msg" '{content: $content}' |
+            curl -sS --max-time 20 -X POST -H 'Content-Type: application/json' --data @- "$DISCORD_WEBHOOK_URL" ||
+            echo "::warning::deployed, but the Discord message was not sent"
+      - name: Tell the operator (failed)
         if: failure()
         timeout-minutes: 2
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: |
           url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          curl -sS --max-time 20 -X POST -H 'Content-Type: application/json' \
-            --data "{\"content\":\"Worker deploy failed for $(git rev-parse --short HEAD): $url\"}" "$DISCORD_WEBHOOK_URL"
+          head=$(git log -1 --format='%h — %s' 2>/dev/null) || head="unknown commit"
+          msg="❌ Deploy Workers failed @ $head"$'\n'"$url"
+          jq -n --arg content "$msg" '{content: $content}' |
+            curl -sS --max-time 20 -X POST -H 'Content-Type: application/json' --data @- "$DISCORD_WEBHOOK_URL"
