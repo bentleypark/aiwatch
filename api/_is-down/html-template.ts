@@ -242,7 +242,7 @@ function statusEmoji(status: string): string {
 //     not the rule (mirrors `normalizeCachedService` in `worker/src/status-verdict.ts`). Its window is
 //     NOT a cache TTL: `/api/status/cached` decodes on read, so once the worker is deployed this page can
 //     never see the legacy pair again. The window is "until the worker deploy happens" — open-ended,
-//     because Vercel auto-deploys `api/` on merge while the worker deploy is manual.
+//     because Vercel and the worker deploy separately (the worker's CI deploy can fail or lag).
 function isStatusUnknown(service: ServiceData): boolean {
   if (service.status === 'unknown') return true
   if (service.sourceDead && !service.probeConfirmed) return true
@@ -588,7 +588,7 @@ export function renderPage(
   // #1053 — cross-provider upstream note for THIS service: its own status page names a provider that
   // is itself down. Set by api/is-down.ts from /api/status/cached's `upstreamLinks`; null when the
   // worker's gate did not fire OR when the worker predates #1053 (deploy skew — Vercel ships this on
-  // merge, the worker deploy is manual). Distinct from `supplyChainNote`, which is AWS-region-scoped.
+  // merge, the worker deploys separately). Distinct from `supplyChainNote`, which is AWS-region-scoped.
   upstreamNote?: UpstreamNoteLike | null,
   // #1062 facet B — set when the outage ROUTES to a capability tier (e.g. "Image generation"); names the
   // affected capability in the Alternatives headings so a routed recommendation self-describes. Absent = a

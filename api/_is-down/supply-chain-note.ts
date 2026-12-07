@@ -10,8 +10,8 @@ export interface SupplyChainBannerLike {
   regions: Array<{ region: string; level: string; summary?: string }>
   /** `regions` is REQUIRED on the worker's own type, but optional here because this crosses a network
    *  boundary between two independently-deployed artifacts: Vercel ships this Edge function on merge
-   *  to main, while the worker deploy is manual and batched (CLAUDE.md). So for hours-to-days after a
-   *  merge, a worker that predates #1000 can serve `affectedNow` entries with no `regions`. TypeScript
+   *  to main, while the worker deploys separately from CI (#2107), later or, if that run fails, not at all.
+   *  So after a merge, a worker that predates #1000 can serve `affectedNow` entries with no `regions`. TypeScript
    *  cannot validate that payload — the runtime branch in `buildSupplyChainNote` has to. */
   affectedNow: Array<{ id: string; name: string; regions?: string[] }>
   mayBeAffected: Array<{ id: string; name: string; confidence: string }>
@@ -36,8 +36,8 @@ export interface SupplyChainNote {
  * the full degraded-region set is the right context there.
  *
  * DEPLOY SKEW: a worker predating #1000 sends `affectedNow` entries with no `regions`, and Vercel ships
- * this function on merge while the worker deploy is manual and batched — so that window is hours-to-days
- * wide, not seconds. We must NOT fall back to the banner-wide union for the causal wording there: the
+ * this function on merge while the worker deploys separately — so that window is minutes, or open-ended
+ * when the worker deploy fails, not seconds. We must NOT fall back to the banner-wide union for the causal wording there: the
  * union differs from a service's own regions precisely when two dependents correlate on disjoint
  * regions, i.e. exactly the #1000 scenario, so the fallback would re-render the bug on every is-down
  * page for the length of the skew. Instead we DOWNGRADE to the hedged wording, which is true whatever

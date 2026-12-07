@@ -3,6 +3,7 @@
 # `nodejs_compat`, which aiwatch-worker does not have, and its types would switch off the
 # workers-types-only tsc gate (#533) if production source imported it.
 name = "mistral-reader"
+account_id = "11485987aa7d4639df5ba09d671b5615"
 main = "src/index.mjs"
 compatibility_date = "2024-12-01"
 compatibility_flags = ["nodejs_compat"]

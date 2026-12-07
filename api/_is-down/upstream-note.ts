@@ -13,7 +13,7 @@ import { SERVICE_ID_TO_SLUG } from './slug-map'
  *  `UpstreamLink`, only the fields this note needs.
  *
  *  DEPLOY SKEW (the #574 lesson, `supply-chain-note.ts`): Vercel ships this Edge function on merge to
- *  main while the worker deploy is manual and batched (CLAUDE.md), so for hours-to-days a worker that
+ *  main while the worker deploys separately (CI, #2107), so for a window after merge a worker that
  *  predates #1053 serves NO `upstreamLinks` key at all. That is why the whole list is optional here and
  *  `buildUpstreamNote` returns null on absence — the page renders no section, which is correct rather
  *  than merely tolerable: with no worker-side gate result there is nothing we could honestly say.
@@ -40,8 +40,8 @@ export interface UpstreamLinkLike {
      *
      *  OPTIONAL, and that is the rule stated in this file's header being applied rather than a
      *  judgement call: `statusUrl` was ADDED to the worker's `UpstreamLink` after #1053 shipped, so a
-     *  deployed worker serves the shape WITHOUT it — for hours-to-days, since the worker deploy is
-     *  manual and batched while Vercel ships this file on merge. Same asymmetry, same reason, as
+     *  deployed worker serves the shape WITHOUT it — for a window after merge, since the worker
+     *  deploys separately from this file. Same asymmetry, same reason, as
      *  `supply-chain-note.ts`'s `regions?: string[]` (`affectedNow` shipped in #574 and was required;
      *  `regions` was retrofitted in #1000 and is optional). Absence means "no official link known",
      *  which for a service upstream is the normal, permanent state. */

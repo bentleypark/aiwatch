@@ -691,7 +691,7 @@ export async function writeProbeSnapshot(kv: KVNamespace, analytics: AnalyticsEn
 
 // `upstreamFeeds` is OPTIONAL on read while REQUIRED on write (#1072) — deliberately asymmetric, and
 // the asymmetry is not laziness. A snapshot written by the currently-deployed worker predates this
-// key, and the worker deploy is manual + batched (CLAUDE.md), so for hours after merge every read hits
+// key, and the worker deploys separately from its readers (#2107), so after a merge a read can hit
 // a feed-less snapshot. Modelling it as required would be a type that lies about the bytes in KV.
 // Absence means "no feeds known" → the link stays quiet, which is the correct fail-closed answer.
 // #1227 — the reader is where "we have no usable snapshot" is decided, ONCE, for all ~11 callers.
@@ -3303,7 +3303,7 @@ export async function buildCachedStatusPayload(
   // Emitted UNCONDITIONALLY (an empty array when the gate stays quiet), unlike the
   // alertFeed/reportFeed/supplyChainBanner neighbours below which omit their key. Deliberate:
   // this gate fires only during a live cross-provider outage — a handful of times a year — and
-  // the worker deploy is manual + batched, so with a conditional key `upstreamLinks ===
+  // the worker deploys separately from Vercel, so with a conditional key `upstreamLinks ===
   // undefined` would mean EITHER "no #1053 worker deployed" OR "deployed and correctly quiet",
   // with no observable separating them, ever. The feature could be dead on arrival for weeks
   // with zero signal (#1032's stale-branch deploy is a live way for that to happen). Presence of

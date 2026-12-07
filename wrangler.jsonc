@@ -1,6 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "aiwatch",
+  "account_id": "11485987aa7d4639df5ba09d671b5615",
   "compatibility_date": "2026-03-17",
   "observability": {
     "enabled": true
