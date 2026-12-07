@@ -49,7 +49,7 @@ Visit **[ai-watch.dev](https://ai-watch.dev)** — no signup required. Updated e
 - **Bilingual** — Korean / English
 - **Mobile responsive** — Sidebar overlay, mobile action bar
 - **AIWatch Score** — Composite reliability score combining uptime, incidents, recovery time, and probe-based responsiveness ([how it works](https://ai-watch.dev/methodology#score))
-- **RTT degradation detection** — counted from AIWatch's direct API probes, with how many were not on the status page at the time (Discord daily summary + monthly report; what is counted: [/methodology](https://ai-watch.dev/methodology#detection)). A detection is a signal, not a confirmed outage
+- **RTT degradation detection** — counted from AIWatch's direct API probes, with how many were not on the status page at the time (Discord weekly briefing + monthly report; what is counted: [/methodology](https://ai-watch.dev/methodology#detection)). A detection is a signal, not a confirmed outage
 - **Regional availability** — Per-region incident status, with a switch recommendation where the provider lets you pick a region
 - **Smart alerts** — Discord alerts for degraded/down status with anti-flapping, incident suppression, and recovery duration
 - **Offline UI** — Graceful error state when API is unreachable (production only)
@@ -60,7 +60,7 @@ Visit **[ai-watch.dev](https://ai-watch.dev)** — no signup required. Updated e
 - **Landing page** — Landing page (`/intro`) with dashboard preview mock, KO/EN i18n, flow animation, optional `?banner=` campaign slot, and GA4 tracking
 - **Browser extension (Chrome + Firefox)** — Claude-only toolbar badge + popup showing live Claude API / claude.ai / Claude Code status, AIWatch Score, active incidents (with AI summary), gated community reports, and a one-click issue report. Polls the lite `?src=ext-claude` API only — reads no page content (zero data collection) — install from the [Chrome Web Store](https://chromewebstore.google.com/detail/aiwatch-%E2%80%94-claude-status-d/mmngmhijlancegmfgcbegiackjkalocc) or [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/aiwatch-claude-status/)
 - **Claude Code plugin (Beta)** — a background outage monitor that notifies you the moment an upstream AI service goes down or recovers, plus an `/aiwatch` command that briefs the current incident (title, impact, AI summary, fallback). Reads no code, collects no data. `/plugin marketplace add bentleypark/aiwatch` — [details](https://ai-watch.dev/plugin)
-- **Web Vitals monitoring** — Real user LCP, FCP, TTFB, CLS, INP collection with p75 aggregation and threshold-based alerts in Discord Daily Report
+- **Web Vitals monitoring** — Real user LCP, FCP, TTFB, CLS, INP collection with p75 aggregation, graded weekly in the Discord weekly briefing
 - **Weekly briefing** — Sunday Discord digest with AI service changelog detection (OpenAI, Google, Anthropic), incident summary, and stability trends
 - **Security monitoring** — AI service security incident detection via Hacker News, Reddit (r/netsec, r/cybersecurity), and OSV.dev SDK vulnerability scanning across 24 AI SDK packages (PyPI + npm, including Langchain ecosystem adapters) with dashboard alerts + Discord digest
 - **Status page cross-validation** — Probe RTT + platform quorum + metastatuspage monitoring to prevent false positives during status page infrastructure outages
@@ -205,7 +205,6 @@ Cloudflare KV
   ├── ai:usage:{date}      (daily AI usage counter, TTL 30d)
   ├── alerted:*            (alert dedup keys, TTL 2h-7d)
   ├── detected:{svcId}     (earliest detection timestamp, TTL 7d)
-  ├── probe-degradation:daily:{svcId}:{date} (RTT degradation counter, TTL 48h, #464)
   ├── reddit:seen:{postId} (Reddit post dedup, TTL 24h)
   └── vitals:{YYYY-MM-DD}  (Web Vitals daily aggregation, TTL 3d)
 ```

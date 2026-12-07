@@ -1,5 +1,5 @@
 // #2124 — the daily report leads with growth (against a 7-day mean), then needs-action, then today's
-// status, then ops detail; a report over Discord's embed cap is split, never truncated.
+// status; a report over Discord's embed cap is split, never truncated.
 
 import { describe, it, expect } from 'vitest'
 import type { ServiceStatus } from '../types'
@@ -96,16 +96,15 @@ describe('formatGrowthTrend', () => {
 describe('buildDailySummaryGroups', () => {
   const degraded = { id: 'claude', name: 'Claude API', status: 'degraded', incidents: [] } as unknown as ServiceStatus
 
-  it('orders growth, needs-action, status, ops detail', () => {
+  it('orders growth, needs-action, status', () => {
     const groups = buildDailySummaryGroups({
       ...base,
       services: [degraded],
       growthToday: row('2026-12-05', { audienceTotal: 36 }),
       growthPrior: [row('2026-12-04', { audienceTotal: 30 })],
       pluginTraffic: { monitor: 5, brief: 1 },
-      cspViolations: { total: 0, rows: [] },
     })
-    expect(groups.map((g) => g.key)).toEqual(['growth', 'action', 'status', 'ops'])
+    expect(groups.map((g) => g.key)).toEqual(['growth', 'action', 'status'])
     expect(groups[0].text).toMatch(/^📈 \*\*Growth\*\*/)
   })
 
@@ -144,11 +143,6 @@ describe('buildDailySummaryGroups', () => {
       pushCount: 1,
       fanoutCounts: { discord: { delivered: 3, failed: 0 }, slack: { delivered: 1, failed: 0 } },
       aiUsage: { calls: 3, success: 3, failed: 0 } as DailySummaryData['aiUsage'],
-      accuracy: { total: 2, accurate: 1, underPredicted: 1, overPredicted: 0, hitRate: 0.5, medianAbsErrorHours: 1 },
-      snapshotCoverage: { forecasts: 2, withSnapshot: 1 },
-      degradationCounts: { claude: 2 },
-      vitals: { count: 3, cumulativeCount: 3, daysWithData: 1, p75: { LCP: 1200, INP: 80, CLS: 10, FCP: 900, TTFB: 300 } } as DailySummaryData['vitals'],
-      cspViolations: { total: 0, rows: [] },
     })
     const expected: Array<[string, DailySummaryGroupKey]> = [
       ['**Growth**', 'growth'], ['**is-down Audience**', 'growth'], ['**Active Alert Webhooks**', 'growth'], ['**Outbound Referrals**', 'growth'],
@@ -159,12 +153,12 @@ describe('buildDailySummaryGroups', () => {
       ['**Reddit source DOWN**', 'action'], ['**Security**', 'action'], ['**Monthly dedup guard**', 'action'], ['**Silent drops** (24h): unreadable', 'action'],
       ['**User Webhook Delivery**', 'action'],
       ['**Services**', 'status'], ['**Alerts Sent Today**', 'status'], ['**Tier-1 Pushes Sent**', 'status'], ['**Subscriber Alerts Sent**', 'status'],
-      ['**Ops detail**', 'ops'], ['**AI Analysis Usage**', 'ops'], ['**AI Recovery Prediction Accuracy**', 'ops'], ['Prediction snapshots', 'ops'],
-      ['**Uptime**', 'ops'], ['**RTT Degradations (~48h)**', 'ops'], ['**Web Vitals**', 'ops'], ['**CSP Violations**', 'ops'],
     ]
     for (const [marker, group] of expected) {
       expect([marker, groupOf(groups, marker)]).toEqual([marker, group])
     }
+    const text = groups.map((g) => g.text).join('\n')
+    for (const weeklyOnly of ['Ops detail', '**AI Analysis Usage**', '**Uptime**', '**API Response Time']) expect([weeklyOnly, text.includes(weeklyOnly)]).toEqual([weeklyOnly, false])
   })
 
   // Sections whose group depends on their own state, one case each.
@@ -174,7 +168,6 @@ describe('buildDailySummaryGroups', () => {
   }))
   it.each<[string, Partial<DailySummaryData>, string, DailySummaryGroupKey]>([
     ['probe failures', { probeSnapshots: probeSnaps }, '**Probe failures (24h)**', 'action'],
-    ['API response time', { probeSnapshots: probeSnaps }, '**API Response Time (p75)**', 'ops'],
     ['phantom prune holds', { guard3Holds: [{ svc: 'claude', id: 'x', title: 't', startedAt: '2026-12-01T00:00:00Z', firstSeen: '2026-12-01T00:00:00Z' }] }, '**Phantom prune holds**', 'action'],
     ['Reddit health unknown', { redditSourceDead: 'unknown' }, '**Reddit source health UNKNOWN**', 'action'],
     ['Reddit rate-limited', { redditSourceDead: { reason: 'throttled', at: Date.now() }, redditCount: 3 }, '**Reddit rate-limited**', 'status'],
@@ -185,6 +178,25 @@ describe('buildDailySummaryGroups', () => {
   ])('%s lands in %s', (_name, data, marker, want) => {
     const groups = buildDailySummaryGroups({ ...base, ...data, aiUsage: { calls: 1, success: 1, failed: 0 } as DailySummaryData['aiUsage'] })
     expect(groupOf(groups, marker)).toBe(want)
+  })
+
+  it.each<[string, Partial<NonNullable<DailySummaryData['aiUsage']>>]>([
+    ['a failed analysis', { failed: 1 }],
+    ['a timed-out analysis', { timedOut: 1 }],
+    ['a Sonnet fallback that never succeeds', { sonnetAttempts: 2, sonnet: 0 }],
+  ])('puts AI usage in needs-action on %s', (_name, extra) => {
+    const groups = buildDailySummaryGroups({ ...base, aiUsage: { calls: 3, success: 2, failed: 0, ...extra } as DailySummaryData['aiUsage'] })
+    expect(groupOf(groups, '**AI Analysis Usage**')).toBe('action')
+  })
+
+  it('leaves AI usage out on a day whose only record is an enrichment outcome', () => {
+    const groups = buildDailySummaryGroups({ ...base, aiUsage: { calls: 0, success: 0, failed: 0, aiLessSent: 1, enrichExpired: 1 } as DailySummaryData['aiUsage'] })
+    expect(groups.map((g) => g.text).join('\n')).not.toContain('AI Analysis Usage')
+  })
+
+  it('leaves AI usage out on a day whose analyses all succeeded', () => {
+    const groups = buildDailySummaryGroups({ ...base, aiUsage: { calls: 3, success: 3, failed: 0, sonnetAttempts: 1, sonnet: 1, aiLessSent: 0, enriched: 2 } as DailySummaryData['aiUsage'] })
+    expect(groups.map((g) => g.text).join('\n')).not.toContain('AI Analysis Usage')
   })
 
   it('has no needs-action group on a day with nothing to act on', () => {

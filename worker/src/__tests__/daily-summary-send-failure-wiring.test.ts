@@ -149,3 +149,22 @@ describe('#2124 a report over the embed cap is sent in parts', () => {
     expect(r.errors.some((e) => /part 2\/\d+, description \d+ chars/.test(e))).toBe(true)
   })
 })
+
+describe('#2126 the daily report reads the AI usage of the last complete UTC day', () => {
+  afterEach(() => { vi.restoreAllMocks() })
+
+  it('shows a failure booked after the previous 09:00Z run, and ignores the partial current day', async () => {
+    const store = new Map([
+      ['ai:usage:2026-09-14', JSON.stringify({ calls: 4, success: 3, failed: 1, gemma: 3, gemmaAttempts: 4 })],
+      ['ai:usage:2026-09-15', JSON.stringify({ calls: 9, success: 7, failed: 2, gemma: 7, gemmaAttempts: 9 })],
+    ])
+    const sent = (await runCron(204, RUN_AT, store)).descriptions.join('\n')
+    expect(sent).toContain('🤖 **AI Analysis Usage**\n   Yesterday: 4 calls (3 success, 1 failed)')
+    expect(sent).not.toContain('9 calls')
+  })
+
+  it('stays quiet when only the current day has a failure', async () => {
+    const store = new Map([['ai:usage:2026-09-15', JSON.stringify({ calls: 9, success: 7, failed: 2 })]])
+    expect((await runCron(204, RUN_AT, store)).descriptions.join('\n')).not.toContain('AI Analysis Usage')
+  })
+})

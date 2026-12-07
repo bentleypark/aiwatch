@@ -25,7 +25,7 @@ import { restoreArchivedCalendar, isArchiveRestoreEligible } from './uptime-arch
 import { recordRestoreObservations, type RestoreObservation } from './uptime-archive-trace'
 import { readRecoveryBaselines, readRecoveryValue, rebuildRecoveryBaselines } from './recovery-baseline'
 import { readStatusAnalyses } from './analysis-reads'
-import { appendIncidentHistoryBatch, readIncidentHistory, predictedVsActualText, resolvedPredictionLine, summarizeAccuracy, type IncidentHistoryRecord, type AccuracyStats } from './incident-history'
+import { appendIncidentHistoryBatch, readIncidentHistory, readIncidentHistoryOrThrow, predictedVsActualText, resolvedPredictionLine, summarizeAccuracy, type IncidentHistoryRecord, type AccuracyStats } from './incident-history'
 import { markIncidentResolved, isMarkableOnStatusEdge, buildResolvedRecord } from './recovery-mark'
 import { buildPredictionSnapshot, summarizeSnapshotCoverage, type SnapshotCoverage } from './prediction-snapshot'
 import { checkPersistentFetchFailures } from './persistent-failure'
@@ -2261,9 +2261,9 @@ import { buildDailySummaryGroups, isInSummaryWindow, packDailyReport, readWithhe
 import { parseFailKey, parseParseFailDay, reasonsFor } from './parse-failure-log'
 import { collectChangelogs, readStaleSourcesCounted } from './changelog'
 import { runProviderChanges } from './provider-changes'
-import { getBriefingWindow, previousWindowDates, buildIncidentSummary, buildStabilityChanges, liveStabilityUptime, accumulatePrevWeekCounters, type HistoryUptimeRow, buildWeeklyBriefing, buildSecuritySummary, parseMonthlyIncidents, filterChangelogToWeek, weekDateStrings, parseStrategyBrief } from './weekly-briefing'
+import { getBriefingWindow, previousWindowDates, buildIncidentSummary, buildStabilityChanges, liveStabilityUptime, accumulatePrevWeekCounters, type HistoryUptimeRow, buildWeeklyBriefing, buildSecuritySummary, parseMonthlyIncidents, filterChangelogToWeek, weekDateStrings, parseStrategyBrief, mergeProbeDaily, weeklyDegradation, summarizeWeeklyVitals } from './weekly-briefing'
 import { searchBadgeEmbeds, diffBadgeRepoDiscovery, parseBadgeReposSeen, type BadgeRepoDiscoveryDiff } from './badge-repo-discovery'
-import { parseVitals, writeVitalsToKV, readVitalsSummary, archiveVitals } from './vitals'
+import { parseVitals, writeVitalsToKV, archiveVitals, vitalsHistoryRow, type VitalsHistoryRow } from './vitals'
 import { parseReferralBody, recordReferral, type ReferralCounts } from './referral'
 import { buildGrowthDailyRow, recordGrowthDaily, growthSeriesKey, parseGrowthSeries, preserveMeasured, priorWeekRows, countIncidentsInWindow, fillOutageWindows, nominalWindowEnd, previousPeriod, periodsCoveringWindow, type GrowthDailyRow } from './growth-series'
 import { parsePageviewBody, recordOutageView, queryOutageAudience, classifyAgent, type AudienceCounts } from './outage-audience'
@@ -2272,10 +2272,10 @@ import { parseDeviceCheckBody, recordDeviceCheck, queryDeviceChecks } from './de
 import { parseSlackCtaBody, recordSlackCtaClick, querySlackCtaClicks } from './slack-cta-click'
 import { parseCspViolationBody, recordCspViolation, queryCspViolations } from './csp-violation'
 import { recordDrop, queryDrops } from './drop-log'
-import { archiveProbeDaily, cacheProbeSummaries, getCachedProbeSummaries, type ProbeDailyData } from './probe-archival'
+import { archiveProbeDaily, cacheProbeSummaries, getCachedProbeSummaries, probeDailyForDate, type ProbeDailyData } from './probe-archival'
 import { recordDegradation } from './degradation-count'
 import type { ProbeSummary, Incident } from './types'
-import { buildMonthlyArchive, expiredDaysInMonth, MONTH_NOT_ENDED, archiveContentCensus, censusRegressions, mergeRebuiltArchive, attachMonthlyNarrative, type CarriedFieldGroup, type ArchiveCensus, type MonthlyArchive, isInMonthlyArchiveWindow, accumulateIncidentsOnlyIfChanged, accumulateCurrentAndPreviousMonth, previousMonthArchivePending, buildPartialIncidentArchive, filterSuppressedFromMonthly, archiveReadyEmbedFromRaw, shortArchiveOf, type ArchiveHealth, archiveNotifiedKey, toArchiveScoreInput, type ArchiveScoreInput, type ScoreGrade, type MonthlyIncidents, readGuardSkipCount, readGuard3Holds, officialUptimeSnapshot } from './monthly-archive'
+import { buildMonthlyArchive, expiredDaysInMonth, MONTH_NOT_ENDED, archiveContentCensus, censusRegressions, mergeRebuiltArchive, attachMonthlyNarrative, type CarriedFieldGroup, type ArchiveCensus, type MonthlyArchive, isInMonthlyArchiveWindow, accumulateIncidentsOnlyIfChanged, accumulateCurrentAndPreviousMonth, previousMonthArchivePending, buildPartialIncidentArchive, filterSuppressedFromMonthly, archiveReadyEmbedFromRaw, shortArchiveOf, type ArchiveHealth, archiveNotifiedKey, toArchiveScoreInput, type ArchiveScoreInput, type ScoreGrade, type MonthlyIncidents, readGuardSkipCount, readGuard3Holds, officialUptimeSnapshot, normalizeDegradationMonthly } from './monthly-archive'
 import { startStageWatchdog, type StageWatchdog } from './stage-watchdog'
 import { recordStageStall, stageStallContext } from './stage-stall-log'
 import { parseStatusView, buildStatusView, type LeanStatusPayload } from './status-view'
@@ -2479,7 +2479,7 @@ async function handleAdminAnalyze(request: Request, env: Env, cors: Record<strin
 
   if (sticky) analysis.sticky = true
 
-  // Bump ai:usage:{date} so the Daily Summary attributes the manual call. Routed through the
+  // Bump ai:usage:{date} so the manual call counts in the day's usage. Routed through the
   // shared `recordUsage`/`applyAttempt` (#955) so the manual path books attempt counts too and
   // cannot drift from the cron's ledger. Bookkeeping — never fails the request.
   //
@@ -3387,7 +3387,7 @@ const workerExport = {
         )
       }
 
-      // Probe spike detection — record earliest detection (no Discord alert, aggregated in daily report)
+      // Probe spike detection — record earliest detection (no Discord alert; counted in the weekly briefing and the monthly archive)
       if (env.STATUS_CACHE) {
         try {
           const probeRaw = await env.STATUS_CACHE.get('probe:24h').catch(() => null)
@@ -3951,11 +3951,13 @@ const workerExport = {
             const serviceNames: Record<string, string> = {}
             for (const svc of SERVICES) serviceNames[svc.id] = svc.name
             let currentUptime: Record<string, number | null> = {}
+            let latestServices: ServiceStatus[] | null = null
             const latestRaw = await env.STATUS_CACHE.get('services:latest').catch(() => null)
             if (latestRaw) {
               try {
                 const p = JSON.parse(latestRaw)
                 const live: ServiceStatus[] = Array.isArray(p) ? p : (p.services ?? [])
+                latestServices = live
                 currentUptime = liveStabilityUptime(live)
               } catch { console.warn('[cron] services:latest parse failed for stability') }
             }
@@ -4055,12 +4057,56 @@ const workerExport = {
               console.warn('[cron] weekly strategy:brief read failed:', err instanceof Error ? err.message : err)
             }
 
-            const briefing = buildWeeklyBriefing({ weekStart, weekEnd, changelog, incidents, stabilityChanges, stabilityDataAvailable, security, staleSources, aiUsageTrend, strategyBrief, strategyBriefMalformed, badgeRepoDiscovery })
-            await sendDiscordAlert(env.DISCORD_WEBHOOK_URL, {
-              title: `📋 Weekly Briefing (${weekStart} ~ ${weekEnd})`,
-              description: briefing,
-              color: 0x58a6ff, // blue
-            })
+            const weekDates = weekDateStrings(weekStart, weekEnd)
+            let accuracy: AccuracyStats | null = null
+            let snapshotCoverage: SnapshotCoverage | null = null
+            try {
+              const allHistory = (await Promise.all(SERVICES.map((svc) => readIncidentHistoryOrThrow(env.STATUS_CACHE, svc.id)))).flat()
+              accuracy = summarizeAccuracy(allHistory)
+              snapshotCoverage = summarizeSnapshotCoverage(allHistory, now.getTime(), 7 * 86_400_000)
+            } catch (err) {
+              console.warn('[cron] weekly accuracy aggregate failed:', err instanceof Error ? err.message : err)
+            }
+            const readJson = async <T,>(key: string): Promise<T | null> => {
+              const raw = await env.STATUS_CACHE.get(key)
+              return raw ? JSON.parse(raw) as T : null
+            }
+            // The window's last day is archived later in this same cron cycle, so it is built here from
+            // the source the archiver reads when its row is not stored yet.
+            const responseTime = mergeProbeDaily(await Promise.all(weekDates.map(async (d) => {
+              const row = await readJson<ProbeDailyData>(`probe:daily:${d}`).catch(() => null)
+              if (row || d !== weekEnd) return row
+              return readJson<{ snapshots?: ProbeSnapshot[] }>('probe:24h').then((p) => (p ? probeDailyForDate(p.snapshots ?? [], d) : null)).catch(() => null)
+            })))
+            let degradation: { counts: Record<string, number>; noStatus: Record<string, number> } | null = null
+            try {
+              const monthlies = (await Promise.all([previousPeriod(currPeriod), currPeriod].map((m) => readJson<unknown>(`probe-degradation:monthly:${m}`))))
+                .map((m) => normalizeDegradationMonthly(m))
+              degradation = weeklyDegradation(monthlies, weekStart, weekEnd)
+            } catch (err) {
+              console.warn('[cron] weekly degradation read failed:', err instanceof Error ? err.message : err)
+            }
+            const vitalsReads = await Promise.allSettled(weekDates.map(async (d) => {
+              const row = await readJson<VitalsHistoryRow>(`vitals:history:${d}`)
+              if (row || d !== weekEnd) return row
+              const raw = await env.STATUS_CACHE.get(`vitals:${d}`)
+              return raw ? vitalsHistoryRow(raw) : null
+            }))
+            const vitals = summarizeWeeklyVitals(vitalsReads.map((r) => r.status === 'fulfilled' ? r.value : null))
+              ?? (vitalsReads.some((r) => r.status === 'rejected') ? null : { count: 0, days: 0, p75: {} })
+            const csp = await queryCspViolations(env.CF_ACCOUNT_ID, env.CF_ANALYTICS_TOKEN, 7)
+            const ops = { services: latestServices, accuracy, snapshotCoverage, responseTime, degradation, vitals, csp }
+
+            const briefing = buildWeeklyBriefing({ weekStart, weekEnd, changelog, incidents, stabilityChanges, stabilityDataAvailable, security, staleSources, aiUsageTrend, strategyBrief, strategyBriefMalformed, badgeRepoDiscovery, ops })
+            const parts = packDailyReport([briefing])
+            for (const [i, description] of parts.entries()) {
+              const sent = await sendDiscordAlert(env.DISCORD_WEBHOOK_URL, {
+                title: `📋 Weekly Briefing (${weekStart} ~ ${weekEnd})${parts.length > 1 ? ` (${i + 1}/${parts.length})` : ''}`,
+                description,
+                color: 0x58a6ff, // blue
+              })
+              if (!sent) throw new Error(`weekly briefing send failed (part ${i + 1}/${parts.length}, description ${description.length} chars)`)
+            }
             await kvPut(env.STATUS_CACHE, weeklyKey, '1', { expirationTtl: 604_800 }) // 7d dedup
 
             // Clear accumulated changelog entries after sending
@@ -4243,7 +4289,7 @@ const workerExport = {
             // Gather data for expanded daily report
             const [cachedRaw, aiUsageRaw, probeRaw] = await Promise.all([
               env.STATUS_CACHE.get(CACHE_KEY).catch(() => null),
-              env.STATUS_CACHE.get(`ai:usage:${today}`).catch(() => null),
+              env.STATUS_CACHE.get(`ai:usage:${new Date(now.getTime() - 86_400_000).toISOString().split('T')[0]}`).catch(() => null),
               env.STATUS_CACHE.get('probe:24h').catch(() => null),
             ])
 
@@ -4386,15 +4432,6 @@ const workerExport = {
               console.warn('[daily-summary] Failed to flush delivery counts:', err instanceof Error ? err.message : err)
             }
 
-            // Read web vitals summary for today
-            const vitalsSummary = await readVitalsSummary(env.STATUS_CACHE).catch((err) => {
-              console.error('[daily-summary] vitals read failed:', err instanceof Error ? err.message : err)
-              return null
-            })
-
-            // #679 — the Detection Lead audit log + diagnostics reads were removed (the lead metric was
-            // structurally null). RTT-degradation counters below are the kept observability signal.
-
             // #500 — status page fetch failure observability: read per-service daily counters.
             // fetch-fail:daily:{svcId}:{date}: threshold crossings today (rising-edge incremented).
             // cross-valid:suppressed:{svcId}:{date}: times probe overrode degraded → operational.
@@ -4416,24 +4453,6 @@ const workerExport = {
               if (supCount > 0) crossValidSuppressed[svc.id] = supCount
             })).catch((err) => {
               console.warn('[daily-summary] fetch failure counts read failed:', err instanceof Error ? err.message : err)
-            })
-
-            // #464 — RTT degradation observability: read per-service daily counters.
-            // probe-degradation:daily — RTT degradation count; :nostatus — subset not on the
-            // official status page (the differentiator). Probe targets only; best-effort.
-            const degradationCounts: Record<string, number> = {}
-            const degradationNoStatusCounts: Record<string, number> = {}
-            await Promise.all(PROBE_TARGETS.map(async (t) => {
-              const [degRaw, nsRaw] = await Promise.all([
-                env.STATUS_CACHE.get(`probe-degradation:daily:${t.id}:${today}`).catch(() => null),
-                env.STATUS_CACHE.get(`probe-degradation:nostatus:daily:${t.id}:${today}`).catch(() => null),
-              ])
-              const degCount = parseInt(degRaw ?? '0', 10) || 0
-              const nsCount = parseInt(nsRaw ?? '0', 10) || 0
-              if (degCount > 0) degradationCounts[t.id] = degCount
-              if (nsCount > 0) degradationNoStatusCounts[t.id] = nsCount
-            })).catch((err) => {
-              console.warn('[daily-summary] degradation counts read failed:', err instanceof Error ? err.message : err)
             })
 
             // #518 — public API (/api/v1) traffic for the daily report. Query the last-24h count from
@@ -4512,7 +4531,6 @@ const workerExport = {
             const historyClicks = await queryHistoryClicks(env.CF_ACCOUNT_ID, env.CF_ANALYTICS_TOKEN)
             const deviceChecks = await queryDeviceChecks(env.CF_ACCOUNT_ID, env.CF_ANALYTICS_TOKEN)
             const slackCtaClicks = await querySlackCtaClicks(env.CF_ACCOUNT_ID, env.CF_ANALYTICS_TOKEN)
-            const cspViolations = await queryCspViolations(env.CF_ACCOUNT_ID, env.CF_ANALYTICS_TOKEN)
             const drops = await queryDrops(env.CF_ACCOUNT_ID, env.CF_ANALYTICS_TOKEN)
 
             // #837 — Chrome-extension activity (consent-free): last-24h poll volume (WAE `ext-claude`
@@ -4586,20 +4604,13 @@ const workerExport = {
               console.warn('[daily-summary] report counts read failed:', err instanceof Error ? err.message : err)
             }
 
-            // #827 Feature 1 — AI recovery-prediction accuracy across the durable incident:history
-            // corpus (predicted vs actual). Bounded read (one GET per service, once/day), like
-            // reportCounts above; null on failure → section omitted.
-            let accuracy: AccuracyStats | null = null
-            let snapshotCoverage: SnapshotCoverage | null = null
+            // #1697 — recovery baselines rebuilt from the durable incident:history corpus (one GET per service, once/day).
             try {
               const historyBySvc = new Map(await Promise.all(SERVICES.map(async (s) => [s.id, await readIncidentHistory(env.STATUS_CACHE, s.id)] as const)))
-              const allHistory = [...historyBySvc.values()].flat()
-              accuracy = summarizeAccuracy(allHistory)
-              snapshotCoverage = summarizeSnapshotCoverage(allHistory, now.getTime())
               const baselineOutcome = await rebuildRecoveryBaselines(env.STATUS_CACHE, historyBySvc, SERVICES)
               if (baselineOutcome !== 'written') console.warn(`[daily-summary] #1697 recovery baselines NOT rewritten — ${baselineOutcome}`)
             } catch (err) {
-              console.warn('[daily-summary] accuracy aggregate failed:', err instanceof Error ? err.message : err)
+              console.warn('[daily-summary] recovery baseline rebuild failed:', err instanceof Error ? err.message : err)
             }
 
             // #1355 — re-assert a SHORT previous-month archive every day until it is repaired.
@@ -4831,8 +4842,6 @@ const workerExport = {
               alertCounts,
               pushCount,
               referralCounts,
-              accuracy,
-              snapshotCoverage,
               webhookCounts,
               fanoutCounts,
               guardSkips,
@@ -4841,13 +4850,10 @@ const workerExport = {
               redditCount,
               redditSourceDead,
               securityCount,
-              vitals: vitalsSummary,
               probeSnapshots,
               fetchFailureCounts,
               fetchFailureReasons,
               crossValidSuppressed,
-              degradationCounts,
-              degradationNoStatusCounts,
               v1Traffic,
               feedTraffic,
               badgeTraffic,
@@ -4855,7 +4861,6 @@ const workerExport = {
               historyClicks,
               deviceChecks,
               slackCtaClicks,
-              cspViolations,
               drops,
               extActivity,
               statuslineTraffic,

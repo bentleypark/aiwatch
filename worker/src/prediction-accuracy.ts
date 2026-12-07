@@ -1,7 +1,7 @@
 // #827 Feature 4 — predicted-vs-actual outcome for the Analyze modal and the extension popup.
 //
 // Mirrors worker/src/incident-history.ts `accuracyOf` bands so the dashboard's per-incident verdict
-// matches the corpus classification + the daily-summary aggregate. The data is already in the
+// matches the corpus classification + the weekly-briefing aggregate. The data is already in the
 // /api/status `aiAnalysis` payload (estimatedRecoveryHours / estimatedRecovery / resolvedAt) plus the
 // incident's startedAt — no new API field needed, and it lights up the moment an incident resolves.
 // #1772 — moved here from src/utils/predictionAccuracy.js (which now re-exports it) so the worker's

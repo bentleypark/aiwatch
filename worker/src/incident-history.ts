@@ -165,7 +165,7 @@ export function buildHistoryRecord(
   if (inc.derived === 'status_history') return null
   // #1390 — a record that recovered BEFORE it started must not enter this corpus. `durationMinOf`
   // clamps such a pair to 0, and 0 here is not a harmless zero: `accuracyOf` grades every prediction
-  // against a 0-hour actual (always `over-predicted`, and that ratio is published daily to Discord and
+  // against a 0-hour actual (always `over-predicted`, and that ratio is published weekly to Discord and
   // monthly in `MonthlyArchive.predictionAccuracy`), and `findSimilarHistory` grounds the AI's NEXT
   // estimate on it — teaching the model that an incident with this title recovers instantly. The store
   // has NO TTL, so a single bad write is permanent. Same reasoning as the `status_history` gate above,
@@ -283,17 +283,22 @@ export function appendIncidentHistory(kv: KVLike, record: IncidentHistoryRecord)
   return appendIncidentHistoryBatch(kv, record.svcId, [record])
 }
 
-/** Read the durable history for one service (newest last). Returns [] on miss,
- *  corrupt value, or KV error — a read failure must never break a caller. */
-export async function readIncidentHistory(kv: KVLike, svcId: string): Promise<IncidentHistoryRecord[]> {
+/** As `readIncidentHistory`, but a KV error throws, so a caller can tell an unreadable corpus from an empty one. */
+export async function readIncidentHistoryOrThrow(kv: KVLike, svcId: string): Promise<IncidentHistoryRecord[]> {
+  const raw = await kv.get(historyKey(svcId))
+  if (!raw) return []
   try {
-    const raw = await kv.get(historyKey(svcId)).catch(() => null)
-    if (!raw) return []
     const parsed = JSON.parse(raw)
     return Array.isArray(parsed) ? parsed : []
   } catch {
     return []
   }
+}
+
+/** Read the durable history for one service (newest last). Returns [] on miss,
+ *  corrupt value, or KV error — a read failure must never break a caller. */
+export async function readIncidentHistory(kv: KVLike, svcId: string): Promise<IncidentHistoryRecord[]> {
+  return readIncidentHistoryOrThrow(kv, svcId).catch(() => [])
 }
 
 /** Title tokenizer — lowercased words >3 chars, same split as ai-analysis.ts

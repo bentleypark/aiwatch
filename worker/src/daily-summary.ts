@@ -4,8 +4,6 @@ import type { Incident, ServiceStatus } from './types'
 import { isAffectedStatus, isUnreadableStatus } from './status-verdict'
 import { sanitize } from './utils'
 import type { ProbeSnapshot } from './probe'
-import type { VitalsDaily } from './vitals'
-import { formatVitalsSection } from './vitals'
 import { aggregateProbeDaily, type ProbeDailyData } from './probe-archival'
 import { formatReportCountsSection } from './report'
 import type { AccuracyStats } from './incident-history'
@@ -19,7 +17,6 @@ import { AUDIENCE_SOURCES, AUDIENCE_SURFACES, AUDIENCE_SURFACE_UNKNOWN, type Aud
 import { ALERTED_NEW_TTL_S, FAMILY_OF_SERVICE, parseAlertedRoster } from './alerts'
 import type { ClickRateCounts, HistoryClickCounts } from './history-click'
 import type { SlackCtaCounts } from './slack-cta-click'
-import { formatCspViolationLine, type CspViolationCounts } from './csp-violation'
 import { clientMinutesFromPolls, formatClientTime, EXT_POLL_PERIOD_MINUTES, PLUGIN_POLL_PERIOD_SECONDS } from './api-traffic'
 import type { StatuslineTrafficCounts, StatuslineTrafficDelta, BadgeTrafficCounts, FeedTrafficCounts, FeedPollsByTarget } from './api-traffic'
 import { BADGE_UNKNOWN_SERVICE, FEED_UNKNOWN_TARGET, rollupByClient, subscriberFeeds, type AllFeedState } from './api-traffic'
@@ -55,8 +52,13 @@ function formatOverruns({ by, unattributed }: NonNullable<ReturnType<typeof time
   return parts.join(', ')
 }
 
+export function isAiUsageAnomalous(aiUsage: AiUsageCounters | null): boolean {
+  if (!aiUsage) return false
+  return aiUsage.failed > 0 || (aiUsage.timedOut ?? 0) > 0 || ((aiUsage.sonnetAttempts ?? 0) > 0 && (aiUsage.sonnet ?? 0) === 0)
+}
+
 /**
- * Render the 🤖 AI Analysis Usage section, or '' when nothing ran today.
+ * Render the 🤖 AI Analysis Usage section, or '' when nothing ran that day.
  *
  * Surfaces ATTEMPTS alongside successes (#955). The old line showed `Sonnet: 0` whether the
  * fallback was never reached or reached and 404ing on every single call — which is precisely
@@ -84,7 +86,7 @@ export function formatAiUsageSection(aiUsage: AiUsageCounters | null): string {
 
   const lines = [
     '\n🤖 **AI Analysis Usage**',
-    `   Today: ${aiUsage.calls} calls (${outcomes.join(', ')})${breakdown}`,
+    `   Yesterday: ${aiUsage.calls} calls (${outcomes.join(', ')})${breakdown}`,
   ]
   if (timedOut > 0) {
     const overruns = timedOutAttribution(aiUsage)
@@ -110,11 +112,6 @@ export interface DailySummaryData {
   // #842 — consent-free outbound-referral counts (is-down "Open ↗" beacon) — the sponsor-evidence
   // metric ("we sent N users to alternatives at the failover moment"). null/absent until a click lands.
   referralCounts?: { total: number; byService: Record<string, number> } | null
-  // #827 Feature 1 — AI recovery-prediction accuracy aggregated across the durable incident:history
-  // corpus (predicted vs actual). Absent/empty until the corpus accumulates resolved incidents.
-  accuracy?: AccuracyStats | null
-  /** #1695 — share of the last day's resolved forecasts that kept the snapshot they were made from. */
-  snapshotCoverage?: SnapshotCoverage | null
   // Confirmed per-user subscriptions by channel type; `slack` is set from #1581 on.
   // #548 — newToday is the signed day-over-day delta of confirmed subscribers (null = no prior baseline).
   webhookCounts?: { discord: number; slack?: number; newToday?: number | null; newTodayByType?: { discord: number; slack: number } | null }
@@ -130,13 +127,10 @@ export interface DailySummaryData {
   // "403 → 0 posts" is never read as a quiet day.
   redditSourceDead?: SourceHealthRead
   securityCount?: number
-  vitals?: VitalsDaily | null
   probeSnapshots?: ProbeSnapshot[]
   fetchFailureCounts?: Record<string, number>   // svcId → times degraded threshold hit today
   fetchFailureReasons?: Record<string, string[]> // svcId → bounded reasons observed today
   crossValidSuppressed?: Record<string, number> // svcId → times probe overrode to operational
-  degradationCounts?: Record<string, number>          // svcId → RTT degradation spikes today (#464)
-  degradationNoStatusCounts?: Record<string, number>  // svcId → degradations NOT on official status page
   // #518 — public API (/api/v1) traffic: last-24h counts (from WAE) + the running cumulative total
   // (folded into a permanent KV counter once/day). Absent (null) when the SQL API isn't configured.
   v1Traffic?: {
@@ -163,7 +157,6 @@ export interface DailySummaryData {
   deviceChecks?: ClickRateCounts | null
   // #2129 — Slack alert-button clicks and the views of the pages that carry them (WAE). null when unconfigured or either read failed.
   slackCtaClicks?: SlackCtaCounts | null
-  cspViolations?: CspViolationCounts | null
   /** #1257 — `null` = not read (no credentials, or the query failed); the line says so. */
   drops?: DropCount[] | null
   // #837 — Chrome-extension activity (consent-free engagement proxy): last-24h poll volume (WAE
@@ -315,17 +308,16 @@ export function formatDarkFor(ms: number): string {
   return hours < 24 ? `for ${hours}h` : `for ${Math.floor(hours / 24)}d+`
 }
 
-export type DailySummaryGroupKey = 'growth' | 'action' | 'status' | 'ops'
+export type DailySummaryGroupKey = 'growth' | 'action' | 'status'
 
-/** #2124 — the report's groups in reading order: growth, needs action, today's status, ops detail. A
+/** #2124 — the report's groups in reading order: growth, needs action, today's status. A
  *  group with nothing to say is left out. */
 export function buildDailySummaryGroups(data: DailySummaryData): Array<{ key: DailySummaryGroupKey; text: string }> {
-  const { services, aiUsage, incidentCountToday, alertCounts, pushCount, webhookCounts, deliveryCounts, redditCount, vitals, fetchFailureCounts, fetchFailureReasons, crossValidSuppressed, degradationCounts, degradationNoStatusCounts } = data
+  const { services, aiUsage, incidentCountToday, alertCounts, pushCount, webhookCounts, deliveryCounts, redditCount, fetchFailureCounts, fetchFailureReasons, crossValidSuppressed } = data
   const nameMap = new Map(services.map(s => [s.id, s.name]))
   const growth: string[] = []
   const action: string[] = []
   const status: string[] = []
-  const ops: string[] = []
   const push = (group: string[], line: string) => { if (line) group.push(line) }
 
   // ── Growth ──
@@ -363,6 +355,7 @@ export function buildDailySummaryGroups(data: DailySummaryData): Array<{ key: Da
     }).join('\n')
     action.push(`\n🔔 **Active Issues**\n${issueList}`)
   }
+  if (isAiUsageAnomalous(aiUsage)) push(action, formatAiUsageSection(aiUsage))
   push(action, formatArchiveHealthLine(data.archiveHealth))
   push(action, formatWithheldMonitoringLine(data.withheldMonitoring))
 
@@ -477,47 +470,7 @@ export function buildDailySummaryGroups(data: DailySummaryData): Array<{ key: Da
   push(status, formatPushLine(pushCount))
   push(status, formatFanoutLine(data.fanoutCounts))
 
-  // ── Ops detail ──
-  push(ops, formatAiUsageSection(aiUsage))
-  // #827 Feature 1 — AI recovery-prediction accuracy (predicted vs actual, across the durable corpus)
-  push(ops, formatAccuracyLine(data.accuracy))
-  push(ops, formatSnapshotCoverageLine(data.snapshotCoverage))
-
-  // Uptime Best/Worst — only services that report an official uptime%. #713: services with no
-  // official uptime leave `uptime30d` null (no estimate), so the null check alone excludes them.
-  const withUptime = services.filter(s => s.uptime30d != null && !isNaN(s.uptime30d!))
-  if (withUptime.length >= 3) {
-    const sorted = [...withUptime].sort((a, b) => (b.uptime30d ?? 0) - (a.uptime30d ?? 0))
-    const best = sorted.slice(0, 2).map(s => `${s.name} ${s.uptime30d!.toFixed(2)}%`).join(' · ')
-    const worst = sorted.slice(-2).reverse().map(s => `${s.name} ${s.uptime30d!.toFixed(2)}%`).join(' · ')
-    ops.push(`\n📈 **Uptime**\n   Best: ${best}\n   Worst: ${worst}`)
-  }
-
-  // Probe RTT (24h)
-  if (probeSnaps.length > 0) {
-    // TODO(#132): pass incident windows to exclude RTT during outages — see probe-archival.ts:202
-    const probeDaily = aggregateProbeDaily(probeSnaps)
-    const probeEntries = Object.entries(probeDaily).filter(([, v]) => v.p75 > 0)
-    if (probeEntries.length >= 3) {
-      const sorted = probeEntries.sort((a, b) => a[1].p75 - b[1].p75)
-      const fastest = sorted.slice(0, 3).map(([id, s]) => `${nameMap.get(id) ?? id} ${s.p75}ms`).join(' · ')
-      const slowest = sorted.slice(-2).reverse().map(([id, s]) => `${nameMap.get(id) ?? id} ${s.p75}ms`).join(' · ')
-      const slowCount = (s: ProbeDailyData[string]) => s.spikes - (s.failures ? s.failures.timeout + s.failures.http5xx : 0)
-      const spikeServices = probeEntries.filter(([, s]) => slowCount(s) > 0)
-      const spikeLine = spikeServices.length > 0
-        ? `\n   Spikes: ${spikeServices.map(([id, s]) => `${nameMap.get(id) ?? id} (${slowCount(s)})`).join(', ')}`
-        : ''
-      ops.push(`\n⚡ **API Response Time (p75)**\n   Fastest: ${fastest}\n   Slowest: ${slowest}${spikeLine}`)
-    }
-  }
-  // RTT degradation detection (#464). probe-degradation:daily = every probe RTT spike;
-  // :nostatus = the subset where the official status page showed nothing.
-  push(ops, formatDegradationSection(degradationCounts, degradationNoStatusCounts, services))
-  if (vitals && vitals.count > 0) ops.push(formatVitalsSection(vitals))
-  push(ops, formatCspViolationLine(data.cspViolations))
-  if (ops.length > 0) ops.unshift('\n🔧 **Ops detail**')
-
-  return ([['growth', growth], ['action', action], ['status', status], ['ops', ops]] as const)
+  return ([['growth', growth], ['action', action], ['status', status]] as const)
     .filter(([, lines]) => lines.length > 0)
     .map(([key, lines]) => ({ key, text: lines.join('\n') }))
 }
@@ -771,9 +724,9 @@ export function formatAccuracyLine(accuracy: AccuracyStats | null | undefined): 
 }
 
 /** #1695 — one line, omitted when no forecast resolved in the window (no "0 of 0"). */
-export function formatSnapshotCoverageLine(coverage: SnapshotCoverage | null | undefined): string {
+export function formatSnapshotCoverageLine(coverage: SnapshotCoverage | null | undefined, window: string): string {
   if (!coverage || coverage.forecasts === 0) return ''
-  return `\n📸 Prediction snapshots: ${coverage.withSnapshot} of ${coverage.forecasts} resolved forecast${coverage.forecasts === 1 ? '' : 's'} (24h)`
+  return `\n📸 Prediction snapshots: ${coverage.withSnapshot} of ${coverage.forecasts} resolved forecast${coverage.forecasts === 1 ? '' : 's'} (${window})`
 }
 
 /**
@@ -1062,7 +1015,7 @@ export function formatV1TrafficSection(
 }
 
 /**
- * Format the RTT-degradation daily counters as a Discord section (#464).
+ * Format RTT-degradation counts per service as a Discord section (#464); the weekly briefing passes a 7-day window (#2126).
  * Returns empty string when no degradations were recorded (caller skips the section).
  * The `not on official status page` total is the headline differentiator — degradations status
  * pages never report. Per-service breakdown sorted by total spikes descending.
@@ -1071,6 +1024,7 @@ export function formatDegradationSection(
   degradationCounts: Record<string, number> | undefined,
   degradationNoStatusCounts: Record<string, number> | undefined,
   services: ServiceStatus[],
+  window: string,
 ): string {
   if (!degradationCounts || Object.keys(degradationCounts).length === 0) return ''
   const nameMap = new Map(services.map(s => [s.id, s.name]))
@@ -1084,7 +1038,7 @@ export function formatDegradationSection(
       return `   ${nameMap.get(id) ?? id}: ${total} RTT spike${total === 1 ? '' : 's'} (${detail})`
     })
     .join('\n')
-  return `\n📈 **RTT Degradations (~48h)** — ${totalSpikes} total · ${totalNoStatus} not on official status pages\n${items}`
+  return `\n📈 **RTT Degradations (${window})** — ${totalSpikes} total · ${totalNoStatus} not on official status pages\n${items}`
 }
 
 /**
@@ -1131,3 +1085,30 @@ function formatDurationFromStart(startedAt: string): string {
   return `${days}d`
 }
 
+
+export function formatUptimeBestWorst(services: ServiceStatus[]): string {
+  const withUptime = services.filter(s => s.uptime30d != null && !isNaN(s.uptime30d!))
+  if (withUptime.length < 3) return ''
+  const sorted = [...withUptime].sort((a, b) => (b.uptime30d ?? 0) - (a.uptime30d ?? 0))
+  const best = sorted.slice(0, 2).map(s => `${s.name} ${s.uptime30d!.toFixed(2)}%`).join(' · ')
+  const worst = sorted.slice(-2).reverse().map(s => `${s.name} ${s.uptime30d!.toFixed(2)}%`).join(' · ')
+  return `\n📈 **Uptime** (30d)\n   Best: ${best}\n   Worst: ${worst}`
+}
+
+export const RESPONSE_TIME_SPIKES_TOP_N = 5
+
+export function formatResponseTimeSection(probeDaily: ProbeDailyData, nameMap: ReadonlyMap<string, string>, window: string): string {
+  const entries = Object.entries(probeDaily).filter(([, v]) => v.p75 > 0)
+  if (entries.length < 3) return ''
+  const name = (id: string) => nameMap.get(id) ?? id
+  const sorted = [...entries].sort((a, b) => a[1].p75 - b[1].p75)
+  const fastest = sorted.slice(0, 3).map(([id, s]) => `${name(id)} ${s.p75}ms`).join(' · ')
+  const slowest = sorted.slice(-2).reverse().map(([id, s]) => `${name(id)} ${s.p75}ms`).join(' · ')
+  const slowCount = (s: ProbeDailyData[string]) => s.spikes - (s.failures ? s.failures.timeout + s.failures.http5xx : 0)
+  const spiking = entries.map(([id, s]) => [id, slowCount(s)] as const).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1])
+  const more = spiking.length > RESPONSE_TIME_SPIKES_TOP_N ? ` · +${spiking.length - RESPONSE_TIME_SPIKES_TOP_N} more` : ''
+  const spikeLine = spiking.length > 0
+    ? `\n   Spikes: ${spiking.slice(0, RESPONSE_TIME_SPIKES_TOP_N).map(([id, n]) => `${name(id)} (${n})`).join(', ')}${more}`
+    : ''
+  return `\n⚡ **API Response Time** (${window}, daily p75 averaged)\n   Fastest: ${fastest}\n   Slowest: ${slowest}${spikeLine}`
+}

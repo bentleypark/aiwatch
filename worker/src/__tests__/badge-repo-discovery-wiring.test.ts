@@ -25,7 +25,7 @@ describe('#1158 — badgeRepoDiscovery wiring into the production buildWeeklyBri
     // Anchored on `strategyBriefMalformed,` (the field immediately preceding it in the call) so a
     // reorder of unrelated fields elsewhere doesn't break the match, but dropping or relocating
     // `badgeRepoDiscovery,` away from that anchor does.
-    expect(index).toMatch(/buildWeeklyBriefing\(\{[\s\S]*?strategyBriefMalformed,\s*badgeRepoDiscovery\s*\}/)
+    expect(index).toMatch(/buildWeeklyBriefing\(\{[\s\S]*?strategyBriefMalformed,\s*badgeRepoDiscovery,\s*ops\s*\}/)
   })
 
   it('the discovery step actually reads GH_CODE_SEARCH_TOKEN and persists to badge:repos:seen', () => {

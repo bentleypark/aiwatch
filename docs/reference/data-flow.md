@@ -45,7 +45,7 @@ Cron Trigger (*/5 min)
   → recovery detected → mark ai:analysis:{svcId}:{incId} with resolvedAt (2h TTL, powers "Recently Resolved" UI)
   → active incidents: refresh analysis TTL / re-analyze if expired / dedup sibling services
   → alert count tracked in KV (alert:count:{date}) for Daily Summary
-  → daily summary at UTC 09:00 (KST 18:00) with alert count aggregation + Web Vitals p75 + RTT degradation counts (probe-degradation:daily, #464) + fetch-failure observability (#500/#501)
+  → daily summary at UTC 09:00 (KST 18:00) with alert count aggregation + fetch-failure observability (#500/#501); uptime, RTT, RTT degradation, Web Vitals, CSP and prediction accuracy moved to the Sunday weekly briefing's Ops section (#2126)
   → daily summary also accumulates incidents:monthly:{YYYY-MM} (dedup by incident ID, 60d TTL)
   → monthly archive on 1st of month (UTC 12:00, #1627 — after every page zone's last local day has closed) → aggregate history:* + probe:daily:* + incidents:monthly:* + security:monthly:* + probe-degradation:monthly:* (#511) → archive:monthly:{YYYY-MM} (permanent)
   → archive-ready Discord ping → links to `aiwatch-reports/generate-report.yml` workflow_dispatch so operator clicks "Run workflow" to open draft PR; dedup via archive:notified:{YYYY-MM} (aiwatch-reports#4); the ping also names an incident the provider re-issued under a new ULID (#1938)
@@ -55,7 +55,7 @@ Cron Trigger (*/5 min)
 
 Web Vitals Pipeline (per-request, 100% collection):
   Browser (web-vitals) → POST /api/vitals → Worker → KV merge (vitals:{date})
-  Daily Summary cron reads vitals KV → Discord embed (p75 + grade)
+  Sunday weekly briefing reads vitals:history (7 days) → Discord embed (sample-weighted mean of the daily p75s + grade, #2126)
 ```
 
 ## DeepSeek Flashduty Feed Pipeline (#618 / #619 / #629)
