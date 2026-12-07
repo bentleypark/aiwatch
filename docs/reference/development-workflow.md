@@ -141,8 +141,8 @@ Then run the Monthly Reports command from the table above.
     At merge, every PR-body box is ticked or deleted (N/A included); a post-deploy check moves to the
     issue's `verify-after` line (step 17). What the daily job reports:
     [verify-assertions.md](verify-assertions.md#unchecked-boxes-in-merged-prs-1901).
-16. Verify the Vercel Preview for frontend changes. Worker deployment is a separate, approved,
-    sequential operation using `npm run deploy:worker`; confirm the output says `Uploaded aiwatch-worker`.
+16. Verify the Vercel Preview for frontend changes. The Workers deploy from CI on the
+    merge (`.github/workflows/deploy-workers.yml`, #2107); confirm that run is green.
 17. After merge, re-read the issue, verify every checklist item against the shipped code, and close
     only when no unverified or deferred item remains (bar the undated-event rule in `ship-issue`
     step 12). Keep production-gated work open with this

@@ -41,8 +41,8 @@ describe('buildSupplyChainNote (#574/#1000)', () => {
     expect(buildSupplyChainNote(undefined, 'pinecone')).toBeNull()
   })
 
-  // DEPLOY SKEW — Vercel ships this Edge function on merge to main, the worker deploy is manual and
-  // batched, so for hours-to-days a worker predating #1000 serves affectedNow entries with NO regions.
+  // DEPLOY SKEW — Vercel ships this Edge function on merge to main, the worker deploys
+  // separately, so for a window after merge a worker predating #1000 serves affectedNow entries with NO regions.
   // Falling back to the banner-wide union for the CAUSAL wording there would re-render #1000 on every
   // is-down page for the length of the skew (the union diverges from a service's own regions exactly
   // when two dependents correlate on disjoint regions). Downgrade to hedged instead.

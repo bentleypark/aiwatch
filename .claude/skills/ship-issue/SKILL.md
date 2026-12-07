@@ -230,9 +230,10 @@ is the *procedure* — follow it top to bottom.
 10. **Merge** (gate #3): `gh pr merge --squash --delete-branch`.
     - **Fill this issue's line in `project_egm_design_review_trial` (#1963)**: the count of design-class
       findings (a rule's semantics, or a missed consumer) in review rounds R3 and later.
-    - Deploy: Vercel auto-deploys on main merge; **Worker is manual** — `npm run deploy:worker` (confirm
-      output says `Uploaded aiwatch-worker`), once, after user approval. If several worker PRs are open,
-      merge + resolve all THEN deploy once (no half-deploys).
+    - Deploy: Vercel and the Workers both deploy on main merge — the Workers from CI
+      (`.github/workflows/deploy-workers.yml`, #2107), each only when its bundle changed. Check that run
+      went green. A manual `npm run deploy:worker` is the fallback when it failed, run from merged main,
+      never from a feature branch or worktree.
     - **Sync the issue body NOW — do NOT defer to close.** When the PR used `refs #N` (the issue stays
       open for a `verify-after`), immediately reconcile the body: **tick every shipped `- [ ]` box**, add
       a dated `> **Status (YYYY-MM-DD):**` line summarizing what shipped + what remains, then apply the

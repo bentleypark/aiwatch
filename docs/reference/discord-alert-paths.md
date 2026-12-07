@@ -230,7 +230,7 @@ Fires when the `*/5` cron has not run for 20+ min. On 2026-09-23 Cloudflare stop
 - **Recovery notice** is sent by the cron once its stamp has been written; the stamp clears the state.
 - **Silences that remain, by design**: an absent key, a `seeded` value, an unreadable value or a failed KV read alerts nobody (the cron's next run rewrites it); if `fetch` stops too, nothing here fires — that is visible on the dashboard.
 - **Recovery procedure**: `npx wrangler triggers deploy --config worker/wrangler.toml`, then confirm the next slot ran with `workersInvocationsScheduled` (Cloudflare GraphQL) or the heartbeat below.
-- **Post-deploy check** (after every `npm run deploy:worker`): read the heartbeat once the next `*/5` slot has passed — `npx wrangler kv key get cron:heartbeat --namespace-id e49508d80bb144e9a7ff872f2be771a4 --remote` — and confirm `at` (ms) is newer than the deploy and the value has no `seeded` field.
+- **Post-deploy check** (after every Worker deploy): read the heartbeat once the next `*/5` slot has passed — `npx wrangler kv key get cron:heartbeat --namespace-id e49508d80bb144e9a7ff872f2be771a4 --remote` — and confirm `at` (ms) is newer than the deploy and the value has no `seeded` field.
 
 ### Persistent status-source failure (#500/#1391) — operator ops alert
 

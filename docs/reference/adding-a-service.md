@@ -198,7 +198,7 @@ Reverse the sections above, add the id to `SERVICE_REMOVED_AT` (`worker/src/serv
 
 ## Deployment
 32. `npx wrangler deploy --config worker/wrangler.toml --dry-run` — build check
-33. `npm run deploy:worker` — deploy after user approval
+33. Merge — the Worker deploys from CI (`deploy-workers.yml`, #2107); confirm the run is green
 34. `git push origin main` — Vercel auto-deploy for frontend
 
 ## Post-deploy verification (probe-warm / coverage gate)

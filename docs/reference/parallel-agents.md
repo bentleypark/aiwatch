@@ -145,9 +145,9 @@ ceiling before review/coordination overhead offsets the speed.
 ## Shared-resource caveat — deployment stays sequential
 
 Worktrees isolate *source*, not *production*. `worker/wrangler.toml` points at a **single
-production Worker + KV namespace**, so the "deploy once, after approval, ≤1×/day" rule
-([CLAUDE.md](../../CLAUDE.md), "Worker deployment rules") is a global constraint regardless of
-how many worktrees exist. **Never** run `npm run deploy:worker` from two worktrees. Local
+production Worker + KV namespace**, so deploys run in one place: CI, from merged main, one at a
+time (`.github/workflows/deploy-workers.yml`, #2107). **Never** run `npm run deploy:worker` from a
+feature worktree. Local
 `wrangler dev` is fine in parallel (different ports).
 
 ## Non-goals

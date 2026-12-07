@@ -43,8 +43,8 @@ describe('buildUpstreamNote (#1053)', () => {
   })
 
   it('DEPLOY SKEW: a worker predating #1053 sends no upstreamLinks key → null, no section', () => {
-    // Vercel ships this Edge function on merge; the worker deploy is manual and batched, so this
-    // window is hours-to-days wide. It must render nothing rather than throw.
+    // Vercel ships this Edge function on merge; the worker deploys separately, so this
+    // window stays open until it does. It must render nothing rather than throw.
     expect(buildUpstreamNote(undefined, 'cursor')).toBeNull()
   })
 

@@ -1,0 +1,116 @@
+name: Deploy Workers
+
+# #2107 — a merge to main is the deploy approval. Each Worker deploys only when main differs from
+# the commit it is serving in a file its bundle reads (scripts/deploy-decision.mjs); every CI deploy
+# tags its version with the commit so the next run can name what is live.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '*.md'
+      - 'CLAUDE.md'
+      - 'docs/**'
+      - '.github/**/*.md'
+  workflow_dispatch: {}
+
+# One deploy at a time, never cancelled mid-upload. A pending run superseded by a newer push is
+# dropped by GitHub; nothing is lost, because the newer run compares against the live commit.
+concurrency:
+  group: deploy-workers
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy Workers
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          check-latest: true
+          cache: 'npm'
+          cache-dependency-path: |
+            package-lock.json
+            worker/package-lock.json
+            mistral-reader/package-lock.json
+      - run: npm ci
+        timeout-minutes: 8
+      - run: npm ci --prefix worker
+        timeout-minutes: 8
+      - run: npm ci --prefix mistral-reader
+        timeout-minutes: 8
+
+      - name: Decide (aiwatch-worker)
+        id: worker
+        timeout-minutes: 5
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          npx wrangler deploy --config worker/wrangler.toml --dry-run --outdir "$RUNNER_TEMP/worker" --metafile "$RUNNER_TEMP/worker-meta.json"
+          npx wrangler deployments list --config worker/wrangler.toml --json > "$RUNNER_TEMP/worker-deployments.json" || true
+          npx wrangler versions list --config worker/wrangler.toml --json > "$RUNNER_TEMP/worker-versions.json" || true
+          node scripts/deploy-decision.mjs --config worker/wrangler.toml --metafile "$RUNNER_TEMP/worker-meta.json" \
+            --deployments "$RUNNER_TEMP/worker-deployments.json" --versions "$RUNNER_TEMP/worker-versions.json"
+
+      - name: Decide (mistral-reader)
+        id: mistral
+        timeout-minutes: 5
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          npx wrangler deploy --config mistral-reader/wrangler.toml --dry-run --outdir "$RUNNER_TEMP/mistral" --metafile "$RUNNER_TEMP/mistral-meta.json"
+          npx wrangler deployments list --config mistral-reader/wrangler.toml --json > "$RUNNER_TEMP/mistral-deployments.json" || true
+          npx wrangler versions list --config mistral-reader/wrangler.toml --json > "$RUNNER_TEMP/mistral-versions.json" || true
+          node scripts/deploy-decision.mjs --config mistral-reader/wrangler.toml --metafile "$RUNNER_TEMP/mistral-meta.json" \
+            --deployments "$RUNNER_TEMP/mistral-deployments.json" --versions "$RUNNER_TEMP/mistral-versions.json"
+
+      # main has no required status checks, so a red PR can merge; nothing deploys past a red suite.
+      - name: Worker tests
+        if: steps.worker.outputs.deploy == 'true' || steps.mistral.outputs.deploy == 'true'
+        timeout-minutes: 10
+        run: |
+          npm run test:worker
+          npm run typecheck:worker
+      - name: Mistral reader tests
+        if: steps.mistral.outputs.deploy == 'true'
+        timeout-minutes: 5
+        run: node --test scripts/mistral-browser-run.test.mjs scripts/scrape-mistral-status.test.mjs
+
+      - name: Deploy aiwatch-worker
+        if: steps.worker.outputs.deploy == 'true'
+        timeout-minutes: 5
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          HEAD_SHA: ${{ steps.worker.outputs.sha }}
+        run: |
+          set -o pipefail
+          npm run deploy:worker -- --tag "$HEAD_SHA" --message "CI ${HEAD_SHA::7}" 2>&1 | tee "$RUNNER_TEMP/worker-deploy.log"
+          grep -q 'Uploaded aiwatch-worker' "$RUNNER_TEMP/worker-deploy.log"
+      - name: Deploy mistral-reader
+        if: steps.mistral.outputs.deploy == 'true'
+        timeout-minutes: 5
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          HEAD_SHA: ${{ steps.mistral.outputs.sha }}
+        run: |
+          set -o pipefail
+          npm run deploy:mistral-reader -- --tag "$HEAD_SHA" --message "CI ${HEAD_SHA::7}" 2>&1 | tee "$RUNNER_TEMP/mistral-deploy.log"
+          grep -q 'Uploaded mistral-reader' "$RUNNER_TEMP/mistral-deploy.log"
+
+      - name: Tell the operator
+        if: failure()
+        timeout-minutes: 2
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          curl -sS --max-time 20 -X POST -H 'Content-Type: application/json' \
+            --data "{\"content\":\"Worker deploy failed for $(git rev-parse --short HEAD): $url\"}" "$DISCORD_WEBHOOK_URL"

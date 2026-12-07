@@ -22,7 +22,6 @@
 - [ ] Landing (`/intro`: dashboard preview, feature cards, alert list, claims it restates from `/methodology`) checked — updated, or N/A
 - [ ] No hardcoded hex colors (use CSS design tokens)
 - [ ] i18n keys added for both `ko.js` and `en.js` (if applicable)
-- [ ] Worker changes deployed via `npm run deploy:worker` (if applicable)
 - [ ] Required footer included: `Co-Authored-By` and the `🤖 Generated with ...` line
 
 ## Screenshots
