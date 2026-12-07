@@ -510,8 +510,8 @@ export interface ServiceConfig {
   // `grep breakdownComponents worker/src/services.ts` for the full consumer set. Falls back to
   // summary.json on fetch error.
   componentsUrl?: string
-  // A list is a worst-of (min) across the components — for a page whose only components are
-  // per-region endpoints and which publishes no group aggregate (turbopuffer, #857). Unlike
+  // A list is a worst-of (min) across the components — for a page whose API components publish
+  // no group aggregate (turbopuffer, #857). Unlike
   // `statusComponentId`/`statusComponentIds`, this field has a single role (which components to read
   // uptime from), so the list form generalizes it rather than needing a sibling field.
   // The tuple forbids `[]`, which would be silently truthy: it passes the `needsHtml` gate, runs the

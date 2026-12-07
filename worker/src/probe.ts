@@ -45,7 +45,7 @@ export const PROBE_TARGETS: ProbeTarget[] = [
   { id: 'helicone', url: 'https://api.helicone.ai/healthcheck' },                   // public 200 {"status":"healthy :)"}
   { id: 'langfuse', url: 'https://cloud.langfuse.com/api/public/health' },          // public 200 {"status":"OK"}
   // #857 — turbopuffer's probe supplies the Responsiveness component. (It is NOT the sole measured signal:
-  // the page publishes official uptime via incident.io `component_uptimes`, read as a worst-of over the region
+  // the page publishes official uptime via incident.io `component_uptimes`, read as a worst-of over the API-component
   // roster — see the turbopuffer config in services.ts — so confidence is `high`.) Verified 2026-07-01.
   { id: 'turbopuffer', url: 'https://api.turbopuffer.com' },                        // public 200 {"status":"🐡"}
   // #883 — cursor (coding agent) runs on its OWN API infra, independent of any other probed target.

@@ -307,9 +307,12 @@ export function meetsRequiredCapability(sourceId: string, candidateId: string): 
 // the component that drove the outage can be ABSENT from components[] → degraded.size === 0 →
 // default tier. Acceptable — it fails to the default, never to a wrong capability — but do not
 // assume the two sets agree; verify when adding a service.
+// #2131 — services whose secondary-capability components are never rerouted: an outage on one keeps the
+// service's own tier. Why each is listed: docs/reference/fallback-tiers.md.
+export const NO_CAPABILITY_ROUTING: readonly string[] = ['turbopuffer']
 export function routingTier(svc: Pick<FallbackCandidate, 'id' | 'components'> | undefined): number | null {
   const comps = svc?.components
-  if (!comps || comps.length === 0) return null
+  if (!comps || comps.length === 0 || NO_CAPABILITY_ROUTING.includes(svc!.id)) return null
   const degraded = new Set(
     comps.filter((c) => c.status !== 'operational').map((c) => capabilityOfComponent(c.name)),
   )
@@ -323,14 +326,9 @@ export function routingTier(svc: Pick<FallbackCandidate, 'id' | 'components'> | 
 // is a positive tier (pinned by a unit test). getGroupedFallbacks reads it to LABEL the routed group by
 // capability ("Image generation") instead of the bare tier ("Image"), so the routing is self-describing.
 export function routedCapability(svc: Pick<FallbackCandidate, 'id' | 'components'> | undefined): string | null {
-  const comps = svc?.components
-  if (!comps || comps.length === 0) return null
-  const degraded = new Set(
-    comps.filter((c) => c.status !== 'operational').map((c) => capabilityOfComponent(c.name)),
-  )
-  if (degraded.size !== 1) return null
-  const cap = [...degraded][0]
-  return cap !== 'llm' && cap in CAPABILITY_TIER ? cap : null
+  const tier = routingTier(svc)
+  if (tier === null || tier <= 0) return null
+  return capabilityOfComponent(svc!.components!.find((c) => c.status !== 'operational')!.name)
 }
 
 // #1698 — a component whose name says which half of speech it is.
