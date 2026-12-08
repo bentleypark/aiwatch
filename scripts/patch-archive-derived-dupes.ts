@@ -46,10 +46,15 @@
  * `security` section, recomputed from `security:monthly:{period}`:
  *
  *   npx tsx scripts/patch-archive-derived-dupes.ts --period 2026-09 --security-correction 2026-09-republished
+ *
+ * #2140 — `--timeline-backfill <id> --source-dir <dir>` writes the `timeline` of the service's rows from the
+ * incident.io detail pages saved in `<dir>` (one `.html` per incident, its id in the file name), and nothing else:
+ *
+ *   npx tsx scripts/patch-archive-derived-dupes.ts --period 2026-10 --timeline-backfill langsmith --source-dir ~/aiwatch-data/pulls/2140
  */
 import { execFileSync } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import * as archivePatch from '../worker/src/archive-patch'
 
 
@@ -89,6 +94,33 @@ function main(argv: string[]): void {
     console.error(`${key} parsed but carries no \`services\` object — refusing to plan against it.`)
     console.error('A LOCAL (non---remote) read looks exactly like this. Nothing written.')
     process.exit(1)
+  }
+
+  const tb = argv.indexOf('--timeline-backfill')
+  if (tb >= 0) {
+    const others = ['--correction', '--apply-suppressions', '--accept-drift', '--recompute', '--security-correction', '--recount-downtime']
+    const service = argv[tb + 1]
+    const sd = argv.indexOf('--source-dir')
+    const dir = sd >= 0 ? argv[sd + 1] : undefined
+    if (argv.some((a) => others.includes(a)) || !service || service.startsWith('--') || !dir || dir.startsWith('--')) {
+      console.error('--timeline-backfill is a separate run: --timeline-backfill <service id> --source-dir <dir>')
+      process.exit(2)
+    }
+    const pages = readdirSync(dir).filter((f) => f.endsWith('.html')).map((name) => ({ name, html: readFileSync(join(dir, name), 'utf-8') }))
+    const parsed = archivePatch.timelinesFromDetailPages(pages)
+    const plan = archivePatch.planTimelineBackfill(archive, service, parsed.timelines)
+    const refusals = [...parsed.refusals, ...plan.refusals]
+    for (const r of refusals) console.error(`REFUSED  ${r}`)
+    if (refusals.length || !plan.archive) process.exit(1)
+    for (const f of plan.filled) console.log(`${service} ${f.id}: timeline ${f.entries} entries`)
+    const outDir = process.env.ARCHIVE_PATCH_DIR ?? '.'
+    const out = resolve(outDir, `${key.replace(/:/g, '-')}.patched.json`)
+    const backup = resolve(outDir, `${key.replace(/:/g, '-')}-before.json`)
+    writeFileSync(out, JSON.stringify(plan.archive))
+    console.log(`\nPatched document written to: ${out}`)
+    console.log('\nTo apply, run these yourself (nothing above touched KV):')
+    for (const line of archivePatch.applyCommands(key, out, backup)) console.log(line)
+    process.exit(0)
   }
 
   if (argv.includes('--recount-downtime')) {
