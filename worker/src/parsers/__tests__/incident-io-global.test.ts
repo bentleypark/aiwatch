@@ -1,10 +1,11 @@
 import { describe, it, expect, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { parseIncidentIoGlobalPage, computeIncidentIoUptime, correctIncidentIoImpossibleTimes } from '../incident-io'
+import { parseIncidentIoGlobalPage, computeIncidentIoUptime, correctIncidentIoImpossibleTimes, enrichIncidentIoText, applyTextCache } from '../incident-io'
 import { parseIncidents, normalizeStatus } from '../statuspage'
 import { SERVICES, resolveSvcStatus, resolveSvcComponents, fetchService } from '../../services'
-import { markZeroLengthResolvedIncidentsUnknown } from '../../utils'
+import { markZeroLengthResolvedIncidentsUnknown, createFetchTracker } from '../../utils'
+import type { Incident } from '../../types'
 import { markIncidentResolved } from '../../recovery-mark'
 
 // #1066 — LangSmith migrated to an incident.io "global"/multi-region page whose Atlassian v2 compat API
@@ -40,9 +41,9 @@ const link = (l: { id: string; name: string; status: string; at: string }) =>
 const impact = (i: { inc: string; comp: string; start: string; end: string; status: string }) =>
   `{\\"component_id\\":\\"${i.comp}\\",\\"end_at\\":\\"${i.end}\\",\\"id\\":\\"IMP\\",\\"start_at\\":\\"${i.start}\\",` +
   `\\"status\\":\\"${i.status}\\",\\"status_page_incident_id\\":\\"${i.inc}\\"}`
-const page = (comps: string[], incs: string[], links: string[] = [], impacts: string[] = []) =>
+const page = (comps: string[], incs: string[], links: string[] = [], impacts: string[] = [], ongoing: string[] = []) =>
   `<script>self.__next_f.push([1,"x:[{${comps.join('},{')}}],` +
-  `\\"incident_links\\":[${links.join(',')}],` +
+  `\\"incident_links\\":[${links.join(',')}],\\"ongoing_incidents\\":[${ongoing.join(',')}],` +
   `\\"component_impacts\\":[${impacts.join(',')}],\\"component_uptimes\\":[],` +
   `\\"incidents\\":[${incs.join(',')}]"])</script>`
 
@@ -298,12 +299,36 @@ describe('parseIncidentIoGlobalPage — incident row fields (#1066)', () => {
     expect(res.components!.find((c) => c.id === API)!.status).toBe('partial_outage')
   })
 
-  it('sets shortlink from the incident_links permalink (so enrichIncidentIoText can backfill text)', () => {
+  it('emits no shortlink from the statuspage.incident.io permalink, which carries no update text (#2137)', () => {
     const html = page([comp(API, 'LangSmith API')], [],
       [link({ id: 'P', name: 'x', status: 'resolved', at: '2026-05-01T00:00:00Z' })],
       [impact({ inc: 'P', comp: API, start: '2026-05-01T00:00:00Z', end: '2026-05-01T00:10:00Z', status: 'partial_outage' })])
     const res = parseIncidentIoGlobalPage(html)!
-    expect((res.incidents![0] as { shortlink?: string }).shortlink).toBe('https://statuspage.incident.io/x/P')
+    expect((res.incidents![0] as { shortlink?: string }).shortlink).toBeUndefined()
+  })
+
+  it('takes an incident\'s updates from ongoing_incidents when the incidents array lacks it (#2137)', () => {
+    const ongoing = incident({ id: 'O', name: 'ongoing', status: 'monitoring', published_at: '2026-11-23T20:12:13Z',
+      affected: [{ id: API, current: 'operational', status: 'full_outage' }],
+      updates: [{ to: 'investigating', msg: 'first', at: '2026-11-23T20:12:13Z' }, { to: 'monitoring', msg: 'second', at: '2026-11-23T20:31:47Z' }] })
+    const html = page([comp(API, 'LangSmith API')], [],
+      [link({ id: 'O', name: 'ongoing', status: 'monitoring', at: '2026-11-23T20:12:13Z' })],
+      [impact({ inc: 'O', comp: API, start: '2026-11-23T20:12:13Z', end: '2026-11-23T20:31:47Z', status: 'full_outage' })],
+      [ongoing])
+    const inc = parseIncidents(parseIncidentIoGlobalPage(html)!)[0]
+    expect(inc.timeline.map((e) => [e.stage, e.text])).toEqual([['investigating', 'first'], ['monitoring', 'second']])
+  })
+
+  it('the incidents array wins over ongoing_incidents for the same id (#2137)', () => {
+    const base = { id: 'B', name: 'both', status: 'monitoring', published_at: '2026-11-23T20:12:13Z',
+      affected: [{ id: API, current: 'operational', status: 'full_outage' }] }
+    const html = page([comp(API, 'LangSmith API')],
+      [incident({ ...base, updates: [{ to: 'monitoring', msg: 'from incidents', at: '2026-11-23T20:31:47Z' }] })],
+      [], [],
+      [incident({ ...base, updates: [{ to: 'monitoring', msg: 'from ongoing', at: '2026-11-23T20:31:47Z' }] })])
+    const incs = parseIncidents(parseIncidentIoGlobalPage(html)!)
+    expect(incs).toHaveLength(1)
+    expect(incs[0].timeline.map((e) => e.text)).toEqual(['from incidents'])
   })
 
   it('an ACTIVE incident present only in incident_links is not mislabeled resolved', () => {
@@ -414,5 +439,147 @@ describe('#1645 an inverted global-page record reaches the #1390 repair, not the
       const svc = await fetchService(langsmith, { summary: null, incidents: null, uptimeHtml: html } as never, undefined, {})
       expect(svc.incidents.find((x) => x.id === 'RETRO')).toMatchObject({ startedAt: '2026-09-01T01:00:00.000Z', resolvedAt: '2026-09-01T01:00:00.000Z', startUnknown: true })
     } finally { vi.unstubAllGlobals() }
+  })
+})
+
+// ── #2137 — the live LangSmith page of 2026-12-08: `"incidents":[]`, the ongoing incident's updates sit in
+// `ongoing_incidents`, and the history incidents carry no updates at all.
+describe('LangSmith incident timelines (#2137)', () => {
+  const pageHtml = readFileSync(resolve(__dirname, 'fixtures/langsmith-global-page-2026-12-08.html'), 'utf8')
+  const detailHtml = readFileSync(resolve(__dirname, 'fixtures/langsmith-incident-detail-2026-12-08.html'), 'utf8')
+  const BASE = 'https://global.status.smith.langchain.com/gcp-us/incidents'
+  const ONGOING = '01M850K8N45Y9A6ZD8GEC76BFC'
+  const HISTORY = '01M67EWW2MFF45JR9F57QNNY8C'
+  const LATE = '01M4QA4QC98WCYP8Y2MXB1QF8T'
+  const lateHtml = readFileSync(resolve(__dirname, 'fixtures/langsmith-incident-detail-late-resolve-2026-12-08.html'), 'utf8')
+  const detailPage = (incidentJson: string) => `<script>self.__next_f.push([1,${JSON.stringify(`y:{"incident":${incidentJson}}`)}])</script>`
+
+  const memKv = () => {
+    const store = new Map<string, string>()
+    const puts: Array<{ key: string; ttl?: number }> = []
+    const kv = {
+      get: async (k: string) => store.get(k) ?? null,
+      put: async (k: string, v: string, o?: { expirationTtl?: number }) => { store.set(k, v); puts.push({ key: k, ttl: o?.expirationTtl }) },
+    }
+    return { kv: kv as unknown as KVNamespace, store, puts }
+  }
+  const stubFetch = (html: string) => {
+    const calls: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => { calls.push(String(url)); return new Response(html, { status: 200 }) }))
+    return calls
+  }
+
+  it('the ongoing incident gets its two updates from ongoing_incidents', () => {
+    const incs = parseIncidents(parseIncidentIoGlobalPage(pageHtml)!)
+    const inc = incs.find((i) => i.id === ONGOING)!
+    expect(inc.status).toBe('monitoring')
+    expect(inc.timeline.map((e) => [e.stage, e.at])).toEqual([
+      ['investigating', '2026-11-23T20:12:13.347Z'],
+      ['monitoring', '2026-11-23T20:31:47.848Z'],
+    ])
+    expect(inc.timeline[0].text).toMatch(/^We are seeing a degradation across the platform related to postgres/)
+  })
+
+  it('a resolved history incident is scraped from incidentIoBaseUrl, keeps only its own updates, and is cached', async () => {
+    const incs = parseIncidents(parseIncidentIoGlobalPage(pageHtml)!).filter((i) => i.id === HISTORY)
+    expect(incs[0].timeline).toEqual([])
+    const { kv, store, puts } = memKv()
+    const calls = stubFetch(detailHtml)
+    try {
+      const out = await enrichIncidentIoText(incs, BASE, new Map(), kv, createFetchTracker(), true)
+      expect(calls).toEqual([`${BASE}/${HISTORY}`])
+      expect(out[0].timeline).toEqual([{ stage: 'resolved', at: '2026-10-29T19:56:00Z', text: expect.stringMatching(/^A migration caused an unexpected spike/) }])
+      expect(puts).toEqual([{ key: `inctext:${HISTORY}`, ttl: 90 * 86_400 }])
+      expect(Object.keys(JSON.parse(store.get(`inctext:${HISTORY}`)!).textByKey)).toEqual(['resolved:2026-10-29T19:56:00Z'])
+    } finally { vi.unstubAllGlobals() }
+  })
+
+  it('a cached history incident is rebuilt from KV without fetching', async () => {
+    const incs = parseIncidents(parseIncidentIoGlobalPage(pageHtml)!).filter((i) => i.id === HISTORY)
+    const { kv, store } = memKv()
+    store.set(`inctext:${HISTORY}`, JSON.stringify({ textByKey: { 'resolved:2026-10-29T19:56:00Z': 'cached text' }, cachedAt: 'x' }))
+    const calls = stubFetch(detailHtml)
+    try {
+      const out = await enrichIncidentIoText(incs, BASE, new Map(), kv, createFetchTracker(), true)
+      expect(calls).toEqual([])
+      expect(out[0].timeline).toEqual([{ stage: 'resolved', at: '2026-10-29T19:56:00Z', text: 'cached text' }])
+    } finally { vi.unstubAllGlobals() }
+  })
+
+  it('keeps a resolve posted days after the impact ended (impact end is not the update clock)', async () => {
+    const inc = parseIncidents(parseIncidentIoGlobalPage(pageHtml)!).find((i) => i.id === LATE)!
+    expect(inc.resolvedAt).toBe('2026-10-12T06:10:18.76Z')
+    stubFetch(lateHtml)
+    try {
+      const out = await enrichIncidentIoText([inc], BASE, new Map(), memKv().kv, createFetchTracker(), true)
+      expect(out[0].timeline.map((e) => [e.stage, e.at])).toEqual([
+        ['investigating', '2026-10-12T05:42:35.144Z'],
+        ['monitoring', '2026-10-12T06:10:18.76Z'],
+        ['resolved', '2026-10-14T16:02:32.123Z'],
+      ])
+    } finally { vi.unstubAllGlobals() }
+  })
+
+  it('takes no other incident\'s updates when the page does not carry this incident, and caches nothing', async () => {
+    const inc: Incident = { id: 'H', title: 'x', status: 'resolved', impact: 'minor', startedAt: '2026-11-23T19:30:00Z',
+      resolvedAt: '2026-11-23T20:05:00Z', duration: null, timeline: [] }
+    const { kv, puts } = memKv()
+    stubFetch(detailHtml)
+    try {
+      const out = await enrichIncidentIoText([inc], BASE, new Map(), kv, createFetchTracker(), true)
+      expect(out[0].timeline).toEqual([])
+      expect(puts).toEqual([])
+    } finally { vi.unstubAllGlobals() }
+  })
+
+  it('an incident whose page carries no updates is cached empty and not fetched again', async () => {
+    const inc: Incident = { id: 'NOWIN', title: 'x', status: 'resolved', impact: 'minor', startedAt: '2026-06-01T00:00:00Z',
+      resolvedAt: '2026-06-01T00:10:00Z', duration: '10m', timeline: [] }
+    const { kv, store } = memKv()
+    const calls = stubFetch(detailPage('{"id":"NOWIN","status":"resolved","updates":[]}'))
+    try {
+      const first = await enrichIncidentIoText([inc], BASE, new Map(), kv, createFetchTracker(), true)
+      expect(first[0].timeline).toEqual([])
+      expect(JSON.parse(store.get('inctext:NOWIN')!).textByKey).toEqual({})
+      await enrichIncidentIoText([inc], BASE, new Map(), kv, createFetchTracker(), true)
+      expect(calls).toHaveLength(1)
+    } finally { vi.unstubAllGlobals() }
+  })
+
+  it('an active incident with no entries is not scraped', async () => {
+    const inc: Incident = { id: 'ACT', title: 'x', status: 'investigating', impact: 'minor', startedAt: '2026-11-23T20:12:13Z',
+      resolvedAt: null, duration: null, timeline: [] }
+    const calls = stubFetch(detailHtml)
+    try {
+      await enrichIncidentIoText([inc], BASE, new Map(), memKv().kv, createFetchTracker(), true)
+      expect(calls).toEqual([])
+    } finally { vi.unstubAllGlobals() }
+  })
+
+  it('fetchService fills both LangSmith timelines from the live page shapes', async () => {
+    const langsmith = SERVICES.find((x) => x.id === 'langsmith')!
+    const calls: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      calls.push(String(url))
+      return new Response(String(url) === `${BASE}/${HISTORY}` ? detailHtml : '{}', { status: 200 })
+    }))
+    try {
+      const svc = await fetchService(langsmith, { summary: null, incidents: null, uptimeHtml: pageHtml } as never, memKv().kv, {})
+      expect(svc.incidents.find((i) => i.id === ONGOING)!.timeline).toHaveLength(2)
+      expect(svc.incidents.find((i) => i.id === HISTORY)!.timeline.map((e) => e.stage)).toEqual(['resolved'])
+      expect(calls).toContain(`${BASE}/${HISTORY}`)
+    } finally { vi.unstubAllGlobals() }
+  })
+
+  it('applyTextCache rebuilds an empty timeline from cached keys, oldest first, skipping null text', () => {
+    const inc: Incident = { id: 'C', title: 'x', status: 'resolved', impact: null, startedAt: '2026-10-29T19:00:00Z',
+      resolvedAt: '2026-10-29T20:00:00Z', duration: null, timeline: [] }
+    const out = applyTextCache(inc, { textByKey: {
+      'resolved:2026-10-29T19:56:00Z': 'b', 'investigating:2026-10-29T19:10:00Z': 'a', 'monitoring:2026-10-29T19:30:00Z': null,
+    }, cachedAt: 'x' })
+    expect(out.timeline).toEqual([
+      { stage: 'investigating', at: '2026-10-29T19:10:00Z', text: 'a' },
+      { stage: 'resolved', at: '2026-10-29T19:56:00Z', text: 'b' },
+    ])
   })
 })

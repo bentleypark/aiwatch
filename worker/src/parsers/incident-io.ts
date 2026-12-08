@@ -432,18 +432,20 @@ interface RscIncident {
 /** One entry of the page's `incident_links` — the FULL incident history (the `incidents` array carries
  *  only the recent/active feed). Lightweight: no affected_components / updates; the timing + component
  *  attribution come from `component_impacts` (joined by `status_page_incident_id`), the text from the
- *  permalink (enrichIncidentIoText scrapes it over cycles). */
-interface RscIncidentLink { id?: string | null; name?: string | null; status?: string | null; published_at?: string | null; permalink?: string | null }
+ *  detail page (enrichIncidentIoText scrapes it over cycles). */
+interface RscIncidentLink { id?: string | null; name?: string | null; status?: string | null; published_at?: string | null }
 interface RscImpact { component_id?: string | null; start_at?: string | null; end_at?: string | null; status?: string | null; status_page_incident_id?: string | null }
 
-/** Depth-scan the JSON array whose opening `[` is at `start`. Skips string contents so a `[`/`]` inside
- *  a value can't unbalance the count. Returns the array text (incl. brackets) or null. */
+/** Depth-scan the JSON array or object whose opening `[`/`{` is at `start`. Skips string contents so a
+ *  bracket inside a value can't unbalance the count. Returns the text (incl. brackets) or null. */
 function sliceArray(s: string, start: number): string | null {
+  const open = s[start]
+  const close = open === '{' ? '}' : ']'
   let depth = 0
   for (let i = start; i < s.length; i++) {
     const ch = s[i]
-    if (ch === '[') depth++
-    else if (ch === ']') { depth--; if (depth === 0) return s.substring(start, i + 1) }
+    if (ch === open) depth++
+    else if (ch === close) { depth--; if (depth === 0) return s.substring(start, i + 1) }
     else if (ch === '"') {
       i++
       while (i < s.length && s[i] !== '"') { if (s[i] === '\\') i++; i++ }
@@ -615,12 +617,13 @@ function isMaintenanceStatus(status: string | null | undefined): boolean {
  * Components: every `{component_id,name,…}` object (standalone or a group member), default `operational`, overridden by the
  * worst live status any ACTIVE (non-resolved) incident reports for it via `affected_components`.
  *
- * Incidents: the UNION of `incident_links` (the FULL ~90-day history — id/name/status/published_at/
- * permalink) and the `incidents` array (the recent/active feed, which alone carries live `current_status`
- * + timeline updates). Each is joined with `component_impacts` (by `status_page_incident_id`) for its
- * start/end + affected components, then mapped to the Atlassian incident shape so parseIncidents consumes
- * it unchanged. Maintenance entries are dropped (announced maintenance is not an outage). The permalink
- * becomes `shortlink` so enrichIncidentIoText can backfill each history incident's timeline text.
+ * Incidents: the UNION of `incident_links` (the FULL ~90-day history — id/name/status/published_at),
+ * `ongoing_incidents` and the `incidents` array (the recent/active feed, which alone drives live
+ * `current_status`). Timeline updates come from `incidents`, else `ongoing_incidents` (#2137). Each is
+ * joined with `component_impacts` (by `status_page_incident_id`) for its start/end + affected components,
+ * then mapped to the Atlassian incident shape so parseIncidents consumes it unchanged. Maintenance entries
+ * are dropped (announced maintenance is not an outage). No `shortlink` is emitted: the
+ * `statuspage.incident.io` permalink carries no update text, so enrichIncidentIoText reads `incidentIoBaseUrl/{id}`.
  */
 export function parseIncidentIoGlobalPage(html: string): StatuspageResponse | null {
   // The RSC is JS-string-escaped inside `self.__next_f.push([1,"…"])`. Unescape once; `"$undefined"` is
@@ -650,6 +653,7 @@ export function parseIncidentIoGlobalPage(html: string): StatuspageResponse | nu
     return null
   }
   const links = parseRscArray<RscIncidentLink>(s, 'incident_links')
+  const ongoing = parseRscArray<RscIncident>(s, 'ongoing_incidents')
   const impactsByIncident = collectImpactsByIncident(s)
   if (!s.includes('"component_uptimes":[')) return null
 
@@ -681,12 +685,12 @@ export function parseIncidentIoGlobalPage(html: string): StatuspageResponse | nu
 
   // 5) Incident list = history links ∪ detailed feed, deduped by id (detailed wins — it's richer), with
   //    maintenance dropped, each joined with its component_impacts.
-  interface Merged { id: string; name?: string | null; status?: string | null; published_at?: string | null; permalink?: string | null; detailed?: RscIncident }
+  interface Merged { id: string; name?: string | null; status?: string | null; published_at?: string | null; detailed?: RscIncident }
   const byId = new Map<string, Merged>()
-  for (const l of links) if (l.id) byId.set(l.id, { id: l.id, name: l.name, status: l.status, published_at: l.published_at, permalink: l.permalink })
-  for (const d of detailed) if (d.id) {
+  for (const l of links) if (l.id) byId.set(l.id, { id: l.id, name: l.name, status: l.status, published_at: l.published_at })
+  for (const d of [...ongoing, ...detailed]) if (d.id) {
     const ex = byId.get(d.id)
-    byId.set(d.id, { id: d.id, name: d.name ?? ex?.name, status: d.status ?? ex?.status, published_at: d.published_at ?? ex?.published_at, permalink: ex?.permalink, detailed: d })
+    byId.set(d.id, { id: d.id, name: d.name ?? ex?.name, status: d.status ?? ex?.status, published_at: d.published_at ?? ex?.published_at, detailed: d })
   }
 
   const worstOf = (statuses: Array<string | null | undefined>): string | undefined =>
@@ -745,8 +749,8 @@ export function parseIncidentIoGlobalPage(html: string): StatuspageResponse | nu
         resolved_at: resolvedAt,
         components: componentNames.map((name) => ({ name })),
         // RSC updates are oldest-first; the Atlassian `incident_updates` parseIncidents reads are
-        // newest-first (it reverses them back to oldest-first), so reverse here to match. Only the recent
-        // detailed feed carries updates; a history-only incident's text is backfilled from its permalink.
+        // newest-first (it reverses them back to oldest-first), so reverse here to match. A history-only
+        // incident has none here; enrichIncidentIoText scrapes its detail page.
         incident_updates: (det?.updates ?? [])
           .filter((u) => u.published_at)
           .map((u) => ({
@@ -755,8 +759,6 @@ export function parseIncidentIoGlobalPage(html: string): StatuspageResponse | nu
             created_at: u.published_at!,
           }))
           .reverse(),
-        // enrichIncidentIoText reads pageUrls from shortlink → scrapes the detail page for timeline text.
-        ...(m.permalink ? { shortlink: m.permalink } : {}),
       }
     })
     .filter((inc): inc is NonNullable<typeof inc> => inc !== null) // drop un-timeable incidents (guard above)
@@ -1097,6 +1099,30 @@ interface IncidentIoUpdate {
   at: string
 }
 
+function ioUpdateStage(toStatus: string | null | undefined): TimelineEntry['stage'] {
+  return toStatus === 'resolved' ? 'resolved'
+    : toStatus === 'monitoring' ? 'monitoring'
+    : toStatus === 'identified' ? 'identified'
+    : 'investigating'
+}
+
+/** #2137 — the updates of one incident, read from a detail page's `"incident":{…}` object with that id.
+ *  null when the page carries no incident object with this id. */
+export function parseIncidentIoDetailUpdates(html: string, incidentId: string): TimelineEntry[] | null {
+  const s = unescapeRsc(html)
+  for (const m of s.matchAll(/"incident":\{/g)) {
+    const objText = sliceArray(s, m.index + m[0].length - 1)
+    if (!objText) continue
+    let obj: RscIncident
+    try { obj = JSON.parse(objText) as RscIncident } catch { continue }
+    if (obj.id !== incidentId) continue
+    return (obj.updates ?? [])
+      .filter((u): u is RscUpdate & { published_at: string; message_string: string } => !!u.published_at && !!u.message_string)
+      .map((u) => ({ stage: ioUpdateStage(u.to_status), at: u.published_at, text: u.message_string }))
+  }
+  return null
+}
+
 export function parseIncidentIoUpdates(html: string): IncidentIoUpdate[] {
   const results: IncidentIoUpdate[] = []
   const chunks = html.match(/self\.__next_f\.push\(\[1,([\s\S]*?)\]\)\s*<\/script/g) ?? []
@@ -1107,13 +1133,7 @@ export function parseIncidentIoUpdates(html: string): IncidentIoUpdate[] {
     while ((m = re.exec(json)) !== null) {
       const [, rawText, at, toStatus] = m
       if (!rawText) continue
-      const text = decodeJsonString(rawText)
-      const stage: TimelineEntry['stage'] =
-        toStatus === 'resolved' ? 'resolved'
-        : toStatus === 'monitoring' ? 'monitoring'
-        : toStatus === 'identified' ? 'identified'
-        : 'investigating'
-      results.push({ stage, text, at })
+      results.push({ stage: ioUpdateStage(toStatus), text: decodeJsonString(rawText), at })
     }
   }
   return results
@@ -1152,6 +1172,16 @@ async function readIncidentTextCache(kv: KVNamespace, incidentIds: string[]): Pr
 }
 
 export function applyTextCache(inc: Incident, cache: IncidentTextCache): Incident {
+  if (inc.timeline.length === 0) {
+    const timeline: TimelineEntry[] = []
+    for (const [key, text] of Object.entries(cache.textByKey)) {
+      const sep = key.indexOf(':')
+      if (text === null) continue
+      timeline.push({ stage: key.slice(0, sep) as TimelineEntry['stage'], at: key.slice(sep + 1), text })
+    }
+    timeline.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+    return { ...inc, timeline }
+  }
   return {
     ...inc,
     timeline: inc.timeline.map((entry) => {
@@ -1172,13 +1202,16 @@ export function buildTextCache(inc: Incident): IncidentTextCache {
 // pageUrls: incidentId → direct detail page URL (from Atlassian API shortlink).
 // Constructing URLs from inc.id is unreliable because incident.io Atlassian-compat IDs
 // may differ from the native ULID used in detail page URLs.
-export async function enrichIncidentIoText(incidents: Incident[], baseUrl: string, pageUrls: Map<string, string>, kv: KVNamespace | undefined, tracker: FetchTracker): Promise<Incident[]> {
+export async function enrichIncidentIoText(incidents: Incident[], baseUrl: string, pageUrls: Map<string, string>, kv: KVNamespace | undefined, tracker: FetchTracker, fillEmptyTimelines = false): Promise<Incident[]> {
   // Phase 1: Apply cached text from KV for all incidents that have null-text entries.
   // KV reads do not count against the per-invocation subrequest cap, so we read for all candidates freely.
   let workingIncidents = incidents
-  const needsText = incidents.filter((inc) => inc.timeline.some((t) => !t.text))
+  const needsEntries = (inc: Incident) => fillEmptyTimelines && inc.timeline.length === 0 && inc.status === 'resolved'
+  const needsText = incidents.filter((inc) => inc.timeline.some((t) => !t.text) || needsEntries(inc))
+  const cachedIds = new Set<string>()
   if (kv && needsText.length > 0) {
     const cacheMap = await readIncidentTextCache(kv, needsText.map((i) => i.id))
+    for (const id of cacheMap.keys()) cachedIds.add(id)
     if (cacheMap.size > 0) {
       workingIncidents = incidents.map((inc) => {
         const cached = cacheMap.get(inc.id)
@@ -1193,7 +1226,7 @@ export async function enrichIncidentIoText(incidents: Incident[], baseUrl: strin
   // Workers Paid / Standard).
   // Prioritise: non-resolved first (may get new updates), then most recently started.
   const toEnrich = workingIncidents
-    .filter((inc) => inc.timeline.some((t) => !t.text))
+    .filter((inc) => inc.timeline.some((t) => !t.text) || (needsEntries(inc) && !cachedIds.has(inc.id)))
     .sort((a, b) => {
       const resolvedDiff = (a.status === 'resolved' ? 1 : 0) - (b.status === 'resolved' ? 1 : 0)
       if (resolvedDiff !== 0) return resolvedDiff
@@ -1214,6 +1247,20 @@ export async function enrichIncidentIoText(incidents: Incident[], baseUrl: strin
         return
       }
       const html = await res.text()
+      if (inc.timeline.length === 0) {
+        const own = parseIncidentIoDetailUpdates(html, inc.id)
+        if (own === null) {
+          console.warn(`[enrichIncidentIoText] ${inc.id} — page fetched OK but carries no incident object with this id`)
+          return
+        }
+        const built: Incident = { ...inc, timeline: own }
+        enriched.set(inc.id, built)
+        if (kv) {
+          await kv.put(`inctext:${inc.id}`, JSON.stringify(buildTextCache(built)), { expirationTtl: 90 * 86_400 })
+            .catch((err) => console.error(`[inctext cache] write failed for ${inc.id}:`, err))
+        }
+        return
+      }
       const allUpdates = parseIncidentIoUpdates(html)
       if (allUpdates.length === 0) {
         console.warn(`[enrichIncidentIoText] ${inc.id} — page fetched OK but no updates parsed (HTML structure may have changed)`)
