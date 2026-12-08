@@ -33,6 +33,8 @@ export const STATUS_URL = {
   jina:        'https://status.jina.ai',
   modal:       'https://status.modal.com',
   twelvelabs:  'https://status.twelvelabs.io',
+  tavily:      'https://status.tavily.com', // #392
+  firecrawl:   'https://status.firecrawl.dev', // #2143
   langsmith:   'https://global.status.smith.langchain.com/gcp-us',
   helicone:    'https://status.helicone.ai',
   langfuse:    'https://status.langfuse.com',

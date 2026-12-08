@@ -82,7 +82,7 @@ describe('renderLandingPage — extension install CTA', () => {
 // #2031 — dashboard wording the preview mock imitates, built from en.js.
 type Strings = Record<string, string>
 // The Overview's category tabs, in its order: 'all' then SECTION_KEYS (src/pages/Overview.jsx).
-const CATEGORY_TABS = ['filter.all', 'filter.llm', 'filter.agents', 'filter.voice', 'filter.inference', 'filter.observability', 'filter.video', 'filter.image', 'filter.apps']
+const CATEGORY_TABS = ['filter.all', 'filter.llm', 'filter.agents', 'filter.voice', 'filter.inference', 'filter.search', 'filter.observability', 'filter.video', 'filter.image', 'filter.apps']
 const MOCK_WORDING: Array<[label: string, text: (t: Strings) => string]> = [
   ['Affected now heading', (t) => t['overview.affected.title']],
   ['Affected now scope', (t) => `· ${t['overview.affected.scope']}`],
@@ -94,8 +94,8 @@ const MOCK_WORDING: Array<[label: string, text: (t: Strings) => string]> = [
   ['running stat', (t) => t['overview.stats.operational.sub']],
   ['affected stat', (t) => t['overview.stats.degraded.sub']],
   ['average stat', (t) => t['overview.stats.uptime.sub']],
-  ['all filter', (t) => `>${t['overview.filter.all']} 50<`],
-  ['operational filter', (t) => `${t['overview.filter.operational']} 49`],
+  ['all filter', (t) => `>${t['overview.filter.all']} 52<`],
+  ['operational filter', (t) => `${t['overview.filter.operational']} 51`],
   ['issues filter', (t) => `${t['overview.filter.issues']} 1`],
   ['operational stat label', (t) => `mock-stat-label">${t['overview.stats.operational']}<`],
   ['degraded stat label', (t) => `mock-stat-label">${t['overview.stats.degraded']}<`],

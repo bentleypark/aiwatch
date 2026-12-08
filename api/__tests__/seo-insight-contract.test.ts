@@ -10,7 +10,7 @@ import { SERVICES } from '../../worker/src/services'
  * or truncated insight fails here, omitting one stays a deliberate edit rather than an accident, and
  * the render path keeps a pin now that the per-page e2e assertion is gone.
  */
-const OMITTED = ['claude-api', 'cohere', 'fireworks', 'elevenlabs', 'assemblyai', 'stability', 'voyageai', 'deepseek-app', 'modal', 'groq', 'helicone', 'kimi-app', 'runway', 'luma', 'flux', 'langchain', 'langfuse', 'fish-audio']
+const OMITTED = ['claude-api', 'cohere', 'fireworks', 'elevenlabs', 'assemblyai', 'stability', 'voyageai', 'deepseek-app', 'modal', 'groq', 'helicone', 'kimi-app', 'runway', 'luma', 'flux', 'langchain', 'langfuse', 'fish-audio', 'tavily', 'firecrawl']
 
 describe('is-down insight contract', () => {
   it('an insight that exists carries real copy', () => {

@@ -78,10 +78,12 @@ describe('PROBE_TARGETS', () => {
     'fishaudio', // #1549
     'jina', // #880
     'speechmatics', // #1973
+    'tavily', // #392
+    'firecrawl', // #2143
   ]
 
-  it('has all 37 probe targets', () => {
-    expect(PROBE_TARGETS).toHaveLength(37)
+  it('has all 39 probe targets', () => {
+    expect(PROBE_TARGETS).toHaveLength(39)
     const ids = PROBE_TARGETS.map((t) => t.id)
     for (const expected of EXPECTED_IDS) {
       expect(ids).toContain(expected)

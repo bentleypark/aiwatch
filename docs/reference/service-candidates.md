@@ -55,11 +55,9 @@ Three kinds of candidate, and they are not comparable:
 
 1. **No gap remains — [embeddings](#embeddings--closed-voyage-ai--jina-ai) closed with #880** (Jina AI
    joined Voyage AI in tier 9). A further embeddings sibling (Nomic) is additive, like item 3.
-2. **The unseeded category — [Search / RAG](#search--rag--new-category-not-yet-seeded).** #392 (Tavily)
-   is neither a gap-closer nor a 3rd sibling: nothing is monitored there at all. It lands under
-   `inference` until an Exa/Linkup-class sibling justifies a `search` sub-tier, so it adds coverage
-   without creating one. It is also the only row on this page with a recorded **Step-0 verdict**
-   (RICH, 2026-07-17).
+2. **[Search / RAG](#search--rag--seeded-tavily--firecrawl) — seeded with two members.** #392 (Tavily)
+   and #2143 (Firecrawl) shipped together as the `search` category and its `10: 'Search'` sub-tier, so
+   a 3rd search sibling is now additive, like item 3.
 3. **Everything else is additive.** A category with ≥2 members and a live sub-tier gains coverage from
    a 3rd sibling, not capability — so these compete on their own merit against unrelated work, not
    against 1 or 2.
@@ -76,7 +74,7 @@ The earlier shortlist also named Langfuse and FLUX; both have since shipped.
 
 | Candidate | Status page | Platform | Monitorable | Note |
 |---|---|---|---|---|
-| **MiniMax / Hailuo** | status.minimax.io | Atlassian ✅ | Yes | full components/incidents; highest traffic among add-able. Re-verified Atlassian 2026-07-17 (`x-statuspage-version` header) |
+| **MiniMax / Hailuo** | status.minimax.io | Atlassian ✅ | Yes | full components/incidents; highest traffic among add-able. Re-verified Atlassian 2026-07-17 (`x-statuspage-version` header). **2026-12-08: `/api/v2/summary.json` → 404; re-run Step-0** |
 | ~~Luma (Dream Machine)~~ | status.lumalabs.ai | Better Stack ✅ | **ADDED** (#602) | the Runway sibling that closed this category |
 | Genmo | genmostatus.com | Atlassian ✅ | Yes | niche / open-source (Mochi) |
 | Pollo AI | pollo.instatus.com | Instatus ✅ | Yes | lesser-known |
@@ -92,7 +90,7 @@ The earlier shortlist also named Langfuse and FLUX; both have since shipped.
 |---|---|---|---|
 | ~~Langfuse~~ | status.langfuse.com | incident.io ✅ | **ADDED** (#753) |
 | ~~Helicone~~ | status.helicone.ai | Better Stack ✅ | **ADDED** (#753) |
-| W&B (Weave) | status.wandb.com | Atlassian ✅ | Yes |
+| W&B (Weave) | status.wandb.com | ~~Atlassian~~ | **2026-12-08: 301 → status.forge.coreweave.com; re-run Step-0** |
 | Comet (Opik) | status.comet.com | Atlassian ✅ | Yes |
 | ❌ Arize/Phoenix | status.arize.com | custom SPA | **No** (not parseable) |
 
@@ -142,15 +140,14 @@ The Voice tier gates STT and TTS apart (#1062 facet A), so speech-to-text had on
 | Rev.ai | status.rev.ai | Atlassian ✅ | Thin — 0 incidents in 90 days, newest 182 days old |
 | Soniox | status.soniox.com | Instatus | Thin — newest RSS item 2026-09-08 |
 
-## Search / RAG — NEW category, not yet seeded
+## Search / RAG — SEEDED (Tavily + Firecrawl)
 
-No AI search provider is monitored today. Execution issue: **#392** (Tavily). A dedicated `search`
-category waits for an Exa/Linkup-class sibling — a category with one member is UX clutter, so Tavily
-lands under `inference` until then.
+`10: 'Search'` sub-tier live (#392, #2143). The Step-0 blocks for both are on their issues.
 
 | Candidate | Status page | Platform | Monitorable |
 |---|---|---|---|
-| **Tavily** | status.tavily.com | **incident.io** ✅ | Yes — Step-0 verdict RICH (2026-07-17). NOT Atlassian, despite serving `/api/v2/summary.json`; see #392 |
+| ~~Tavily~~ | status.tavily.com | **incident.io** ✅ | **ADDED** (#392). NOT Atlassian, despite serving `/api/v2/summary.json` |
+| ~~Firecrawl~~ | status.firecrawl.dev | Better Stack ✅ | **ADDED** (#2143) |
 
 ## Inference — populated already (ADDITIVE, low priority)
 
@@ -159,7 +156,7 @@ coverage-additive, **not** a fallback gap. Do not let them block the gap work ab
 
 | Candidate | Status page | Platform | Monitorable | Note |
 |---|---|---|---|---|
-| **DeepInfra** | status.deepinfra.com | Better Stack ✅ (`/index.json`) | Yes | Serverless LLM inference. `api.deepinfra.com/v1/openai/models` → 200, probeable RTT (~1.1s). Existing BetterStack parser + probe; no new parser. Verified 2026-06-23 |
+| **DeepInfra** | status.deepinfra.com | Better Stack ✅ (`/index.json`) | Yes | Serverless LLM inference. `api.deepinfra.com/v1/openai/models` → 200, probeable RTT (~1.1s). Existing BetterStack parser + probe; no new parser. Verified 2026-06-23. **2026-12-08: `/index.json` → 404; re-run Step-0** |
 | **Kimi (Moonshot AI)** | status.moonshot.cn | Atlassian ✅ | Yes | Step-0 verdict **RICH** (2026-07-10), fully worked in **#989**. Not a plain inference host — a Moonshot model lab (DeepSeek-class), so also a frontier-LLM add. Its incident titles are Chinese-only, so it introduces the first per-service `titleMap` (the `sanitize()` non-ASCII passthrough gap); needs `holdShortIncidents` (auto-monitor flap). `.cn` is a CNAME to Statuspage → no China-network reachability risk; model components display-only (#606). The Kimi Code plan on the same page is its own coding-agent card, `kimicode` (#1690) |
 
 ## Declined

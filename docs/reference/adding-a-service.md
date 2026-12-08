@@ -186,11 +186,13 @@ No service count is written by hand: a report's count and category breakdown, an
 
 27. `scripts/generate-charts.js` — chart names come from `/api/v1/status` (aiwatch-reports#146). Edit only when the service adds a dashboard section (a new `SECTION_KEYS` entry): add that key to `GROUP_ORDER` at the same position
 
-## Assets (after deploy)
-28. `scripts/generate-og-intro.mjs` — update `SERVICE_COUNT`, run `node scripts/generate-og-intro.mjs` (generates both `public/og-intro.png` + `docs/social-preview.png`), then commit + push
-29. `docs/screenshot.png` — recapture desktop dashboard
-30. `docs/screenshot-mobile.png` — recapture mobile dashboard
-31. GitHub Settings → Social preview — re-upload
+## Assets (in the same PR, before commit)
+28. `scripts/generate-og-intro.mjs` — update `SERVICE_COUNT`, run `node scripts/generate-og-intro.mjs` (generates both `public/og-intro.png` + `docs/social-preview.png`)
+29. `docs/screenshot.png` — recapture the desktop dashboard (1440×900) from the `MOCK_SERVICES` fallback, not live data: run the Vite dev server (`npx vite`, not `vite preview` — the fallback is dev-only) with `VITE_API_URL` pointing at a closed port, capture in Chromium with the browser clock frozen 5 minutes after the fixture's `REF` in `src/hooks/usePolling.js` (Playwright `page.clock.setFixedTime`, Asia/Seoul timezone) so incidents on its run-anchored clock carry the same date as the rest, seed `aiwatch-cookie-consent` = `'denied'`, English locale, dark theme
+30. `docs/screenshot-mobile.png` — the same, at 390×844, unscrolled, with the fixture trimmed for this capture only (every degraded service but one set `operational` and its open incidents dropped) so the first screen holds the Affected Now panel, the stat cards, the category filter and the service count; then bump both `?v=` query strings on the README screenshot row (`README.md` + `README.ko.md`)
+
+## After merge
+31. GitHub Settings → Social preview — re-upload `docs/social-preview.png`
 
 ## Removing a service
 

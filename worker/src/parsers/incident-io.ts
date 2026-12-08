@@ -6,6 +6,7 @@ import { type FiledComponentStatus, maintenanceDescription, maintenanceInScope, 
 import { fetchTracked, formatDuration, isTimeOrderImpossible, type FetchTracker } from '../utils'
 import { INCIDENT_IO_STATUS_WEIGHTS } from './impact-weights'
 import { weightedDowntimeSeconds, startOfTodayUTC, type OutageInterval } from './uptime-interval'
+import { INCIDENT_IO_HISTORY_WINDOW_DAYS } from './incident-io-proxy'
 
 // ── Uptime (#1006) ────────────────────────────────────────────────────────────────────────────────
 //
@@ -1070,6 +1071,12 @@ export function attachIncidentIoComponentNames(
     const names = (idsByIncident[inc.id] ?? []).map((id) => nameById.get(id)).filter((n): n is string => !!n)
     return names.length > 0 ? { ...inc, componentNames: names } : inc
   })
+}
+
+export function noIncidentTaggedInWindow(tagged: Incident[], nowMs: number): boolean {
+  const since = nowMs - INCIDENT_IO_HISTORY_WINDOW_DAYS * 86_400_000
+  const inWindow = tagged.filter((i) => i.status !== 'resolved' || Date.parse(i.startedAt) >= since)
+  return inWindow.length > 0 && !tagged.some((i) => (i.componentNames ?? []).length > 0)
 }
 
 /** #1032 — tag each incident with the component IDS it affects, from the page HTML's `component_impacts`

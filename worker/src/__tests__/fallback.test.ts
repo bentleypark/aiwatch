@@ -1991,3 +1991,32 @@ describe('#1987 — merged group labels stay readable', () => {
     expect(labels.filter(l => l.includes(GROUP_LABEL_JOIN.trim()))).toEqual([])
   })
 })
+
+describe('#392 / #2143 — Search tier (Tavily, Firecrawl)', () => {
+  const svc = (id: string, name: string, aiwatchScore: number, status = 'operational') =>
+    ({ id, category: 'api', name, status, aiwatchScore, scoreConfidence: 'high' as const })
+  const board = [
+    svc('tavily', 'Tavily', 90), svc('firecrawl', 'Firecrawl', 85),
+    svc('claude', 'Claude API', 99), svc('perplexity', 'Perplexity', 98), svc('jina', 'Jina AI', 97),
+  ]
+  const withDown = (...ids: string[]) => board.map((s) => (ids.includes(s.id) ? { ...s, status: 'down' } : s))
+
+  it('each recommends the other, never a higher-scored LLM or embeddings service', () => {
+    expect(getFallbacks('tavily', 'api', withDown('tavily')).map((f) => f.name)).toEqual(['Firecrawl'])
+    expect(getFallbacks('firecrawl', 'api', withDown('firecrawl')).map((f) => f.name)).toEqual(['Tavily'])
+  })
+
+  it('both down → no recommendation', () => {
+    expect(getFallbacks('tavily', 'api', withDown('tavily', 'firecrawl'))).toEqual([])
+  })
+
+  it('an LLM outage never draws a search service', () => {
+    const names = getFallbacks('claude', 'api', withDown('claude')).map((f) => f.name)
+    expect(names).not.toContain('Tavily')
+    expect(names).not.toContain('Firecrawl')
+  })
+
+  it('groups under the Search label', () => {
+    expect(getGroupedFallbacks(['tavily'], withDown('tavily')).map((g) => [g.label, g.fallbacks.map((f) => f.name)])).toEqual([['Search', ['Firecrawl']]])
+  })
+})

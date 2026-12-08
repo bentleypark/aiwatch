@@ -15,7 +15,7 @@ export const EXCLUDE_FALLBACK = ['replicate', 'huggingface', 'fal', 'modal', 'be
 // Tier-based priority — same-tier services first via orderForFallback (#1186 — a confidence-aware
 // proportional interleave, NOT a raw Score sort; see that function's doc comment), then adjacent tiers
 // by distance.
-// API tiers (1-9) and the agent tier (11) use distinct number ranges so TIER_LABEL stays unambiguous
+// API tiers (1-10) and the agent tier (11) use distinct number ranges so TIER_LABEL stays unambiguous
 // and the category filter in getFallbacks prevents API ↔ agent leakage on every NON-routed path.
 // #1119 narrowed that claim: a capability-ROUTED source is pinned to the routed TIER instead of its
 // category, so an agent source can route INTO an api sub-tier (intended). The reverse cannot happen —
@@ -52,6 +52,9 @@ export const API_TIER: Record<string, number> = {
   // Tier 9 = Embeddings + reranking (#880 / #601 Phase 5). Voyage + Jina recommend each other; voyageai
   // un-excluded from EXCLUDE_FALLBACK now that the category has ≥2 members.
   voyageai: 9, jina: 9,
+  // Tier 10 = Search / RAG (#392, #2143). Tavily + Firecrawl recommend each other: Tavily serves extract and
+  // crawl, Firecrawl serves search.
+  tavily: 10, firecrawl: 10,
   // Tier 11 = Coding agents (#1027) — one tier for all of them; multi-form (CLI + IDE), Score-ordered.
   claudecode: 11, codex: 11, cursor: 11, windsurf: 11, copilot: 11, junie: 11, kimicode: 11,
   // App-category services. All five share tier 21, so same-tier distance collapses to 0
@@ -617,7 +620,7 @@ const CATEGORY_LABEL: Record<string, string> = {
 // fallback line reads "Coding Agent: Claude Code (Score 90)". LLM / Voice / Infra stay bare because
 // those abbreviations are already self-identifying as service categories in the API space.
 export const TIER_LABEL: Record<number, string> = {
-  1: 'LLM', 1.5: 'LLM', 2: 'LLM Hosting', 3: 'Infra', 4: 'Voice', 5: 'Video', 6: 'Observability', 7: 'Image', 8: 'Vector', 9: 'Embeddings',
+  1: 'LLM', 1.5: 'LLM', 2: 'LLM Hosting', 3: 'Infra', 4: 'Voice', 5: 'Video', 6: 'Observability', 7: 'Image', 8: 'Vector', 9: 'Embeddings', 10: 'Search',
   11: 'Coding Agent', // #1027 — single tier for all coding agents (matches CATEGORY_LABEL[agent])
   21: 'AI Apps', // matches CATEGORY_LABEL[app] so the existing buildGroupedFallbackText copy stays consistent
 }
