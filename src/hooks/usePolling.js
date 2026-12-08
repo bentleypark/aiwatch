@@ -483,6 +483,20 @@ export const MOCK_SERVICES = [
     incidents: [],
   },
   {
+    id: 'tavily', category: 'api', name: 'Tavily', provider: 'Tavily', status: 'operational',
+    latency: null, uptime30d: null,
+    history30d: hist([]),
+    history3m: [],
+    incidents: [],
+  },
+  {
+    id: 'firecrawl', category: 'api', name: 'Firecrawl', provider: 'Firecrawl', status: 'operational',
+    latency: null, uptime30d: null,
+    history30d: hist([]),
+    history3m: [],
+    incidents: [],
+  },
+  {
     id: 'langsmith', category: 'api', name: 'LangChain (LangSmith)', provider: 'LangChain', status: 'operational',
     latency: null, uptime30d: 98.48,
     history30d: hist([9, 18]),

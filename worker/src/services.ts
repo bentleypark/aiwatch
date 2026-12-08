@@ -19,7 +19,7 @@ import {
 } from './parsers/rootly'
 import { parseFlashdutyFeed, DEEPSEEK_FEED_KV_KEY, DEEPSEEK_FEED_SOFT_STALE_S, type StoredFlashdutyFeed } from './parsers/flashduty'
 import { fetchIncidentIoProxyHtml } from './parsers/incident-io-proxy'
-import { computeIncidentIoUptime, parseIncidentIoAllComponentUptimes, parseIncidentIoReportedUptime, parseIncidentIoReportedDays, parseIncidentIoComponentImpacts, attachIncidentIoComponentNames, attachIncidentIoComponentIds, enrichIncidentIoText, parseIncidentIoGlobalPage, parseIncidentIoScheduledMaintenances, correctIncidentIoImpossibleTimes, preferEarlierImpactStart, parseIncidentIoPageStructure, applyIncidentIoPageStructure, incidentIoFiledStatuses } from './parsers/incident-io'
+import { computeIncidentIoUptime, parseIncidentIoAllComponentUptimes, parseIncidentIoReportedUptime, parseIncidentIoReportedDays, parseIncidentIoComponentImpacts, attachIncidentIoComponentNames, attachIncidentIoComponentIds, noIncidentTaggedInWindow, enrichIncidentIoText, parseIncidentIoGlobalPage, parseIncidentIoScheduledMaintenances, correctIncidentIoImpossibleTimes, preferEarlierImpactStart, parseIncidentIoPageStructure, applyIncidentIoPageStructure, incidentIoFiledStatuses } from './parsers/incident-io'
 import { type GCloudIncident, parseGCloudIncidents } from './parsers/gcloud'
 import {
   AISTUDIO_ENDPOINT,
@@ -446,6 +446,12 @@ export const SERVICES: ServiceConfig[] = [
   // The provider's REAL, human-written incidents use distinct titles ("Search API failure", "API
   // server failure") and never match this anchored pattern.
   { id: 'twelvelabs', name: 'Twelve Labs', provider: 'Twelve Labs', category: 'api', statusUrl: 'https://status.twelvelabs.io', apiUrl: 'https://status.twelvelabs.io/api/v2/summary.json', statusComponentId: 'mvv53x91b74m', statusComponentIds: ['mvv53x91b74m', '28vf3d4r3tjg'], referenceComponentIds: ['29c68cnyd14l', '20930d4nz774'], rosterAuditExclude: ['blny8xq0yq7p', '29c68cnyd14l', '20930d4nz774'], displayComponentIds: ['mrclkkqtj01j', '2zsl201s8df5', 'jnvb5r3v74q1', '751304vy1s9x', 'hr353rqqmwmk', 'yklrkrhkd1by', '3t1cjx55dyrf', 'j21c5rdfj8kf', '91lzwtn6071h', 'p1hx7t867896', '3ng4ddpvmv3r', '12vp1vm9smc2', 'qkmbnw1n5mgh', 'j86pqszy5w90', '27kd6568skjp', '3pksbw640gn9', 'rgbmm56z696d', 'sjbv0n38bs7n', 'cns848tdzn22', 'jzy4m39608m3'], componentGroups: { 'mrclkkqtj01j': 'APIs', '2zsl201s8df5': 'APIs', 'jnvb5r3v74q1': 'APIs', '751304vy1s9x': 'APIs', 'hr353rqqmwmk': 'APIs', 'yklrkrhkd1by': 'APIs', '3t1cjx55dyrf': 'APIs', 'j21c5rdfj8kf': 'APIs', '91lzwtn6071h': 'APIs', 'p1hx7t867896': 'APIs', '3ng4ddpvmv3r': 'APIs', '12vp1vm9smc2': 'APIs', 'qkmbnw1n5mgh': 'APIs', 'j86pqszy5w90': 'Jockey', '27kd6568skjp': 'Jockey', '3pksbw640gn9': 'Jockey', 'rgbmm56z696d': 'Jockey', 'sjbv0n38bs7n': 'Jockey', 'cns848tdzn22': 'Jockey', 'jzy4m39608m3': 'Jockey' }, autoMonitorTitles: [/^Some (?:Jockey )?API features are experiencing issues\.?$/i], flapSuppression: true, addedAt: '2026-07-02' },
+  // #392 — Tavily (search). incident.io behind a summary.json shim. Counted: API Service + MCP (#1821 Q3:
+  // the hosted MCP server is called by users). Excluded, and so in `rosterAuditExclude`: Tavily Website.
+  { id: 'tavily', name: 'Tavily', provider: 'Tavily', category: 'api', statusUrl: 'https://status.tavily.com', apiUrl: 'https://status.tavily.com/api/v2/summary.json', incidentIoBaseUrl: 'https://status.tavily.com/incidents', incidentIoComponentId: ['01K0PS9C0NX33MC3S68V3G6E6M', '01K4F2RMPZ41ZM1WAQJV9KP4TC'], statusComponentId: '01K0PS9C0NX33MC3S68V3G6E6M', statusComponentIds: ['01K0PS9C0NX33MC3S68V3G6E6M', '01K4F2RMPZ41ZM1WAQJV9KP4TC'], incidentComponents: ['Tavily API Service', 'Tavily MCP'], rosterAuditExclude: ['01K7XTQ5XX8J7G4X4JTCM2RED3'], addedAt: '2026-12-08' },
+  // #2143 — Firecrawl (search). Better Stack; the denylist matches the resource's public_name, and
+  // `firecrawl.dev` is the resource the page labels "Website".
+  { id: 'firecrawl', name: 'Firecrawl', provider: 'Firecrawl', category: 'api', statusUrl: 'https://status.firecrawl.dev', apiUrl: null, rssFeedUrl: 'https://status.firecrawl.dev/feed', betterStackUrl: 'https://status.firecrawl.dev', componentDenylist: ['firecrawl.dev'], addedAt: '2026-12-08' },
   // LangSmith (#561) — LangChain's hosted observability/eval platform on an incident.io page. Since #1066
   // that page is a "global"/multi-region page whose Atlassian v2 compat API returns `components: []`, so
   // it is NO LONGER covered by statuspage.ts directly — `incidentIoGlobalPage` routes it through
@@ -3105,7 +3111,7 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
         // Fail LOUD, not silent — and OUTSIDE the html guard, so the "no HTML at all" case (the one that
         // drops every incident) is the loudest, not the quietest. Covers both: HTML missing, and HTML
         // present but its shape changed upstream.
-        if (incidents.length > 0 && !tagged.some((i) => (i.componentNames ?? []).length > 0)) {
+        if (noIncidentTaggedInWindow(tagged, Date.now())) {
           console.warn(
             `[fetchService] ${config.id}: NO incident could be tagged from component_impacts ` +
             `(uptimeHtml ${uptimeHtml ? 'present — upstream shape change?' : 'MISSING'}) — ` +

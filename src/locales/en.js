@@ -68,6 +68,7 @@ const en = {
   'filter.apps': 'AI Apps',
   'filter.voice': 'Voice',
   'filter.inference': 'Inference & Infra',
+  'filter.search': 'Search',
   'filter.observability': 'Observability',
   'filter.video': 'Video',
   'filter.image': 'Image',

@@ -54,7 +54,7 @@ describe('renderBadgesPage', () => {
   })
 
   it('every service group is covered by GROUP_ORDER (none silently omitted)', () => {
-    const GROUPS = new Set(['llm', 'agents', 'voice', 'inference', 'observability', 'video', 'image', 'apps'])
+    const GROUPS = new Set(['llm', 'agents', 'voice', 'inference', 'search', 'observability', 'video', 'image', 'apps'])
     for (const slug of Object.keys(SLUG_TO_SERVICE)) {
       expect(GROUPS.has(SLUG_TO_SERVICE[slug].group)).toBe(true)
     }

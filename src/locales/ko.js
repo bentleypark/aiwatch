@@ -68,6 +68,7 @@ const ko = {
   'filter.apps': 'AI 앱',
   'filter.voice': '음성',
   'filter.inference': '추론 & 인프라',
+  'filter.search': '검색',
   'filter.observability': '관측',
   'filter.video': '영상',
   'filter.image': '이미지',

@@ -1,4 +1,4 @@
-// #1074 — the monitored-service COUNT and its 8-bucket category BREAKDOWN are hardcoded prose on
+// #1074 — the monitored-service COUNT and its 9-bucket category BREAKDOWN are hardcoded prose on
 // public surfaces (two Edge SSR templates and the SPA's static index.html; the READMEs state no count). Nothing
 // pinned them, so adding a service meant hand-editing ~29 occurrences off a checklist: miss one and a
 // wrong number ships to an indexed page — including JSON-LD structured data — with CI green.
@@ -65,7 +65,7 @@ describe('service-count lockstep across public surfaces (#1074)', () => {
     // Guard the guard: if the source collapsed to empty, every `toBe(TOTAL)` below would still pass
     // against a bogus 0 and the whole suite would go quietly green.
     expect(TOTAL).toBeGreaterThan(30)
-    expect(Object.keys(BUCKETS).length).toBe(8)
+    expect(Object.keys(BUCKETS).length).toBe(9)
     for (const [g, n] of Object.entries(BUCKETS)) {
       expect(n, `bucket ${g} must be non-empty`).toBeGreaterThan(0)
     }
@@ -89,21 +89,21 @@ describe('service-count lockstep across public surfaces (#1074)', () => {
   })
 
   it('/methodology §1 breakdown matches GROUP_MEMBERS bucket-for-bucket, in BOTH locales', () => {
-    // The one place the 8-bucket split is spelled out. A KO-only edit (the likely half-fix) fails here.
+    // The one place the 9-bucket split is spelled out. A KO-only edit (the likely half-fix) fails here.
     const html = renderMethodologyPage()
     const ko: [keyof typeof BUCKETS, RegExp][] = [
       ['llm', /LLM API (\d+)개/], ['agents', /코딩 에이전트 (\d+)개/], ['voice', /음성 (\d+)개/],
-      ['inference', /추론·인프라 (\d+)개/], ['observability', /관측 (\d+)개/], ['video', /영상 (\d+)개/],
+      ['inference', /추론·인프라 (\d+)개/], ['search', /검색 (\d+)개/], ['observability', /관측 (\d+)개/], ['video', /영상 (\d+)개/],
       ['image', /이미지 (\d+)개/], ['apps', /AI 앱 (\d+)개/],
     ]
     const en: [keyof typeof BUCKETS, RegExp][] = [
       ['llm', /(\d+) LLM APIs/], ['agents', /(\d+) coding agents/], ['voice', /(\d+) voice\b/],
-      ['inference', /(\d+) inference & infra/], ['observability', /(\d+) observability/],
+      ['inference', /(\d+) inference & infra/], ['search', /(\d+) search\b/], ['observability', /(\d+) observability/],
       ['video', /(\d+) video\b/], ['image', /(\d+) image\b/], ['apps', /(\d+) AI apps/],
     ]
     // Route through expectCount rather than re-implementing the matchAll idiom: a second copy drifts
     // (this loop had no minOccurrences, so stripping the breakdown prefix from the INLINE s1.lead —
-    // deleting the only reader-facing statement of the 8-bucket split — passed silently, while the
+    // deleting the only reader-facing statement of the 9-bucket split — passed silently, while the
     // `s1.lead KO` anchor kept matching the surviving tail in both copies).
     for (const [locale, anchors, min] of [['KO', ko, 2], ['EN', en, 1]] as const) {
       for (const [bucket, re] of anchors) {
@@ -150,8 +150,8 @@ describe('service-count lockstep across public surfaces (#1074)', () => {
   it('both READMEs list each category\'s services, and only those, under its heading', () => {
     const nameOf = new Map(SERVICES.map((svc) => [svc.id, svc.name]))
     const headings: Record<string, Record<keyof typeof GROUP_MEMBERS, string>> = {
-      'README.md': { llm: 'LLM APIs', agents: 'Coding Agents', voice: 'Voice', inference: 'Inference & Infra', observability: 'Observability', video: 'Video', image: 'Image', apps: 'AI Apps' },
-      'README.ko.md': { llm: 'LLM API', agents: '코딩 에이전트', voice: '음성', inference: '추론 & 인프라', observability: '관측', video: '영상', image: '이미지', apps: 'AI 앱' },
+      'README.md': { llm: 'LLM APIs', agents: 'Coding Agents', voice: 'Voice', inference: 'Inference & Infra', search: 'Search', observability: 'Observability', video: 'Video', image: 'Image', apps: 'AI Apps' },
+      'README.ko.md': { llm: 'LLM API', agents: '코딩 에이전트', voice: '음성', inference: '추론 & 인프라', search: '검색', observability: '관측', video: '영상', image: '이미지', apps: 'AI 앱' },
     }
     for (const [file, byBucket] of Object.entries(headings)) {
       const tables = new Map(read(file).split(/^### /m).slice(1).map((sec) => [sec.slice(0, sec.indexOf('\n')).trim(), sec.split(/^## /m)[0]]))

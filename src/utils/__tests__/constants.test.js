@@ -24,7 +24,7 @@ describe('outboundReferralUrl (#842 SPA wedge)', () => {
 })
 
 describe('SERVICE_CATEGORIES partitions ALL_SERVICE_IDS (#646 Overview sections)', () => {
-  const SECTION_KEYS = ['llm', 'agents', 'voice', 'inference', 'observability', 'video', 'image', 'apps'] // #658/#601/#756 — + voice + observability + video + image, dev-audience order
+  const SECTION_KEYS = ['llm', 'agents', 'voice', 'inference', 'search', 'observability', 'video', 'image', 'apps'] // #658/#601/#756 — + voice + observability + video + image, dev-audience order
   const sectionIds = SECTION_KEYS.flatMap((k) => SERVICE_CATEGORIES[k].ids)
 
   it("'all' is the meta-bucket with no id list", () => {
@@ -42,7 +42,7 @@ describe('SERVICE_CATEGORIES partitions ALL_SERVICE_IDS (#646 Overview sections)
 
 describe('SERVICE_IDS_BY_CATEGORY (Settings lists follow the category order)', () => {
   it('is the category buckets flattened in section order', () => {
-    const expected = ['llm', 'agents', 'voice', 'inference', 'observability', 'video', 'image', 'apps']
+    const expected = ['llm', 'agents', 'voice', 'inference', 'search', 'observability', 'video', 'image', 'apps']
       .flatMap((key) => SERVICE_CATEGORIES[key].ids)
     expect(SERVICE_IDS_BY_CATEGORY).toEqual(expected)
   })
@@ -51,9 +51,9 @@ describe('SERVICE_IDS_BY_CATEGORY (Settings lists follow the category order)', (
 // #676 — the sidebar service list sorts by categoryRankOf so it mirrors the filter chips + Overview
 // sections (LLM → Agents → Voice → Inference → Video → Apps; Agents before Apps, Apps last).
 describe('categoryRankOf (#676 sidebar/list category order)', () => {
-  const SECTION_KEYS = ['llm', 'agents', 'voice', 'inference', 'observability', 'video', 'image', 'apps']
+  const SECTION_KEYS = ['llm', 'agents', 'voice', 'inference', 'search', 'observability', 'video', 'image', 'apps']
 
-  it('ranks each bucket by its #658/#601/#756 canonical position (llm=0 … apps=7)', () => {
+  it('ranks each bucket by its #658/#601/#756 canonical position (llm=0 … apps=8)', () => {
     SECTION_KEYS.forEach((key, rank) => {
       for (const id of SERVICE_CATEGORIES[key].ids) {
         expect(categoryRankOf(id), `${id} (${key})`).toBe(rank)

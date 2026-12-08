@@ -895,7 +895,7 @@ describe('renderFooter — Also check category grouping', () => {
     for (const c of present) {
       expect(ordered.has(c), `group "${c}" present in SLUG_TO_SERVICE but missing from FOOTER_CATEGORY_ORDER`).toBe(true)
     }
-    expect([...present].sort()).toEqual(['agents', 'apps', 'image', 'inference', 'llm', 'observability', 'video', 'voice'])
+    expect([...present].sort()).toEqual(['agents', 'apps', 'image', 'inference', 'llm', 'observability', 'search', 'video', 'voice'])
   })
 
   it('`category` stays the COARSE worker vocabulary (api/app/agent)', () => {

@@ -63,6 +63,8 @@ export const SLUG_TO_SERVICE: Record<string, { id: string; name: string; provide
   'modal':           { id: 'modal',      name: 'Modal',            provider: 'Modal',       category: 'api', group: 'inference' },
   // Twelve Labs (#839) — video-understanding API (search/embed/analyze), not video generation. Slug == worker id.
   'twelvelabs':      { id: 'twelvelabs', name: 'Twelve Labs',      provider: 'Twelve Labs', category: 'api', group: 'inference' },
+  'tavily':          { id: 'tavily',     name: 'Tavily',           provider: 'Tavily',      category: 'api', group: 'search' }, // #392
+  'firecrawl':       { id: 'firecrawl',  name: 'Firecrawl',        provider: 'Firecrawl',   category: 'api', group: 'search' }, // #2143
   // LangChain (LangSmith) (#561) — slug is 'langchain' (search volume) while the worker id is
   // 'langsmith'; the id≠slug mapping is mirrored in worker/src/rss.ts IS_DOWN_SLUG_OVERRIDE and
   // src/utils/constants.js FEED_SLUG_OVERRIDE, pinned by feed-slug-sync.test.ts / feed-slug.test.js.
@@ -142,6 +144,9 @@ export const RELATED_SLUGS: Record<string, string[]> = {
   'jina':           ['voyageai', 'pinecone', 'cohere'], // #880
   'modal':          ['replicate', 'huggingface'],
   'twelvelabs':     ['replicate', 'huggingface', 'runway', 'luma'],
+  // Search — same category (#392, #2143)
+  'tavily':         ['firecrawl', 'perplexity'],
+  'firecrawl':      ['tavily', 'perplexity'],
   'langchain':      ['helicone', 'langfuse'],
   'helicone':       ['langchain', 'langfuse'],
   'langfuse':       ['langchain', 'helicone'],
@@ -223,6 +228,8 @@ export const SERVICE_SITE_URL: Record<string, string> = {
   stability: 'https://stability.ai/brandstudio', bfl: 'https://bfl.ai',
   // Video
   runway: 'https://runwayml.com', luma: 'https://lumalabs.ai/dream-machine',
+  // Search (#392, #2143)
+  tavily: 'https://www.tavily.com', firecrawl: 'https://www.firecrawl.dev',
   // Observability
   langsmith: 'https://www.langchain.com/langsmith', helicone: 'https://helicone.ai', langfuse: 'https://langfuse.com',
   // Coding agents

@@ -528,6 +528,28 @@ const SEO_CONTENT: Record<string, ServiceSEO> = {
       { q: 'How do I check Modal status?', a: 'You can check Modal status on this page, on the official Modal status page at status.modal.com, or on the AIWatch dashboard at ai-watch.dev.' },
     ],
   },
+  tavily: {
+    displayName: 'Tavily',
+    description: 'Tavily provides a web search API built for AI agents and LLM applications, with Search, Extract, Crawl, Map and Research endpoints and a hosted MCP server.',
+    whenDown: 'When Tavily is down, agents and RAG pipelines that ground answers in live web results lose their search step — tool calls return errors, so answers fall back to the model\'s own knowledge or fail outright until the API recovers.',
+    faqs: [
+      { q: 'Is Tavily down right now?', a: 'Check the live status indicator at the top of this page. AIWatch monitors Tavily every 5 minutes and shows real-time operational status.' },
+      { q: 'Is the Tavily MCP server covered?', a: 'Yes — this page tracks both the Tavily API and the hosted Tavily MCP server, the two components on Tavily\'s status page that developers call directly.' },
+      { q: 'What are alternatives to Tavily?', a: 'For web search and page extraction, Firecrawl offers search, scrape and crawl endpoints. AIWatch shows current availability.' },
+      { q: 'How do I check Tavily status?', a: 'You can check Tavily status on this page, on the official Tavily status page at status.tavily.com, or on the AIWatch dashboard at ai-watch.dev.' },
+    ],
+  },
+  firecrawl: {
+    displayName: 'Firecrawl',
+    description: 'Firecrawl provides an API that turns websites into LLM-ready data, with scrape, crawl, map, search and extract endpoints.',
+    whenDown: 'When Firecrawl is down, scrape and crawl jobs fail or stall, so ingestion pipelines stop picking up new pages and agents that read the web through it lose that step until the API recovers.',
+    faqs: [
+      { q: 'Is Firecrawl down right now?', a: 'Check the live status indicator at the top of this page. AIWatch monitors Firecrawl every 5 minutes and shows real-time operational status.' },
+      { q: 'Why is Firecrawl /scrape timing out?', a: 'Firecrawl posts /scrape timeouts and latency degradation as incidents on its status page, so check this page for an active one first. If none is open, the slowness may come from the site you are scraping.' },
+      { q: 'What are alternatives to Firecrawl?', a: 'For web search and page extraction, Tavily offers search, extract and crawl endpoints. AIWatch shows current availability.' },
+      { q: 'How do I check Firecrawl status?', a: 'You can check Firecrawl status on this page, on the official Firecrawl status page at status.firecrawl.dev, or on the AIWatch dashboard at ai-watch.dev.' },
+    ],
+  },
   langchain: {
     displayName: 'LangChain (LangSmith)',
     description: 'LangSmith is LangChain\'s hosted observability, evaluation, and prompt-management platform for LLM applications and agents. Developers use it to trace runs, debug chains, evaluate prompts, and monitor agents in production.',

@@ -11,7 +11,7 @@ export const DEVICE_CHECK_READABLE: Readonly<Record<string, { header?: string }>
   openai: {}, gemini: {}, mistral: {}, cohere: {}, groq: {}, together: {}, fireworks: {}, cerebras: {},
   perplexity: {}, huggingface: {}, fal: {}, elevenlabs: {}, xai: {}, deepseek: {}, kimi: {}, openrouter: {},
   stability: {}, assemblyai: {}, fishaudio: {}, speechmatics: {}, voyageai: {}, jina: {}, twelvelabs: {},
-  langsmith: {}, langfuse: {}, turbopuffer: {}, bedrock: {},
+  langsmith: {}, langfuse: {}, turbopuffer: {}, bedrock: {}, tavily: {}, firecrawl: {},
 }
 
 export const DEVICE_CHECK_UNREADABLE: readonly string[] = [

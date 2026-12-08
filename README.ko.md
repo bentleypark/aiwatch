@@ -19,7 +19,7 @@
 
 | 데스크탑 | 모바일 |
 |---------|--------|
-| ![AIWatch 대시보드](docs/screenshot.png?v=4) | ![AIWatch 모바일](docs/screenshot-mobile.png?v=2) |
+| ![AIWatch 대시보드](docs/screenshot.png?v=5) | ![AIWatch 모바일](docs/screenshot-mobile.png?v=3) |
 
 **공유**
 [![X에 공유](https://img.shields.io/badge/Share-X-000000?logo=x&logoColor=white)](https://twitter.com/intent/tweet?text=AIWatch%20%E2%80%94%20AI%20%EC%84%9C%EB%B9%84%EC%8A%A4%20%EC%8B%A4%EC%8B%9C%EA%B0%84%20%EC%9E%A5%EC%95%A0%20%EB%AA%A8%EB%8B%88%ED%84%B0%EB%A7%81%20%28Claude%2C%20ChatGPT%2C%20Gemini%20%EC%99%B8%29&url=https%3A%2F%2Fgithub.com%2Fbentleypark%2Faiwatch)
@@ -124,6 +124,13 @@
 | Jina AI | Jina AI | Atlassian Statuspage |
 | Modal | Modal | Better Stack RSS + 가동률 API |
 | Twelve Labs | Twelve Labs | Atlassian Statuspage |
+
+### 검색
+
+| 서비스 | 제공업체 | 상태 소스 |
+|--------|----------|-----------|
+| Tavily | Tavily | incident.io (Atlassian 호환) |
+| Firecrawl | Firecrawl | Better Stack RSS + 가동률 API |
 
 ### 관측
 
@@ -357,6 +364,7 @@ README, 문서, 블로그에 실시간 상태 배지를 임베드할 수 있습�
 | `grok` | Grok | `fishaudio` | Fish Audio |
 | `jina` | Jina AI | `kimiapp` | Kimi App |
 | `grokbot` | Grok Bot | `speechmatics` | Speechmatics |
+| `tavily` | Tavily | `firecrawl` | Firecrawl |
 
 ## Claude Code Statusline 통합
 

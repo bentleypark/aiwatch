@@ -22,6 +22,7 @@ const GROUP_ORDER: ReadonlyArray<{ key: string; label: string }> = [
   { key: 'agents', label: 'Coding Agents' },
   { key: 'voice', label: 'Voice' },
   { key: 'inference', label: 'Inference & Infra' },
+  { key: 'search', label: 'Search' },
   { key: 'observability', label: 'Observability' },
   { key: 'video', label: 'Video' },
   { key: 'image', label: 'Image' },
