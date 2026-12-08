@@ -9,10 +9,10 @@ import { describe, it, expect } from 'vitest'
 import {
   planArchivePatch, applyArchivePatch, figuresFrom, storedFigures, figureDiff, resourceOfDerivedEntry,
   planRowReplacement, ROW_REPLACEMENTS, planSuppressionPatch, recountDowntime, planRecompute,
-  planSecurityPatch, SECURITY_REMOVALS,
+  planSecurityPatch, SECURITY_REMOVALS, timelinesFromDetailPages, planTimelineBackfill,
 } from '../archive-patch'
 import type { SecurityRemoval } from '../archive-patch'
-import { summarizeSecurityAlerts } from '../monthly-archive'
+import { compactTimeline, summarizeSecurityAlerts } from '../monthly-archive'
 import type { MonthlySecurityEntry } from '../monthly-archive'
 import type { OsvTimelineEntry } from '../security-monitor'
 import type { RowReplacement } from '../archive-patch'
@@ -947,4 +947,107 @@ describe('#1937 — planRowReplacement with --accept-drift', () => {
     expect(changes).toEqual([])
     expect(refusals[0]).toContain('openai, which this correction does not touch')
   })
+})
+
+describe('#2140 — timeline backfill of rows archived without one', () => {
+  const FIX = join(__dirname, '../parsers/__tests__/fixtures')
+  const LATE = '01M4QA4QC98WCYP8Y2MXB1QF8T'
+  const SHORT = '01M67EWW2MFF45JR9F57QNNY8C'
+  const page = (id: string, file: string) => ({
+    name: `langsmith-incident-${id}-2026-12-08.html`, html: readFileSync(join(FIX, file), 'utf-8'),
+  })
+  const pages = () => [
+    page(LATE, 'langsmith-incident-detail-late-resolve-2026-12-08.html'),
+    page(SHORT, 'langsmith-incident-detail-2026-12-08.html'),
+  ]
+  // The stored 2026-10 rows as `/api/report?month=2026-10` serves them on 2026-12-08.
+  const row = (id: string, startedAt: string, resolvedAt: string, durationMin: number, impact: string, title: string): MonthlyIncidentEntry => ({
+    id, title, startedAt, resolvedAt, durationMin, finalStatus: 'resolved', impact,
+  } as MonthlyIncidentEntry)
+  const OTHER = row('01M4DFKCK22TD3N84814NSJJ9W', '2026-10-08T07:08:00Z', '2026-10-08T07:43:00Z', 35, 'critical', 'LLM Gateway service interruption')
+  const archive = (): PatchableArchive => ({
+    period: '2026-10',
+    services: {
+      langsmith: {
+        incidents: 3, monthlyScore: 81, ...NEIGHBOUR_FIELDS,
+        incidentList: [
+          OTHER,
+          row(LATE, '2026-10-12T05:42:35.144Z', '2026-10-12T06:10:18.76Z', 28, 'major', 'Seeing some issues logging into the application'),
+          row(SHORT, '2026-10-29T19:56:00Z', '2026-10-29T19:58:00Z', 2, 'major', 'Increased latency and 500 rate'),
+        ],
+      },
+      together: { incidents: 1, incidentList: [feed('x', '2026-10-02T00:00:00.000Z')] },
+    },
+  })
+  const rowsOf = (a: PatchableArchive) => a.services!.langsmith.incidentList as MonthlyIncidentEntry[]
+
+  it('reads each saved page by the id in its file name', () => {
+    const { timelines, refusals } = timelinesFromDetailPages(pages())
+    expect(refusals).toEqual([])
+    expect(Object.keys(timelines).sort()).toEqual([LATE, SHORT])
+    expect(timelines[LATE].map((e) => [e.stage, e.at])).toEqual([
+      ['investigating', '2026-10-12T05:42:35.144Z'],
+      ['monitoring', '2026-10-12T06:10:18.76Z'],
+      ['resolved', '2026-10-14T16:02:32.123Z'],
+    ])
+    expect(timelines[SHORT]).toHaveLength(1)
+  })
+
+  it('refuses a page whose name carries no id, two ids, a repeated id, or an id the page does not hold', () => {
+    const html = pages()[1].html
+    const { timelines, refusals } = timelinesFromDetailPages([
+      { name: 'langsmith-incident.html', html },
+      { name: `${SHORT}-${LATE}.html`, html },
+      { name: `${SHORT}.html`, html },
+      { name: `again-${SHORT}.html`, html },
+      { name: `${LATE}.html`, html },
+    ])
+    expect(Object.keys(timelines)).toEqual([SHORT])
+    expect(refusals).toEqual([
+      'langsmith-incident.html: the file name carries 0 incident ids, not 1',
+      `${SHORT}-${LATE}.html: the file name carries 2 incident ids, not 1`,
+      `again-${SHORT}.html: a second page for ${SHORT}`,
+      `${LATE}.html: the page does not hold incident ${LATE}`,
+    ])
+  })
+
+  it('writes the accumulator\'s compact timeline on the named rows and changes nothing else', () => {
+    const before = archive()
+    const { timelines } = timelinesFromDetailPages(pages())
+    const plan = planTimelineBackfill(before, 'langsmith', timelines)
+    expect(before).toEqual(archive())
+    expect(plan.refusals).toEqual([])
+    expect(plan.filled).toEqual([{ id: LATE, entries: 3 }, { id: SHORT, entries: 1 }])
+    const rows = rowsOf(plan.archive!)
+    expect(rows[1].timeline).toEqual(compactTimeline({ timeline: timelines[LATE] }))
+    expect(rows[1].timeline!.map((e) => [e.stage, e.at, !!e.text])).toEqual([
+      ['investigating', '2026-10-12T05:42:35.144Z', true],
+      ['monitoring', '2026-10-12T06:10:18.76Z', false],
+      ['resolved', '2026-10-14T16:02:32.123Z', false],
+    ])
+    expect(rows[2].timeline).toEqual(compactTimeline({ timeline: timelines[SHORT] }))
+    expect(rows[0]).toEqual(OTHER)
+    for (const r of rows) delete r.timeline
+    expect(plan.archive).toEqual(archive())
+  })
+
+  it('refuses the whole run when one row is missing, derived or already has a timeline', () => {
+    const { timelines } = timelinesFromDetailPages(pages())
+    const missing = archive()
+    rowsOf(missing).splice(2, 1)
+    const untouched = structuredClone(missing)
+    expect(planTimelineBackfill(missing, 'langsmith', timelines)).toEqual({
+      archive: null, filled: [], refusals: [`langsmith: ${SHORT} is not in the archive`],
+    })
+    expect(missing).toEqual(untouched)
+    const filled = archive()
+    rowsOf(filled)[2].timeline = [{ at: '2026-10-29T19:58:00Z', stage: 'resolved' }]
+    expect(planTimelineBackfill(filled, 'langsmith', timelines).refusals).toEqual([`langsmith: ${SHORT} already has a timeline`])
+    const synthesized = archive()
+    rowsOf(synthesized)[1].derived = 'status_history'
+    expect(planTimelineBackfill(synthesized, 'langsmith', timelines).refusals).toEqual([`langsmith: ${LATE} yields no timeline`])
+    expect(planTimelineBackfill(archive(), 'langfuse', timelines).refusals).toEqual(['langfuse: no incident list in the archive'])
+    expect(planTimelineBackfill(archive(), 'langsmith', {}).refusals).toEqual(['langsmith: no timelines to write'])
+  })
+
 })

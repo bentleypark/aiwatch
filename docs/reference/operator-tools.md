@@ -136,6 +136,13 @@ entry (each url with its advisory's own publication date) and run
 section does not reproduce or if a listed entry was detected within 7 days of its publication. `security:monthly`
 expires 60 days after its last write, so this works only while that key exists. It never writes KV.
 
+**To fill the update timeline of rows archived without one (#2140)**, save each incident's incident.io
+detail page (one `.html` per incident, its id in the file name) and run
+`npx tsx scripts/patch-archive-derived-dupes.ts --period YYYY-MM --timeline-backfill <id> --source-dir <dir>`.
+It writes each named row's `timeline` with the accumulator's `compactTimeline` and nothing else, and refuses the
+run if a row is missing, derived or already has a timeline. It never writes KV. After applying it, re-sync the
+month's `_data/YYYY-MM.json` in aiwatch-reports (`scripts/fetch-archive.sh YYYY-MM`), or its nightly archive check fails.
+
 ### The rebuild refuses when it would hold less than what is stored (#1260)
 
 `archive:monthly:{YYYY-MM}` has no TTL because nothing else holds a month's per-service figures — but every

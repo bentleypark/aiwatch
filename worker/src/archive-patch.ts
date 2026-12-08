@@ -17,7 +17,7 @@
 // come back identical is refused rather than guessed at, exactly as `patch-archive-automonitor.mjs`
 // (#1210) refuses a service it cannot account for. A service with no collision is never rewritten, so
 // it is never reproduced either — step 2's `diff` is what shows the operator that untouched remainder.
-import { aggregateIncidentDurations, archiveFollowThrough, averageResolutionMin, computeMonthlyScore, mergeCompactTimelines, parseDurationMin, summarizeSecurityAlerts } from './monthly-archive'
+import { aggregateIncidentDurations, archiveFollowThrough, averageResolutionMin, compactTimeline, computeMonthlyScore, mergeCompactTimelines, parseDurationMin, summarizeSecurityAlerts } from './monthly-archive'
 import type { CompactTimelineEntry, DegradationEvent, DegradationFollowThrough, MonthlyIncidentEntry, MonthlySecurityEntry, MonthlySecuritySummary } from './monthly-archive'
 import { isPubliclyVerifiedAlert, STALE_PUBLICATION_MS } from './security-monitor'
 import { derivedDayAlreadyBankedFromFeed } from './monthly-archive'
@@ -25,7 +25,8 @@ import { resolveProbeId } from './probe'
 import { SERVICES } from './services'
 import { isSuppressedByIdTitle, type SuppressionEntry } from './suppression'
 export { normalizeSuppressionsCounted, SUPPRESSIONS_KEY } from './suppression'
-import type { Incident, ProbeSummary } from './types'
+import type { Incident, ProbeSummary, TimelineEntry } from './types'
+import { parseIncidentIoDetailUpdates } from './parsers/incident-io'
 import type { AIWatchScore } from './score'
 import { formatDuration } from './utils'
 
@@ -814,4 +815,54 @@ export function planSecurityPatch(
     security: { ...after, topFindings: after.topFindings.map((f) => (timelines.has(f.url) ? { ...f, timeline: timelines.get(f.url) } : f)) },
     refusals: [],
   }
+}
+
+/**
+ * #2140 — the updates of each saved incident.io detail page, keyed by the incident id in its file name.
+ * A page whose name carries no single id, or that does not hold that incident's updates, is refused.
+ */
+export function timelinesFromDetailPages(pages: { name: string; html: string }[]): { timelines: Record<string, TimelineEntry[]>; refusals: string[] } {
+  const timelines: Record<string, TimelineEntry[]> = {}
+  const refusals: string[] = []
+  for (const { name, html } of pages) {
+    const ids = name.match(/(?<![0-9A-Z])[0-9A-HJKMNP-TV-Z]{26}(?![0-9A-Z])/g) ?? []
+    if (ids.length !== 1) { refusals.push(`${name}: the file name carries ${ids.length} incident ids, not 1`); continue }
+    const id = ids[0]
+    if (timelines[id]) { refusals.push(`${name}: a second page for ${id}`); continue }
+    const updates = parseIncidentIoDetailUpdates(html, id)
+    if (!updates) { refusals.push(`${name}: the page does not hold incident ${id}`); continue }
+    timelines[id] = updates
+  }
+  return { timelines, refusals }
+}
+
+/**
+ * #2140 — write the compact `timeline` of stored rows that were archived without one, built by the
+ * accumulator's own `compactTimeline`, on a copy of the archive. Refuses the run if a row is missing,
+ * derived or already has a timeline.
+ */
+export function planTimelineBackfill(
+  archive: PatchableArchive,
+  service: string,
+  timelines: Record<string, TimelineEntry[]>,
+): { archive: PatchableArchive | null; filled: { id: string; entries: number }[]; refusals: string[] } {
+  const refusals: string[] = []
+  const list = archive.services?.[service]?.incidentList
+  const ids = Object.keys(timelines)
+  if (!Array.isArray(list)) return { archive: null, filled: [], refusals: [`${service}: no incident list in the archive`] }
+  if (ids.length === 0) return { archive: null, filled: [], refusals: [`${service}: no timelines to write`] }
+  const next = structuredClone(archive)
+  const rows = next.services![service].incidentList as MonthlyIncidentEntry[]
+  const filled: { id: string; entries: number }[] = []
+  for (const id of ids) {
+    const row = rows.find((r) => r.id === id)
+    if (!row) { refusals.push(`${service}: ${id} is not in the archive`); continue }
+    if (row.timeline?.length) { refusals.push(`${service}: ${id} already has a timeline`); continue }
+    const timeline = compactTimeline({ timeline: timelines[id], derived: row.derived })
+    if (!timeline) { refusals.push(`${service}: ${id} yields no timeline`); continue }
+    row.timeline = timeline
+    filled.push({ id, entries: timeline.length })
+  }
+  if (refusals.length) return { archive: null, filled: [], refusals }
+  return { archive: next, filled, refusals: [] }
 }
