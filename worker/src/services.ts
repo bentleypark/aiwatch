@@ -33,7 +33,7 @@ import {
 } from './parsers/aistudio'
 import { parseInstatusIncidentsResult, type InstatusParseFailure, parseInstatusUptime, parseInstatusReportedUptime, parseInstatusUptimeDays, parseInstatusComponents } from './parsers/instatus'
 import { parseRssIncidents, parseXaiRssIncidents, type BetterStackIndex, parseBetterStackStatus, parseBetterStackUptime, parseBetterStackUptimeWindowDays, parseBetterStackReportedUptime, parseBetterStackDailyImpact, parseBetterStackDowntimeIncidents, parseBetterStackResolvedIds, betterStackResourceNames, resolveBetterStackTimeZone, zonedDayOf, parseBetterStackMaintenanceIds, parseBetterStackScheduledMaintenances, parseBetterStackPartialCount, parseBetterStackComponents, withoutDeniedBetterStackResources } from './parsers/betterstack'
-import { parseAwsRssIncidentsResult, parseAwsHealthEventsResult, parseAwsRegionHealth, decodeAwsHealthJson, deriveAwsStatus } from './parsers/aws'
+import { mergeSameIdIncidents, parseAwsRssIncidentsResult, parseAwsHealthEventsResult, parseAwsRegionHealth, decodeAwsHealthJson, deriveAwsStatus } from './parsers/aws'
 import { parseCloudflareStatusSummary } from './parsers/cloudflare-status'
 import { parseDatadogStatusPage, parseDatadogScheduledMaintenances } from './parsers/datadog'
 import { mergeXaiRegionalIncidents, mergeXaiGrokSurfaceIncidents } from './xai-regions'
@@ -3615,7 +3615,7 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
         // every other Azure service's entries first: during a broad Azure event — exactly when ours is
         // most likely to be affected — an ONGOING incident was pushed past the cap by newer sibling
         // entries and silently un-published itself mid-outage.
-        const ours = filterIncidents(parsed.incidents, config)
+        const ours = mergeSameIdIncidents(filterIncidents(parsed.incidents, config))
         // The cap is a DISPLAY bound. `deriveAwsStatus` reads the unsliced list, because the feed is
         // newest-first and nothing sorts unresolved entries up: deriving from the slice would
         // reintroduce the same silent un-publish, needing 20 newer incidents of our own instead of 20

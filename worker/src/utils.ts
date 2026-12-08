@@ -5,6 +5,10 @@ import { isUnreadableStatus } from './status-verdict'
 
 const IMPACT_RANK: Record<string, number> = { critical: 3, major: 2, minor: 1 }
 
+export function worseImpact(a: Incident['impact'], b: Incident['impact']): Incident['impact'] {
+  return (IMPACT_RANK[b ?? ''] ?? 0) > (IMPACT_RANK[a ?? ''] ?? 0) ? b : a
+}
+
 /** Worst impact among a service's UNRESOLVED incidents, or null if none. */
 export function worstUnresolvedImpact(
   incidents: Incident[] | undefined,
