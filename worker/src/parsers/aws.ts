@@ -1,7 +1,7 @@
 // AWS Health Dashboard RSS Parser — for Amazon Bedrock
 
 import type { Incident, TimelineEntry } from '../types'
-import { formatDuration, isNonReliabilityAdvisory } from '../utils'
+import { formatDuration, isNonReliabilityAdvisory, worseImpact } from '../utils'
 
 function decodeXmlEntities(text: string): string {
   return text
@@ -307,9 +307,10 @@ export function parseAwsRssIncidentsResult(xml: string): AwsRssParseResult {
 }
 
 /**
- * Parse AWS Health Dashboard RSS feed into normalized Incidents.
+ * Parse the Azure status RSS feed into normalized Incidents.
  * Empty RSS (no <item> elements) = operational (returns []).
- * Each <item> is treated as a separate incident (AWS does not use guid grouping).
+ * #1664 — keyed by pubDate, not guid: Azure's guid is a slug of the item title, so a retitled update
+ * would become a new incident, while pubDate stayed fixed across the 2026-09-29 event's three titles.
  *
  * Not exported (#1212): `[]` from here is ambiguous, so callers go through
  * `parseAwsRssIncidentsResult`, which decides whether the body was a feed in the first place.
@@ -324,7 +325,6 @@ function parseAwsRssIncidents(items: readonly string[]): Incident[] {
     const title = decodeXmlEntities(stripCdata(item.match(/<title>([\s\S]*?)<\/title>/)?.[1] ?? ''))
     const desc = decodeXmlEntities(stripCdata(item.match(/<description>([\s\S]*?)<\/description>/)?.[1] ?? ''))
     const pubDate = item.match(/<pubDate>(.*?)<\/pubDate>/)?.[1] ?? ''
-    const guid = item.match(/<guid[^>]*>(.*?)<\/guid>/)?.[1] ?? ''
 
     if (!title || !isValidDate(pubDate)) continue
 
@@ -342,7 +342,7 @@ function parseAwsRssIncidents(items: readonly string[]): Incident[] {
     const duration = status === 'resolved' ? formatDuration(new Date(pubDate), new Date(pubDate)) : null
 
     incidents.push({
-      id: guid || `aws-${new Date(pubDate).getTime()}`,
+      id: `aws-${new Date(pubDate).getTime()}`,
       title,
       status,
       impact,
@@ -356,4 +356,19 @@ function parseAwsRssIncidents(items: readonly string[]): Incident[] {
   }
 
   return incidents
+}
+
+/** #1664 — collapse incidents sharing an id into the first one, keeping each distinct timeline entry.
+ *  Called after the keyword filter, so an unrelated item with the same pubDate cannot absorb ours. */
+export function mergeSameIdIncidents(incidents: Incident[]): Incident[] {
+  const byId = new Map<string, Incident>()
+  for (const inc of incidents) {
+    const kept = byId.get(inc.id)
+    if (!kept) { byId.set(inc.id, { ...inc, timeline: [...inc.timeline] }); continue }
+    kept.impact = worseImpact(kept.impact, inc.impact)
+    for (const e of inc.timeline) {
+      if (!kept.timeline.some((k) => k.text === e.text && k.at === e.at && k.stage === e.stage)) kept.timeline.push(e)
+    }
+  }
+  return [...byId.values()]
 }
