@@ -3203,7 +3203,7 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
         filtered = includeUntaggedIncidents(filtered, incidents, config, breakdownComponents ?? [], summaryData.status?.indicator ?? 'none')
       }
       if (config.incidentIoBaseUrl) {
-        filtered = await enrichIncidentIoText(filtered, config.incidentIoBaseUrl, pageUrls, kv, tracker)
+        filtered = await enrichIncidentIoText(filtered, config.incidentIoBaseUrl, pageUrls, kv, tracker, !!config.incidentIoGlobalPage && !config.incidentIoProxy)
       }
 
       // Compute daily impact for calendar from uptimeData HTML (Statuspage services only).
