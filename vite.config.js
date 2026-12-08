@@ -73,8 +73,7 @@ function serviceWorkerPlugin() {
       await build(serviceWorkerBuildConfig(outDir, version))
 
       // The build must fail LOUDLY if the artifact is missing, because nothing downstream would say
-      // so: `/sw.js` is not under `/assets/`, so the SPA catch-all answers it with index.html at 200
-      // `text/html` and `register()` fails its MIME check into `src/main.jsx`'s empty `.catch` — no
+      // so: a missing `/sw.js` 404s and `register()` fails into `src/main.jsx`'s empty `.catch` — no
       // red test, and the PWA is simply gone. Before #1386 this could not happen; `sw.js` was a file
       // in `public/`.
       //

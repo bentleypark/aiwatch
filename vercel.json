@@ -100,6 +100,6 @@
     { "source": "/feed.xml", "destination": "https://aiwatch-worker.p2c2kbf.workers.dev/feed.xml" },
     { "source": "/feed.xsl", "destination": "https://aiwatch-worker.p2c2kbf.workers.dev/feed.xsl" },
     { "source": "/feed/:slug", "destination": "https://aiwatch-worker.p2c2kbf.workers.dev/feed/:slug" },
-    { "source": "/((?!assets/).*)", "destination": "/index.html" }
+    { "source": "/((?!assets/|api/|.*\\.[^/]*$).*)", "destination": "/index.html" }
   ]
 }

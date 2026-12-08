@@ -10,7 +10,7 @@
 // longer claims it. The response itself needs one HTTP check against the deployment; #1386 carries
 // it as a production-gated line.
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 
@@ -38,10 +38,39 @@ describe('SPA catch-all rewrite', () => {
     }
   })
 
+  it('does not answer for an API path or a file-like path (#2138)', () => {
+    const re = new RegExp(`^${catchAll!.source}$`)
+    for (const path of [
+      '/api/v1/status',
+      '/llms-full.txt',
+      '/methodology.md',
+    ]) {
+      expect(re.test(path), `${path} would be rewritten to the SPA shell instead of 404`).toBe(false)
+    }
+  })
+
   it('still answers for the SPA routes it exists for', () => {
     const re = new RegExp(`^${catchAll!.source}$`)
-    for (const path of ['/', '/anything', '/deep/link', '/assetsx']) {
+    for (const path of ['/', '/anything', '/deep/link', '/assetsx', '/apix', '/v1.2/x']) {
       expect(re.test(path), `${path} no longer reaches the SPA shell`).toBe(true)
+    }
+  })
+})
+
+describe('llms.txt site links (#2138)', () => {
+  const llms = readFileSync(join(repoRoot, 'public/llms.txt'), 'utf8')
+  const sitePaths = [...llms.matchAll(/\]\(https:\/\/ai-watch\.dev(\/[^)\s]*)\)/g)].map((m) => m[1])
+
+  it('finds the site links it checks', () => {
+    expect(sitePaths.length).toBeGreaterThan(5)
+  })
+
+  it('each one is served by a static file, an explicit rewrite or the dashboard root', () => {
+    const explicit = new Set(vercelConfig.rewrites.filter((r) => r !== catchAll).map((r) => r.source))
+    for (const path of sitePaths) {
+      const served =
+        path === '/' || explicit.has(path) || existsSync(join(repoRoot, 'public', path.slice(1)))
+      expect(served, `${path} in llms.txt falls through to the SPA shell`).toBe(true)
     }
   })
 })
