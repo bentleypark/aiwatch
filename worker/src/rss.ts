@@ -14,7 +14,7 @@ import { formatRecoveryDisplay } from './ai-analysis'
 import { recoveryBaselineText, type RecoveryBaseline } from './recovery-baseline-text'
 import { appendStatusHint, appendUtm, isNonReliabilityAdvisory, isResolvedWithoutEnd, formatDuration, severityEmoji, impactLabel } from './utils'
 import { durationMinOf, predictedVsActualText, resolvedAtOf, scoringBaselineHours } from './incident-history'
-import { withdrawalHold, liveIncidentIds, republishedIncidentIds, type WithdrawnIncident } from './withdrawn'
+import { withdrawalHold, pagePresence, republishedIncidentIds, type WithdrawnIncident } from './withdrawn'
 import { pageIncidents } from './incident-presence'
 
 const SITE = 'https://ai-watch.dev'
@@ -705,8 +705,8 @@ export function buildFeedWithMeta(
   // mass-deleting announced incidents could push every running outage out of the feed — the same
   // starvation the Discord half avoids by ordering withdrawals last. A retraction is never more
   // urgent than a live outage; the surplus stays in the roster and lands on a later poll.
-  const liveIds = liveIncidentIds(services)
-  const republishedIds = republishedIncidentIds(withdrawn ?? [], liveIds)
+  const presence = pagePresence(services)
+  const republishedIds = republishedIncidentIds(withdrawn ?? [], presence.ids)
   let withdrawalItems = 0
   for (const w of withdrawn ?? []) {
     const svc = sources.find((s) => s.id === w.svcId)
@@ -717,7 +717,7 @@ export function buildFeedWithMeta(
     // source we could not read). Silent here on purpose, unlike the cron: this runs once per POLL
     // per subscriber, so a line would be unbounded in traffic while conveying one bit of state —
     // the cron logs the same hold every 5 minutes, which is where an operator would look.
-    if (withdrawalHold(w.incId, svc, liveIds)) continue
+    if (withdrawalHold(w.incId, svc, presence)) continue
     if (withdrawalItems >= MAX_WITHDRAWAL_ITEMS) continue
     withdrawalItems++
     items.push({

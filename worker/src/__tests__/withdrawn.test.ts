@@ -21,6 +21,7 @@ import {
   appendWithdrawn,
   withdrawalHold,
   liveIncidentIds,
+  pagePresence,
   shouldRefreshWithdrawnKey,
   refreshWithdrawnKey,
   WITHDRAWN_KEY,
@@ -399,11 +400,11 @@ describe('accumulateIncidentsOnlyIfChanged → tombstone wiring (#1106)', () => 
 // ── The hold gate — the #975 prune's own motivating case ────────────────────
 
 describe('withdrawalHold (#1106)', () => {
-  const NONE = new Set<string>()
+  const NONE = pagePresence([])
 
   it('holds when the provider re-published under the SAME id', () => {
     const relisted = svc('mistral', [inc('aud-1', TOMB.startedAt)], { status: 'down' })
-    expect(withdrawalHold('aud-1', relisted, liveIncidentIds([relisted]))).toBe('republished-same-id')
+    expect(withdrawalHold('aud-1', relisted, pagePresence([relisted]))).toBe('republished-same-id')
   })
 
   // One incident id routinely spans surfaces (Anthropic publishes one for Claude API / claude.ai /
@@ -413,7 +414,7 @@ describe('withdrawalHold (#1106)', () => {
   it('holds when the id is live on ANOTHER service, even though this one is clean', () => {
     const gone = svc('claudeai', [], { name: 'claude.ai', status: 'operational' })
     const stillLive = svc('mistral', [inc('aud-1', TOMB.startedAt)], { status: 'down' })
-    expect(withdrawalHold('aud-1', gone, liveIncidentIds([gone, stillLive]))).toBe('republished-same-id')
+    expect(withdrawalHold('aud-1', gone, pagePresence([gone, stillLive]))).toBe('republished-same-id')
   })
 
   // Pinecone (#975's own example): `xqp5fkvlyg6t` deleted and re-published as `m3wrr6csl9jm` with a
@@ -421,7 +422,7 @@ describe('withdrawalHold (#1106)', () => {
   // withdrawal here would claim the provider retracted an outage that is still running.
   it('holds while ANY unresolved incident runs — the delete-and-republish-under-a-NEW-id shape', () => {
     const replaced = svc('pinecone', [inc('m3wrr6csl9jm', '2026-07-17T07:00:00Z')], { status: 'down' })
-    expect(withdrawalHold('xqp5fkvlyg6t', replaced, liveIncidentIds([replaced]))).toBe('incident-running')
+    expect(withdrawalHold('xqp5fkvlyg6t', replaced, pagePresence([replaced]))).toBe('incident-running')
   })
 
   // #1384 — round-9 review repro. A `retainedBridge` entry (services.ts
@@ -432,13 +433,13 @@ describe('withdrawalHold (#1106)', () => {
   it('does NOT hold on a stale retainedBridge ghost — an unrelated withdrawal must still go out', () => {
     const ghost = { ...inc('legacy-ghost', '2026-08-01T00:00:00Z'), retainedBridge: true as const }
     const replicate = svc('replicate', [ghost], { status: 'operational' })
-    expect(withdrawalHold('some-other-withdrawn-id', replicate, liveIncidentIds([replicate]))).toBeNull()
+    expect(withdrawalHold('some-other-withdrawn-id', replicate, pagePresence([replicate]))).toBeNull()
   })
 
   it('CONTROL — the same ghost, without the tag, correctly holds (proves the tag is load-bearing)', () => {
     const notTagged = inc('legacy-ghost', '2026-08-01T00:00:00Z')
     const replicate = svc('replicate', [notTagged], { status: 'operational' })
-    expect(withdrawalHold('some-other-withdrawn-id', replicate, liveIncidentIds([replicate]))).toBe('incident-running')
+    expect(withdrawalHold('some-other-withdrawn-id', replicate, pagePresence([replicate]))).toBe('incident-running')
   })
 
   // The prune's OTHER documented residual: a still-open incident retitled out of filterIncidents
@@ -455,12 +456,40 @@ describe('withdrawalHold (#1106)', () => {
     expect(withdrawalHold('aud-1', undefined, NONE)).toBe('source-unreadable')
   })
 
+  // #2151 — grokbot and cursor read one status page. A resolved id still on cursor's list holds
+  // grokbot's notice; a cycle whose incidents.json failed leaves both on the active-only list.
+  it('holds when this cycle read only the active-only list — the #2151 cycle', () => {
+    const resolvedOnCursor = svc('cursor', [inc('ps_45bb', TOMB.startedAt, 'resolved')], { status: 'operational' })
+    const grokbot = svc('grokbot', [], { status: 'operational' })
+    expect(withdrawalHold('ps_45bb', grokbot, pagePresence([grokbot, resolvedOnCursor]))).toBe('republished-same-id')
+
+    const cursorActiveOnly = svc('cursor', [], { status: 'operational', liveIncidentsActiveOnly: true })
+    const grokbotActiveOnly = svc('grokbot', [], { status: 'operational', liveIncidentsActiveOnly: true })
+    expect(withdrawalHold('ps_45bb', grokbotActiveOnly, pagePresence([grokbotActiveOnly, cursorActiveOnly]))).toBe('source-unreadable')
+  })
+
+  it('holds when only a service on the same page read the active-only list', () => {
+    const grokbot = svc('grokbot', [], { status: 'operational' })
+    const cursorActiveOnly = svc('cursor', [], { status: 'operational', liveIncidentsActiveOnly: true })
+    expect(withdrawalHold('ps_45bb', grokbot, pagePresence([grokbot, cursorActiveOnly]))).toBe('source-unreadable')
+  })
+
+  it('does not hold on an active-only list from a different status page', () => {
+    const grokbot = svc('grokbot', [], { status: 'operational' })
+    const mistralActiveOnly = svc('mistral', [], { status: 'operational', liveIncidentsActiveOnly: true })
+    expect(withdrawalHold('ps_45bb', grokbot, pagePresence([grokbot, mistralActiveOnly]))).toBeNull()
+  })
+
+  it('holds when the incident list is a stale mirror', () => {
+    expect(withdrawalHold('aud-1', svc('mistral', [], { status: 'operational', incidentSourceStale: true }), NONE)).toBe('source-unreadable')
+  })
+
   // The other direction: #1106's evidencing case must still announce. Every surviving Mistral
   // incident was RESOLVED (Conversations 10m, Batch, Vibe) and the service was operational.
   it('announces when the service is operational and every surviving incident is resolved — the Mistral case', () => {
     const surviving = [inc('conv-1', '2026-07-17T08:03:00Z', 'resolved'), inc('batch-1', '2026-07-16T00:00:00Z', 'resolved')]
     const mistral = svc('mistral', surviving, { status: 'operational' })
-    expect(withdrawalHold('aud-1', mistral, liveIncidentIds([mistral]))).toBeNull()
+    expect(withdrawalHold('aud-1', mistral, pagePresence([mistral]))).toBeNull()
     expect(withdrawalHold('aud-1', svc('mistral', [], { status: 'operational' }), NONE)).toBeNull()
   })
 })
@@ -498,6 +527,16 @@ describe('buildWithdrawalAlerts (#1106)', () => {
       expect(buildWithdrawalAlerts([TOMB], new Set(['aud-1']), live, (_w, r) => holds.push(r))).toEqual([])
       expect(holds).toEqual([reason]) // the drop is reported, with its cause
     }
+  })
+
+  it('emits NOTHING when a service on the same status page read only the active-only list (#2151)', () => {
+    const tomb = { ...TOMB, svcId: 'grokbot' }
+    const page = [svc('grokbot', [], { status: 'operational' }), svc('cursor', [], { status: 'operational', liveIncidentsActiveOnly: true })]
+    const holds: string[] = []
+    expect(buildWithdrawalAlerts([tomb], new Set(['aud-1']), page, (_w, r) => holds.push(r))).toEqual([])
+    expect(holds).toEqual(['source-unreadable'])
+    const readable = [svc('grokbot', [], { status: 'operational' }), svc('cursor', [], { status: 'operational' })]
+    expect(buildWithdrawalAlerts([tomb], new Set(['aud-1']), readable, () => {})).toHaveLength(1)
   })
 
   it('groups a multi-surface incident into ONE alert, titled by the shared provider', () => {
@@ -665,6 +704,16 @@ describe('RSS withdrawal item (#1106)', () => {
   it('is suppressed while an unrelated outage is running on the service (delete-and-republish shape)', () => {
     const busy = [svc('mistral', [inc('other-1', '2026-07-21T08:00:00Z')], { status: 'down' })]
     expect(feed({ services: busy, servedActive: new Set(['aud-1', 'other-1']) })).not.toContain(':withdrawn')
+  })
+
+  it('is suppressed when a service on the same status page read only the active-only list (#2151)', () => {
+    const page = [svc('grokbot', [], { status: 'operational' }), svc('cursor', [], { status: 'operational', liveIncidentsActiveOnly: true })]
+    const xml = buildRssFeed(page, { scope: 'all' }, new Date('2026-07-21T12:00:00Z'), undefined, undefined,
+      served, [{ ...TOMB, svcId: 'grokbot' }])
+    expect(xml).not.toContain(':withdrawn')
+    const readable = [svc('grokbot', [], { status: 'operational' }), svc('cursor', [], { status: 'operational' })]
+    expect(buildRssFeed(readable, { scope: 'all' }, new Date('2026-07-21T12:00:00Z'), undefined, undefined,
+      served, [{ ...TOMB, svcId: 'grokbot' }])).toContain('aiwatch:grokbot:aud-1:withdrawn')
   })
 
   it('is suppressed on a cycle where the status source could not be read', () => {

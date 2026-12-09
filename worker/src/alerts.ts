@@ -33,7 +33,7 @@ import { SERVICE_ID_TO_SLUG, FAMILY_GROUPS } from '../../api/_is-down/slug-map'
 import type { ServiceStatus } from './services'
 import type { Incident } from './types'
 import { pageIncidents } from './incident-presence'
-import { withdrawalHold, liveIncidentIds, republishedIncidentIds, type WithdrawalHold, type WithdrawnIncident } from './withdrawn'
+import { withdrawalHold, pagePresence, republishedIncidentIds, type WithdrawalHold, type WithdrawnIncident } from './withdrawn'
 
 // #283: Discord alert flap suppression for BetterStack auto-recovery noise.
 // BetterStack-backed feeds emit paired "<model> — down" / "<model> — recovered" incidents
@@ -785,8 +785,8 @@ export function buildWithdrawalAlerts(
   // than let it default to silence. Pass a no-op only where silence is deliberate.
   onHold: (w: WithdrawnIncident, reason: NonNullable<WithdrawalHold>) => void,
 ): AlertCandidate[] {
-  const liveIds = liveIncidentIds(services)
-  const republishedIds = republishedIncidentIds(withdrawn, liveIds)
+  const presence = pagePresence(services)
+  const republishedIds = republishedIncidentIds(withdrawn, presence.ids)
   const grouped = new Map<string, { names: string[]; ids: string[]; title: string; providers: string[] }>()
   for (const w of withdrawn) {
     if (!announcedIncIds.has(w.incId)) continue
@@ -801,7 +801,7 @@ export function buildWithdrawalAlerts(
     // That is deliberate: an absent service is not only a rename/removal, it is also an ordinary
     // whole-fetch failure (see `prunePhantomIncidents`, which treats the two identically) — and
     // announcing a retraction from a state we could not read is the fabrication this module refuses.
-    const hold = withdrawalHold(w.incId, svc, liveIds)
+    const hold = withdrawalHold(w.incId, svc, presence)
     if (hold || !svc) { onHold(w, hold ?? 'source-unreadable'); continue }
     const name = svc.name
     const existing = grouped.get(w.incId)
