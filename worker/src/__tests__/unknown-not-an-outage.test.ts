@@ -7,7 +7,7 @@ import { buildGroupedFallbackText } from '../fallback'
 import { badgeStatusColor } from '../badge'
 import { isReadSuspect } from '../services'
 import { shouldSurfaceReports, REPORT_DISPLAY_MIN } from '../report'
-import { withdrawalHold } from '../withdrawn'
+import { pagePresence, withdrawalHold } from '../withdrawn'
 import { buildExtClaudePayload, type ScoredService } from '../ext-claude'
 import type { ServiceStatus } from '../types'
 
@@ -284,11 +284,11 @@ describe('#1233 withdrawal hold — reads the status, not only the flag', () => 
   it('holds on an unreadable source identified by STATUS alone', () => {
     // The arm exists to survive the flag being dropped; with the flag present it is a no-op, which is
     // why removing it was green. Asserted without `sourceUnknown` so only the status can satisfy it.
-    expect(withdrawalHold('aud-1', base({ status: 'unknown' }), new Set())).toBe('source-unreadable')
+    expect(withdrawalHold('aud-1', base({ status: 'unknown' }), pagePresence([]))).toBe('source-unreadable')
   })
 
   it('control: a clean operational read with no incidents does not hold', () => {
-    expect(withdrawalHold('aud-1', base({ status: 'operational' }), new Set())).toBeNull()
+    expect(withdrawalHold('aud-1', base({ status: 'operational' }), pagePresence([]))).toBeNull()
   })
 })
 
