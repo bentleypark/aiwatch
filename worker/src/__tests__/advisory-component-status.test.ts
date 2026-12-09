@@ -135,7 +135,7 @@ describe('#2105 — every consumer reads the same field', () => {
   it('the archive row stores it, keeps the worst seen, and rehydrates it', () => {
     const svc = (st?: Incident['badgeComponentStatus']) =>
       service('junie', [incident({ status: 'resolved', resolvedAt: new Date().toISOString(), ...(st ? { badgeComponentStatus: st } : {}) })])
-    const period = new Date().toISOString().slice(0, 7)
+    const period = incident().startedAt.slice(0, 7)
     let acc = accumulateMonthlyIncidents(null, [svc('partial_outage')], period, [])
     acc = accumulateMonthlyIncidents(acc, [svc('degraded_performance')], period, [])
     acc = accumulateMonthlyIncidents(acc, [svc()], period, [])
@@ -147,7 +147,7 @@ describe('#2105 — every consumer reads the same field', () => {
   it('a row first stored without the status takes it on a later run', () => {
     const svc = (st?: Incident['badgeComponentStatus']) =>
       service('junie', [incident(st ? { badgeComponentStatus: st } : {})])
-    const period = new Date().toISOString().slice(0, 7)
+    const period = incident().startedAt.slice(0, 7)
     const first = accumulateMonthlyIncidents(null, [svc()], period, [])
     expect(first.services.junie.incidents![0].badgeComponentStatus).toBeUndefined()
     const second = accumulateMonthlyIncidents(first, [svc('partial_outage')], period, [])
