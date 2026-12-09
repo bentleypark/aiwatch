@@ -3,6 +3,10 @@ import en from '../locales/en'
 
 const LOCALES = { ko, en }
 
+export function langFromBrowser(language) {
+  return typeof language === 'string' && language.toLowerCase().startsWith('ko') ? 'ko' : 'en'
+}
+
 export function t(key, lang) {
   if (LOCALES[lang] === undefined) {
     console.error(`[t] Unknown locale "${lang}" for key "${key}"`)

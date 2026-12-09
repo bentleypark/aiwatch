@@ -1,6 +1,6 @@
 import { useState, createContext, useContext, createElement } from 'react'
 import { VALID_LANGS, LANG_STORAGE_KEY } from '../utils/constants'
-import { t } from '../utils/lang'
+import { t, langFromBrowser } from '../utils/lang'
 
 const canUseStorage = (() => {
   try {
@@ -13,9 +13,7 @@ const canUseStorage = (() => {
 })()
 
 function detectBrowserLang() {
-  if (typeof navigator === 'undefined') return 'ko'
-  if (!navigator.language) return 'ko'
-  return navigator.language.startsWith('en') ? 'en' : 'ko'
+  return langFromBrowser(typeof navigator === 'undefined' ? undefined : navigator.language)
 }
 
 function readStoredLang() {
