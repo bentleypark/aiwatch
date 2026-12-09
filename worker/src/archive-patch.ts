@@ -316,6 +316,22 @@ export const ROW_REPLACEMENTS: Record<string, RowReplacement> = {
       ],
     }],
   },
+  '2026-11-langsmith': {
+    period: '2026-11',
+    service: 'langsmith',
+    source: 'https://global.status.smith.langchain.com/gcp-us/incidents/01M850K8N45Y9A6ZD8GEC76BFC read 2026-12-09: every component_impacts row full_outage, end_at 2026-11-23T20:31:47.848Z; Resolved update 2026-11-23T21:30:52Z (#1797)',
+    remove: ['01M850K8N45Y9A6ZD8GEC76BFC'],
+    add: [{
+      id: '01M850K8N45Y9A6ZD8GEC76BFC',
+      title: 'LangSmith experiencing downtime due to Postgres saturation',
+      startedAt: '2026-11-23T20:12:13.347Z',
+      resolvedAt: '2026-11-23T20:31:47.848Z',
+      impact: 'critical',
+      timeline: [
+        { at: '2026-11-23T21:30:52.000Z', stage: 'resolved' },
+      ],
+    }],
+  },
   '2026-11-xai': {
     period: '2026-11',
     service: 'xai',
