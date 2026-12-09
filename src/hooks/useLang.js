@@ -1,4 +1,4 @@
-import { useState, createContext, useContext, createElement } from 'react'
+import { useState, useEffect, createContext, useContext, createElement } from 'react'
 import { VALID_LANGS, LANG_STORAGE_KEY } from '../utils/constants'
 import { t, langFromBrowser } from '../utils/lang'
 
@@ -36,6 +36,10 @@ const LangContext = createContext(null)
 
 function useLangInternal() {
   const [lang, setLangState] = useState(readStoredLang)
+
+  useEffect(() => {
+    document.documentElement.lang = lang
+  }, [lang])
 
   function setLang(next) {
     if (!VALID_LANGS.includes(next)) return
