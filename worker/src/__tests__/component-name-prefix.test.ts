@@ -105,7 +105,7 @@ describe('#2094 the cursor card publishes component names without the provider p
     const dash = incidentOn('ps_dash', 'enterprise-dashboard', 'major_outage')
     const maint = {
       id: 'maint_ios', name: 'iOS release window', status: 'scheduled', impact: 'maintenance',
-      scheduled_for: '2026-12-09T01:00:00.000Z', scheduled_until: '2026-12-09T03:00:00.000Z',
+      scheduled_for: new Date(Date.now() - 3_600_000).toISOString(), scheduled_until: new Date(Date.now() + 3_600_000).toISOString(),
       components: COMPONENTS.filter((c) => c.id === 'cursor-ios'), incident_updates: [],
     }
     const svc = await fetchCursor({ 'enterprise-dashboard': 'major_outage' }, [dash], [maint])

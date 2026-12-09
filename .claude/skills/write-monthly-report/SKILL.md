@@ -93,7 +93,7 @@ Heed both; they exist precisely because a prose rule gets only probabilistic com
    title wording and on the issue's creation date, so a move found the following month is missed.
 
 2. **Fill the hand-authored sections** — everything the generator leaves as a placeholder/AUTO-DRAFT:
-   - **Summary** (EN bullets: Most reliable / Riskiest / High incident count / Watch out) **AND the KO
+   - **Summary** (EN bullets: Most reliable / Riskiest / Watch out) **AND the KO
      `<details>` mirror** — keep both in lockstep.
      **Watch out** carries a figure in this month's tables that a reader would misread, and why: 2026-06
      through 2026-09 each used it that way (an advisory counted as downtime, one event published against
