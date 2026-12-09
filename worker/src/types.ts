@@ -186,9 +186,11 @@ export interface ServiceStatus {
   // #1828 — ids of `referenceIncidents` the fetch pipeline would have counted. Read and removed by
   // `holdReferenceClassification`.
   referenceCountable?: string[]
-  // #1614 — the oldest page-wide row of a capped Statuspage-compatible `incidents.json`
+  // #1614 — the depth of a capped Statuspage-compatible `incidents.json`
   // (`cappedFeedDepthStart`). Absent when the feed returned its whole history.
   feedDepthStart?: string
+  // #1618 — `feedRowIdsBeforeDepth`.
+  feedRowsBeforeDepth?: string[]
   // #1618 — `cappedFeedDepthGap`.
   feedDepthGap?: FeedDepthGap
   // #1406 — `aistudioHistoryStart`, then `carryForwardIncidentHistoryStart`.

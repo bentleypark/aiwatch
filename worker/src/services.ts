@@ -3029,10 +3029,12 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
       let incidents: Incident[] = []
       let feedDepthStart: string | undefined
       let feedDepthGap: FeedDepthGap | undefined
+      let feedRowsBeforeDepth: string[] = []
       const pageUrls = new Map<string, string>()
       if (rawIncData) {
         incidents = parseIncidents(rawIncData)
         feedDepthStart = cappedFeedDepthStart(rawIncData.incidents ?? [])
+        feedRowsBeforeDepth = feedRowIdsBeforeDepth(rawIncData.incidents ?? [], feedDepthStart)
         feedDepthGap = cappedFeedDepthGap(rawIncData.incidents ?? [], Date.now())
         // Build shortlink map: incidentId → detail page URL (used by enrichIncidentIoText)
         for (const inc of rawIncData.incidents ?? []) {
@@ -3475,6 +3477,7 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
         ...(referenceComponents.length > 0 ? { referenceComponents } : {}),
         ...(liveIncidentsActiveOnly ? { liveIncidentsActiveOnly: true as const } : {}),
         ...(feedDepthStart ? { feedDepthStart } : {}),
+        ...(feedRowsBeforeDepth.length > 0 ? { feedRowsBeforeDepth } : {}),
         ...(feedDepthGap ? { feedDepthGap } : {}),
         ...(components.length > 0 ? { components: stripComponentPrefix(components, config.componentNamePrefix) } : {}),
         ...(dailyImpact && Object.keys(dailyImpact).length > 0 ? { dailyImpact, dailyImpactComplete } : {}),
@@ -4588,11 +4591,24 @@ export function mergeRetainedIncidentHistory(live: Incident[], retained: Monthly
 export const STATUSPAGE_INCIDENTS_MIN_CAP = 25
 
 /** #1614 — how far back a capped `incidents.json` reaches, page-wide (before any per-service filter).
- *  undefined when the list is below the cap, so nothing past it is missing. */
-export function cappedFeedDepthStart(rows: ReadonlyArray<{ created_at?: string }>): string | undefined {
+ *  undefined when the list is below the cap, so nothing past it is missing.
+ *  #1618 — the oldest `updated_at` when the rows are in `updated_at` order and out of `created_at`
+ *  order; otherwise the oldest `created_at`. */
+export function cappedFeedDepthStart(rows: ReadonlyArray<{ created_at?: string; updated_at?: string }>): string | undefined {
   if (rows.length < STATUSPAGE_INCIDENTS_MIN_CAP) return undefined
-  const times = rows.map((r) => Date.parse(r.created_at ?? '')).filter((t) => Number.isFinite(t))
-  return times.length > 0 ? new Date(Math.min(...times)).toISOString() : undefined
+  const created = rows.map((r) => Date.parse(r.created_at ?? ''))
+  const updated = rows.map((r) => Date.parse(r.updated_at ?? ''))
+  const times = created.filter((t) => Number.isFinite(t))
+  if (times.length === 0) return undefined
+  const updatedOrdered = updated.every((t, i) => Number.isFinite(created[i]) && (i === 0 || t <= updated[i - 1]))
+    && created.some((t, i) => i > 0 && t > created[i - 1])
+  return new Date(updatedOrdered ? Math.min(...updated) : Math.min(...times)).toISOString()
+}
+
+/** #1618 — rows still in the feed that were created before its depth. */
+export function feedRowIdsBeforeDepth(rows: ReadonlyArray<{ id?: string; created_at?: string }>, feedDepthStart: string | undefined): string[] {
+  const depthMs = Date.parse(feedDepthStart ?? '')
+  return rows.filter((r) => typeof r.id === 'string' && Date.parse(r.created_at ?? '') < depthMs).map((r) => r.id as string)
 }
 
 const FEED_DEPTH_GAP_WINDOW_MS = 30 * 86_400_000
@@ -4640,11 +4656,11 @@ export async function recordFeedDepthGaps(kv: KVNamespace, services: ReadonlyArr
 
 /** #1614 — AIWatch's own resolved records older than the capped feed reaches, inside the 30-day window.
  *  Within the span the feed covers, the live array stays the authority. */
-export function incidentsBeyondFeedDepth(feedDepthStart: string | undefined, live: Incident[], recorded: MonthlyIncidentEntry[], cutoffISO: string): Incident[] {
+export function incidentsBeyondFeedDepth(feedDepthStart: string | undefined, live: Incident[], recorded: MonthlyIncidentEntry[], cutoffISO: string, feedRowIds: readonly string[] = []): Incident[] {
   if (!feedDepthStart) return []
   const depthMs = Date.parse(feedDepthStart)
   const cutoffMs = Date.parse(cutoffISO)
-  const liveIds = new Set(live.map((i) => i.id))
+  const liveIds = new Set([...live.map((i) => i.id), ...feedRowIds])
   const byId = new Map<string, Incident>()
   for (const entry of normalizeIncidentTimes(recorded)) {
     const startMs = Date.parse(entry.startedAt)
@@ -4732,7 +4748,7 @@ export async function attachRecordedIncidentHistory(services: ServiceStatus[], k
       service.incidents = mergeRetainedIncidentHistory(service.incidents, recorded, cutoffISO)
       continue
     }
-    const beyond = incidentsBeyondFeedDepth(service.feedDepthStart, service.incidents, recorded, cutoffISO)
+    const beyond = incidentsBeyondFeedDepth(service.feedDepthStart, service.incidents, recorded, cutoffISO, service.feedRowsBeforeDepth)
     if (beyond.length > 0) service.incidentsBeyondFeed = beyond
   }
 }

@@ -1,7 +1,7 @@
 // #1614 — a capped upstream feed (incidents.json = the last N rows page-wide) stops short of 30 days;
 // AIWatch's own record fills the gap for the Score, without touching the live `incidents` array.
 import { describe, it, expect, vi } from 'vitest'
-import { incidentsBeyondFeedDepth, attachRecordedIncidentHistory, downclassifyAdvisoryIncidents, cappedFeedDepthStart } from '../services'
+import { incidentsBeyondFeedDepth, attachRecordedIncidentHistory, downclassifyAdvisoryIncidents, cappedFeedDepthStart, feedRowIdsBeforeDepth } from '../services'
 import { applySuppressions } from '../suppression'
 import { scoreFor } from '../index'
 import { fetchService, fetchAllServices, SERVICES } from '../services'
@@ -38,6 +38,66 @@ describe('cappedFeedDepthStart', () => {
 
   it('is undefined below the smallest known cap: the feed returned everything it has', () => {
     expect(cappedFeedDepthStart(rows(24))).toBeUndefined()
+  })
+})
+
+describe('#1618 — cappedFeedDepthStart follows the order the feed was cut in', () => {
+  const row = (createdAgo: number, updatedAgo: number) => ({ created_at: daysAgo(createdAgo), updated_at: daysAgo(updatedAgo) })
+  const quick = (n: number) => Array.from({ length: n }, (_, k) => row(k, k - 0.01))
+  const lateUpdated = [...quick(11), row(26, 10.5), ...quick(24).slice(11)]
+
+  it('an updated_at-ordered feed is complete only back to its oldest updated_at', () => {
+    expect(lateUpdated).toHaveLength(25)
+    expect(cappedFeedDepthStart(lateUpdated)).toBe(daysAgo(23 - 0.01))
+  })
+
+  it('fills a record the late-updated row pushed out of an updated_at-ordered feed', () => {
+    const pushedOut = rec('pushed-out', 24.5)
+    expect(incidentsBeyondFeedDepth(cappedFeedDepthStart(lateUpdated), [], [pushedOut], CUTOFF).map((i) => i.id)).toEqual(['pushed-out'])
+  })
+
+  it('a creation-ordered feed with a bulk-touched tail keeps its oldest created_at', () => {
+    // status.claude.com on 2026-10-05: the oldest rows all carry one later updated_at.
+    const bulk = Array.from({ length: 25 }, (_, k) => row(k, k >= 15 ? 5 : k - 0.01))
+    expect(cappedFeedDepthStart(bulk)).toBe(daysAgo(24))
+  })
+
+  it('a feed in neither order keeps its oldest created_at', () => {
+    // status.openai.com on 2026-11-10: one adjacent pair out of updated_at order, three out of created_at order.
+    const mixed = [...lateUpdated]
+    ;[mixed[3], mixed[4]] = [mixed[4], mixed[3]]
+    expect(cappedFeedDepthStart(mixed)).toBe(daysAgo(26))
+  })
+
+  it('a feed in both orders keeps its oldest created_at', () => {
+    expect(cappedFeedDepthStart(quick(25))).toBe(daysAgo(24))
+  })
+
+  it('a row with no usable updated_at keeps the oldest created_at', () => {
+    const missing = lateUpdated.map((r, k) => (k === 5 ? { created_at: r.created_at } : r))
+    expect(cappedFeedDepthStart(missing)).toBe(daysAgo(26))
+  })
+
+  it('a row with no usable created_at keeps the oldest created_at', () => {
+    const missing = lateUpdated.map((r, k) => (k === 5 ? { updated_at: r.updated_at } : r))
+    expect(cappedFeedDepthStart(missing)).toBe(daysAgo(26))
+  })
+
+  it('rows sharing one updated_at still read as updated_at order', () => {
+    // status.turbopuffer.com on 2026-12-09: the ten oldest rows share one updated_at, out of created_at order.
+    const tied = [...quick(15), ...[20, 19, 22, 21, 24, 23, 26, 25, 28, 27].map((c) => row(c, 14.5))]
+    expect(cappedFeedDepthStart(tied)).toBe(daysAgo(14.5))
+  })
+
+  it('names the rows still in the feed that were created before its depth', () => {
+    const ids = lateUpdated.map((r, k) => ({ ...r, id: `r${k}` }))
+    expect(feedRowIdsBeforeDepth(ids, cappedFeedDepthStart(ids))).toEqual(['r11', 'r24'])
+    expect(feedRowIdsBeforeDepth(ids, undefined)).toEqual([])
+  })
+
+  it('does not fill a record whose row is still in the feed, though this service filtered it out', () => {
+    const depth = cappedFeedDepthStart(lateUpdated)
+    expect(incidentsBeyondFeedDepth(depth, [], [rec('late-edited', 26), rec('pushed-out', 24.5)], CUTOFF, ['late-edited']).map((i) => i.id)).toEqual(['pushed-out'])
   })
 })
 
@@ -98,6 +158,12 @@ describe('attachRecordedIncidentHistory', () => {
       : null) } as unknown as KVNamespace
     const services = [svc([live('a', 1)], { feedDepthStart: daysAgo(5) })]
     await attachRecordedIncidentHistory(services, kv, rollover)
+    expect(services[0].incidentsBeyondFeed?.map((i) => i.id)).toEqual(['sep-25'])
+  })
+
+  it('leaves out a record whose row is still in the page-wide feed', async () => {
+    const services = [svc([live('a', 1)], { feedDepthStart: daysAgo(21), feedRowsBeforeDepth: ['sep-23'] })]
+    await attachRecordedIncidentHistory(services, kvWith({ chatgpt: [rec('sep-25', 25), rec('sep-23', 27)] }, {}), NOW)
     expect(services[0].incidentsBeyondFeed?.map((i) => i.id)).toEqual(['sep-25'])
   })
 
@@ -170,6 +236,24 @@ describe('fetchService publishes the capped feed depth', () => {
   it('omits it when the feed returned fewer rows than any known cap', async () => {
     try {
       expect((await fetchWith(10)).feedDepthStart).toBeUndefined()
+      expect((await fetchWith(10)).feedRowsBeforeDepth).toBeUndefined()
+    } finally { vi.unstubAllGlobals(); vi.restoreAllMocks() }
+  })
+
+  it('#1618 — reads an updated_at-ordered feed to its oldest updated_at, and names the late-updated row', async () => {
+    const ordered = rows(25).map((r, k) => ({ ...r, updated_at: daysAgo(k + 0.99) }))
+    const late = { ...ordered[24], created_at: daysAgo(40), started_at: daysAgo(40) }
+    const feed = [...ordered.slice(0, 12), { ...late, updated_at: daysAgo(12.5) }, ...ordered.slice(12, 24)]
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 200 })))
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const svc = await fetchService(windsurf, {
+        summary: { status: { indicator: 'none', description: 'All Systems Operational' }, components: [], incidents: [] } as never,
+        incidents: { incidents: feed } as never,
+      } as never, undefined, {})
+      expect(svc.incidents.map((i) => i.id)).toEqual(['inc-0'])
+      expect(svc.feedDepthStart).toBe(daysAgo(24 - 0.01))
+      expect(svc.feedRowsBeforeDepth).toEqual(['inc-24', 'inc-23'])
     } finally { vi.unstubAllGlobals(); vi.restoreAllMocks() }
   })
 })
