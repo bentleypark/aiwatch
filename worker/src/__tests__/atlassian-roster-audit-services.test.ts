@@ -167,7 +167,7 @@ describe('atlassianRosterAuditServices (#1518 — the Atlassian-branch equivalen
     expect(rosterAgedInFindings(atlassianRosterEntries(comps), uptimeScopeOf(config), config.rosterAuditExclude ?? [], config.rosterAuditFixedScope ?? false, Date.parse('2026-12-01T00:00:00Z'))).toEqual([])
   })
 
-  it('claudeai: every component on status.claude.com (live 2026-10-05) is in scope or excluded — no aged-in finding', () => {
+  it('claudeai: every component on status.claude.com (live 2026-12-10) is in scope or excluded — no aged-in finding', () => {
     const claudeai = SERVICES.find((s) => s.id === 'claudeai')!
     const page = [
       { id: 'rwppv331jlwc', created_at: '2023-07-11T00:00:00Z' }, // claude.ai
@@ -176,8 +176,12 @@ describe('atlassianRosterAuditServices (#1518 — the Atlassian-branch equivalen
       { id: 'yyzkbfz2thpt', created_at: '2025-05-22T00:00:00Z' }, // Claude Code
       { id: 'bpp5gb3hpjcl', created_at: '2026-04-01T00:00:00Z' }, // Claude Cowork
       { id: '0scnb50nvy53', created_at: '2026-02-17T00:00:00Z' }, // Claude for Government
+      { id: '60k546tlxqz7', created_at: '2026-11-09T00:00:00Z' }, // Claude on Cloud Platforms (group)
+      { id: 'w14q5j51spbm', created_at: '2026-11-09T00:00:00Z' }, // Claude Platform on AWS
+      { id: '69zh8pryjjgp', created_at: '2026-11-09T00:00:00Z' }, // Claude in Microsoft Foundry
+      { id: 'csth13wtqbd6', created_at: '2026-11-09T00:00:00Z' }, // Claude Models on Google Cloud (Anthropic managed)
     ]
-    const findings = rosterAgedInFindings(atlassianRosterEntries(page), uptimeScopeOf(claudeai), claudeai.rosterAuditExclude ?? [], false, Date.parse('2026-10-05T00:00:00Z'))
+    const findings = rosterAgedInFindings(atlassianRosterEntries(page), uptimeScopeOf(claudeai), claudeai.rosterAuditExclude ?? [], false, Date.parse('2026-12-10T00:00:00Z'))
     expect(findings).toEqual([])
   })
 

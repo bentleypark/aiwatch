@@ -515,8 +515,9 @@ export const SERVICES: ServiceConfig[] = [
   // Badge/uptime worst-of over claude.ai + Claude Cowork (bpp5gb3hpjcl): Cowork is a mode of the Claude
   // desktop app this card already covers via 'claude desktop'. 'cowork' keeps a Cowork-only incident
   // visible on the card whose badge it now moves (the #379 trade-off noted on claudecode).
-  // rosterAuditExclude: API, Code (sibling cards), Console (a `claude` reference component, #1669), Government (out of scope).
-  { id: 'claudeai', name: 'claude.ai', provider: 'Anthropic', category: 'app', statusUrl: 'https://status.claude.com', apiUrl: 'https://status.claude.com/api/v2/summary.json', incidentKeywords: ['claude.ai', 'across surfaces', 'claude desktop', 'cowork'], statusComponent: 'claude.ai', statusComponentId: 'rwppv331jlwc', statusComponentIds: ['rwppv331jlwc', 'bpp5gb3hpjcl'], rosterAuditExclude: ['0qbwn08sd68x', 'k8w3r06qmzrp', 'yyzkbfz2thpt', '0scnb50nvy53'] },
+  // rosterAuditExclude: API, Code (sibling cards), Console (a `claude` reference component, #1669), Government and the
+  // Claude on Cloud Platforms group + its AWS/Foundry/Google Cloud channels (out of scope, #2156).
+  { id: 'claudeai', name: 'claude.ai', provider: 'Anthropic', category: 'app', statusUrl: 'https://status.claude.com', apiUrl: 'https://status.claude.com/api/v2/summary.json', incidentKeywords: ['claude.ai', 'across surfaces', 'claude desktop', 'cowork'], statusComponent: 'claude.ai', statusComponentId: 'rwppv331jlwc', statusComponentIds: ['rwppv331jlwc', 'bpp5gb3hpjcl'], rosterAuditExclude: ['0qbwn08sd68x', 'k8w3r06qmzrp', 'yyzkbfz2thpt', '0scnb50nvy53', '60k546tlxqz7', 'w14q5j51spbm', '69zh8pryjjgp', 'csth13wtqbd6'] },
   // #1006 — uptime is now COMPUTED from the impact records of the ChatGPT badge scope (the full
   // `statusComponentIds` worst-of, matching the badge), over a common 30 days, instead of copying the
   // page's published ChatGPT-group aggregate (#367). That aggregate is
