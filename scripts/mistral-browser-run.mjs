@@ -5,7 +5,7 @@ import {
   readMistralFeed, deliverMistralFeed, runWithMistralFeedObservation, reportMistralFeedObservation,
   CloudflareChallengeError, RosterShortError, MistralPageContractError,
 } from './scrape-mistral-status.mjs'
-import { MISTRAL_WAKE_KEY } from '../worker/src/mistral-email.ts'
+import { MISTRAL_WAKE_KEY, MISTRAL_WAKE_READ_KEY, MISTRAL_WAKE_READ_TTL_S } from '../worker/src/mistral-email.ts'
 
 export const BROWSER_RUN_INDEX = 'mistral-browser-run'
 /** The minutes of every hour the reader reads without being woken. */
@@ -28,6 +28,13 @@ export async function onReaderTick({ scheduledTime, env, read }) {
   const scheduled = SCHEDULED_READ_MINUTES.includes(new Date(scheduledTime).getUTCMinutes())
   const woken = await consumeWake(env.STATUS_CACHE)
   if (!scheduled && !woken) return false
+  if (woken) {
+    try {
+      await env.STATUS_CACHE.put(MISTRAL_WAKE_READ_KEY, new Date(scheduledTime).toISOString(), { expirationTtl: MISTRAL_WAKE_READ_TTL_S })
+    } catch (err) {
+      console.warn(`[browser-run] wake-read marker write failed: ${err?.message ?? err}`)
+    }
+  }
   await read()
   return true
 }

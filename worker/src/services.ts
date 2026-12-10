@@ -154,13 +154,6 @@ export const SERVICES: ServiceConfig[] = [
   // #1165/#1586 — renamed 'xAI (Grok)' → 'SpaceXAI API' (#1746: 'SpaceXSI API'): now that Grok's consumer app is its own service
   // ('grok', in the Apps section below), "(Grok)" on this card would misname the API surface.
   { id: 'xai', name: 'SpaceXSI API', provider: 'SpaceXSI', category: 'api', statusUrl: 'https://status.x.ai', apiUrl: null, rssFeedUrl: 'https://status.x.ai/feed.xml', incidentKeywords: ['api'], incidentExclude: ['[API Console]', 'Test+Incident', '[Grok:', '[Grok (', '[Grok in X', '[Grok Bot', '[Grok Build', '[grok.com'] },
-  // #929 — holdShortIncidents: a non-major NEW incident is held ~2 cron cycles before alerting, so a
-  // self-resolving flap never fires while a genuine longer incident still alerts. Same knob Langfuse
-  // uses (#792), and it reads no source-specific field, so it keeps working across the migration.
-  // The behaviour that EARNED it was Instatus's auto-monitor posting very short-lived "○○ API
-  // Degraded" incidents and then pruning them (observed 2026-07-03). Whether Rootly does the same is
-  // not established — the knob is kept because removing it can only re-open phantom alerts, not
-  // because the premise was re-checked.
   // #1381 — Rootly. `displayComponentIds` is the API-surface scope, and on this path it is load-
   // bearing three times over: the badge (`rootlyOverallStatus` worst-of), the uptime denominator, and
   // the breakdown card all read it, and a configured id ABSENT from the feed makes the badge
@@ -181,7 +174,7 @@ export const SERVICES: ServiceConfig[] = [
   // `le console` for the Instatus page, which appended the component to the title; Rootly publishes
   // the raw title and names that component `Console`, so the old entry could not match and
   // "Console Degraded" reached the API card. Pinned by a wiring test against the real title.
-  { id: 'mistral', name: 'Mistral API', provider: 'Mistral AI', category: 'api', statusUrl: 'https://status.mistral.ai', apiUrl: null, rootlyFeed: true, incidentExclude: ['console', 'le chat', 'vibe', 'documentation', 'website'], holdShortIncidents: true, displayComponentIds: ['38c479d8-b68b-4259-8361-0f52c7cc5abd', 'ca6957e1-6702-46d6-a315-c5c2705ea904', '02854346-5ace-4d07-8060-fbce92868dee', '040448d1-a48a-46a2-b902-738630eb3dc0', '54557689-02de-44ef-93a0-b1623fd0e2d8', '1682e120-dca1-4fea-b344-e2f8dd12ebd9', '42f444f1-0899-4c61-8700-4deff117fbb9', 'f1e6b7cd-e1fc-44ab-8b7e-f3cfde127193', 'dd45369c-fe82-4a81-b177-248cecec6fd8', '9bee7300-775f-4cb7-b181-d4efa024c4ca', 'ba78005e-a0b7-498b-8688-dd3529e9780c', '5550b7f7-8d2b-4a86-89d7-d842c94f365a', '9f221a35-eb8a-411d-8767-3686dbd7881d'] },
+  { id: 'mistral', name: 'Mistral API', provider: 'Mistral AI', category: 'api', statusUrl: 'https://status.mistral.ai', apiUrl: null, rootlyFeed: true, incidentExclude: ['console', 'le chat', 'vibe', 'documentation', 'website'], displayComponentIds: ['38c479d8-b68b-4259-8361-0f52c7cc5abd', 'ca6957e1-6702-46d6-a315-c5c2705ea904', '02854346-5ace-4d07-8060-fbce92868dee', '040448d1-a48a-46a2-b902-738630eb3dc0', '54557689-02de-44ef-93a0-b1623fd0e2d8', '1682e120-dca1-4fea-b344-e2f8dd12ebd9', '42f444f1-0899-4c61-8700-4deff117fbb9', 'f1e6b7cd-e1fc-44ab-8b7e-f3cfde127193', 'dd45369c-fe82-4a81-b177-248cecec6fd8', '9bee7300-775f-4cb7-b181-d4efa024c4ca', 'ba78005e-a0b7-498b-8688-dd3529e9780c', '5550b7f7-8d2b-4a86-89d7-d842c94f365a', '9f221a35-eb8a-411d-8767-3686dbd7881d'] },
   { id: 'bedrock', name: 'Amazon Bedrock', provider: 'AWS', category: 'api', statusUrl: 'https://health.aws.amazon.com/health/status', apiUrl: null,
     // #677 — AWS Health public events JSON (all regions in one fetch, real start+end timestamps)
     // replaces the per-region RSS that floored resolved durations to 1m + double-counted incidents.
@@ -216,7 +209,7 @@ export const SERVICES: ServiceConfig[] = [
   // our models on Serverless", observed 2026-08-02) carry no "— down/recovered" suffix, so
   // `isFlapNotice`'s title regex never matches on this platform — flapSuppression would be silently
   // inert while real per-model blips (18 incidents/7d, 8-41min each, observed 2026-08-02) fire an unheld
-  // Discord New+Resolved pair apiece. holdShortIncidents (the mistral/langfuse mechanism, #792/#929)
+  // Discord New+Resolved pair apiece. holdShortIncidents (the langfuse mechanism, #792)
   // holds on impact alone — real incident.io `impact` (not BetterStack's hardcoded null) still lets
   // `major`/`critical` through immediately, only non-major short blips get the ~9min hold.
   { id: 'fireworks', name: 'Fireworks AI', provider: 'Fireworks', category: 'api', statusUrl: 'https://status.fireworks.ai', apiUrl: 'https://status.fireworks.ai/api/v2/summary.json', incidentIoBaseUrl: 'https://status.fireworks.ai/incidents', incidentIoComponentId: '01KTM9PHXTQ0YX1ZM3TRVACTK8', uptimeOverPageComponents: true, componentsUrl: 'https://status.fireworks.ai/api/v2/components.json', displayAllComponents: true, holdShortIncidents: true },

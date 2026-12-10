@@ -1702,39 +1702,19 @@ describe('short-incident hold (#792)', () => {
     })
   })
 
-  describe('Mistral opt-in (#929)', () => {
-    // status.mistral.ai (Instatus, Nuxt) auto-posts frequent short "○○ API Degraded" MEDIUM (→ minor)
-    // flaps that self-resolve in seconds/minutes and get pruned, so each fired a phantom "New Incident"
-    // alert (the 2026-07-03 AI Registry Prompts/Skills case). Mistral now opts into the #792 hold.
-    const mistralFlap = (overrides: Partial<Incident> = {}): Incident => inc({
-      id: 'mistral-reg-1',
-      title: 'AI Registry Prompts API Degraded',
+  describe('Mistral is not held (#2158)', () => {
+    const mistralMinor = inc({
+      id: 'c98f0978',
+      title: 'Increased network latency on models',
       status: 'investigating',
-      impact: 'minor', // Nuxt severity MEDIUM → mapInstatusImpact → 'minor'
+      impact: 'minor',
       startedAt: new Date(NOW - 60_000).toISOString(),
       timeline: [],
-      ...overrides,
     })
 
-    it('the real SERVICES config opts Mistral into holdShortIncidents', () => {
-      const s = SERVICES.find((x) => x.id === 'mistral')
-      expect(s, 'mistral missing from SERVICES').toBeDefined()
-      expect(s!.holdShortIncidents, 'mistral must opt into the #792/#929 short-incident hold').toBe(true)
-    })
-
-    it('holds a Registry-shaped minor flap on first sight, using the real config', () => {
+    it('alerts a minor Mistral incident on first sight, using the real config', () => {
       const cfg = SERVICES.find((x) => x.id === 'mistral')!
-      expect(shouldHoldNewIncident('mistral', cfg, mistralFlap(), firstSight)).toBe(true)
-    })
-
-    it('fires once the flap survives ~2 cycles (a genuine longer incident, e.g. the 120h Fine Tuning)', () => {
-      const cfg = SERVICES.find((x) => x.id === 'mistral')!
-      expect(shouldHoldNewIncident('mistral', cfg, mistralFlap(), confirmed)).toBe(false)
-    })
-
-    it('does NOT hold a `major` Mistral incident — a real broad outage alerts immediately', () => {
-      const cfg = SERVICES.find((x) => x.id === 'mistral')!
-      expect(shouldHoldNewIncident('mistral', cfg, mistralFlap({ impact: 'major' }), firstSight)).toBe(false)
+      expect(shouldHoldNewIncident('mistral', cfg, mistralMinor, firstSight)).toBe(false)
     })
   })
 
@@ -1745,7 +1725,7 @@ describe('short-incident hold (#792)', () => {
     // this coverage, flapSuppression would be silently inert for fireworks and every per-model blip
     // (observed live 2026-08-02: 18 incidents/7d, 8-41min each) would fire an unheld Discord New+Resolved pair —
     // exactly the phantom-alert failure #633/#835/#792 exist to prevent. fireworks now opts into
-    // holdShortIncidents instead (the mistral/langfuse mechanism), which holds on `impact` alone.
+    // holdShortIncidents instead (the langfuse mechanism), which holds on `impact` alone.
     const fireworksBlip = (overrides: Partial<Incident> = {}): Incident => inc({
       id: 'fireworks-blip-1',
       title: 'Service Degradation for one of our models on Serverless',

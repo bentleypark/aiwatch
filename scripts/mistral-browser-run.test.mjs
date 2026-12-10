@@ -125,7 +125,7 @@ test('a tick reads at :11 and :41 or on a consumed wake; any KV failure means no
   }
   const store = (entries = []) => {
     const m = new Map(entries)
-    return { m, get: async (k) => m.get(k) ?? null, delete: async (k) => { m.delete(k) } }
+    return { m, get: async (k) => m.get(k) ?? null, put: async (k, v) => { m.set(k, v) }, delete: async (k) => { m.delete(k) } }
   }
   const fail = async () => { throw new Error('KV 503') }
   const cases = [
@@ -161,7 +161,7 @@ test('the flag the email handler sets is the one a reader tick consumes, from th
   let reads = 0
   await onReaderTick({ scheduledTime: Date.parse('2026-10-29T08:23:00Z'), env: { STATUS_CACHE: kv }, read: async () => { reads++ } })
   assert.equal(reads, 1)
-  assert.equal(m.size, 0)
+  assert.deepEqual([...m.keys()], ['mistral:wake-read'])
 
   const kvId = (path) => {
     const block = readFileSync(new URL(path, import.meta.url), 'utf8').split('[[kv_namespaces]]').find((b) => /binding\s*=\s*"STATUS_CACHE"/.test(b))
@@ -169,6 +169,33 @@ test('the flag the email handler sets is the one a reader tick consumes, from th
   }
   assert.ok(kvId('../worker/wrangler.toml'))
   assert.equal(kvId('../mistral-reader/wrangler.toml'), kvId('../worker/wrangler.toml'))
+})
+
+test('a woken read stamps mistral:wake-read with its tick time; a scheduled read does not, and a failed stamp still reads (#2158)', async () => {
+  const kv = (entries = [], put) => {
+    const m = new Map(entries)
+    return { m, get: async (k) => m.get(k) ?? null, put: put ?? (async (k, v, opts) => { m.set(k, { v, opts }) }), delete: async (k) => { m.delete(k) } }
+  }
+  const tick = async (hhmm, store) => {
+    let reads = 0
+    await onReaderTick({ scheduledTime: Date.parse(`2026-12-10T${hhmm}:00Z`), env: { STATUS_CACHE: store }, read: async () => { reads++ } })
+    return reads
+  }
+  const woken = kv([['mistral:wake', '1']])
+  assert.equal(await tick('15:24', woken), 1)
+  assert.deepEqual(woken.m.get('mistral:wake-read'), { v: '2026-12-10T15:24:00.000Z', opts: { expirationTtl: 7200 } })
+
+  const scheduled = kv()
+  assert.equal(await tick('15:41', scheduled), 1)
+  assert.equal(scheduled.m.has('mistral:wake-read'), false)
+
+  const warn = console.warn
+  console.warn = () => {}
+  try {
+    assert.equal(await tick('15:24', kv([['mistral:wake', '1']], async () => { throw new Error('KV 503') })), 1)
+  } finally {
+    console.warn = warn
+  }
 })
 
 test('a reader with no STATUS_CACHE binding still reads on schedule, and says so in the log', async () => {

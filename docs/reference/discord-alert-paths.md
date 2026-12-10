@@ -238,6 +238,10 @@ Fires when `failSince` shows a source has been unreadable for **1h+**. Amber (`0
 
 **#1650** — this includes Mistral's expired `mistral:feed` (no scrape has been stored within its 3h TTL); before #1650 that path never armed `failSince`, so a multi-hour `unknown` sent nothing. Its alert reads "Observed: Rootly scrape feed (KV, pushed by the mistral-reader Worker) absent." — the place to look is the `mistral-reader` Worker logs, not the status-page URL.
 
+### Mistral mail wake missed — operator ops alert (#2158)
+
+Sent in the cron cycle that sends a `New Incident` alert for `mistral` when `mistral:wake-read` holds no woken read from the past hour (`mistralAlertsWithoutWake`, `worker/src/mistral-email.ts`). The `mistral-reader` stamps that key on every read a Rootly mail woke. An unreadable marker sends nothing.
+
 ### Mistral Rootly page contract changed — operator ops alert
 
 The authenticated scraper posts the bounded failure class `page-contract` only when the page answered 2xx (not a Cloudflare challenge) but its v3 component section, component index, component cards or incident links could not be read. A roster that loads short of its index is a failed read, not a contract change. A single incident page that fails to read is counted as a lost read, not a contract change. Challenges, network errors and non-2xx responses are excluded. Two `page-contract` observations with no clearing observation between them send `⚠️ Mistral Rootly page contract changed` immediately; `alerted:mistral-page-contract` then deduplicates follow-up reminders for seven days. The seven-day marker is a reminder cadence; it does not delay the first alert. A non-contract observation that carries incident coverage or is `stored` clears the run record; one with neither (a challenge, a roster that loaded short, any error before the payload) leaves it as it is, so another client's challenged runs between two contract failures do not hide them (#1853), and a `stored` feed also clears the weekly marker, so a later drift alerts again.
