@@ -1018,7 +1018,7 @@ ${announcementHtml}
                 <div class="d-embed-text" style="color:#b5bac1;margin-bottom:6px;">📡 Scope: Qwen3 Coder 480B, Code generation</div>
                 <div class="d-embed-text" style="color:#949ba4;font-family:var(--font-mono);font-size:11px;margin-bottom:6px;">┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈</div>
                 <div class="d-embed-text" style="color:#dbdee1;font-weight:500;margin-bottom:4px;">👉 SUGGESTED FALLBACK</div>
-                <div class="d-embed-text" style="color:#3fb950;margin-bottom:6px;">• Cohere API (Score 100) · DeepSeek API (Score 100)</div>
+                <div class="d-embed-text" style="color:#3fb950;margin-bottom:6px;">• Cohere (Score 100) · DeepSeek API (Score 100)</div>
                 <div class="d-embed-text" style="color:#949ba4;font-family:var(--font-mono);font-size:11px;margin-bottom:6px;">┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈</div>
                 <a href="https://ai-watch.dev" class="d-embed-link" style="color:#00a8fc;">View on AIWatch</a>
                 <div class="d-embed-footer" style="color:#949ba4;margin-top:4px;">AIWatch Worker · Today 2:48 PM</div>

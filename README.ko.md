@@ -76,7 +76,7 @@
 | OpenAI API | OpenAI | incident.io (Atlassian 호환) |
 | Gemini API | Google | Google Cloud incidents.json |
 | Mistral API | Mistral AI | Rootly (브라우저 렌더링) |
-| Cohere API | Cohere | incident.io (Atlassian 호환) |
+| Cohere | Cohere | incident.io (Atlassian 호환) |
 | GroqCloud | Groq | incident.io (Atlassian 호환) |
 | Together AI | Together | Better Stack RSS + 가동률 API |
 | Fireworks AI | Fireworks | incident.io (Atlassian 호환) |
@@ -345,7 +345,7 @@ README, 문서, 블로그에 실시간 상태 배지를 임베드할 수 있습�
 | `bedrock` | Amazon Bedrock | `huggingface` | Hugging Face |
 | `azureopenai` | Azure OpenAI | `replicate` | Replicate |
 | `mistral` | Mistral API | `fal` | fal.ai |
-| `cohere` | Cohere API | `modal` | Modal |
+| `cohere` | Cohere | `modal` | Modal |
 | `groq` | GroqCloud | `voyageai` | Voyage AI |
 | `together` | Together AI | `pinecone` | Pinecone |
 | `fireworks` | Fireworks AI | `turbopuffer` | turbopuffer |

@@ -77,7 +77,7 @@ Grouped by the dashboard's category taxonomy (sidebar filters / Overview section
 | OpenAI API | OpenAI | incident.io (Atlassian compat) |
 | Gemini API | Google | Google Cloud incidents.json |
 | Mistral API | Mistral AI | Rootly (browser-rendered) |
-| Cohere API | Cohere | incident.io (Atlassian compat) |
+| Cohere | Cohere | incident.io (Atlassian compat) |
 | GroqCloud | Groq | incident.io (Atlassian compat) |
 | Together AI | Together | Better Stack RSS + uptime API |
 | Fireworks AI | Fireworks | incident.io (Atlassian compat) |
@@ -346,7 +346,7 @@ Every monitored service — the same ids `/api/v1/status` returns.
 | `bedrock` | Amazon Bedrock | `huggingface` | Hugging Face |
 | `azureopenai` | Azure OpenAI | `replicate` | Replicate |
 | `mistral` | Mistral API | `fal` | fal.ai |
-| `cohere` | Cohere API | `modal` | Modal |
+| `cohere` | Cohere | `modal` | Modal |
 | `groq` | GroqCloud | `voyageai` | Voyage AI |
 | `together` | Together AI | `pinecone` | Pinecone |
 | `fireworks` | Fireworks AI | `turbopuffer` | turbopuffer |
