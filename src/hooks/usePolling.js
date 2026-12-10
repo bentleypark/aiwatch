@@ -184,7 +184,7 @@ export const MOCK_SERVICES = [
     incidents: [],
   },
   {
-    id: 'cohere', category: 'api', name: 'Cohere API', provider: 'Cohere', status: 'operational',
+    id: 'cohere', category: 'api', name: 'Cohere', provider: 'Cohere', status: 'operational',
     latency: 234, uptime30d: 99.50,
     history30d: hist([8]),
     history3m: [{ month: '2026-01', uptime: 99.72 }, { month: '2026-02', uptime: 99.60 }, { month: '2026-03', uptime: 99.50 }],

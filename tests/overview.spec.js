@@ -17,7 +17,7 @@ test.describe('Overview page', () => {
     const serviceNames = [
       'claude.ai', 'ChatGPT', 'DeepSeek App',
       'Claude API', 'OpenAI API', 'Gemini API', 'Amazon Bedrock', 'Azure OpenAI',
-      'Mistral API', 'Cohere API', 'GroqCloud', 'Together AI', 'Perplexity',
+      'Mistral API', 'Cohere', 'GroqCloud', 'Together AI', 'Perplexity',
       'SpaceXSI API', 'DeepSeek API', 'OpenRouter',
       'Hugging Face', 'Replicate', 'ElevenLabs', 'Pinecone', 'Stability AI',
       'Claude Code', 'GitHub Copilot', 'Cursor', 'Windsurf',

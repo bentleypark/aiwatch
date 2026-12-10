@@ -221,10 +221,10 @@ const SEO_CONTENT: Record<string, ServiceSEO> = {
   },
   cohere: {
     displayName: 'Cohere',
-    description: 'Cohere API provides enterprise-grade language models specializing in retrieval-augmented generation (RAG), reranking, and multilingual embeddings.',
-    whenDown: 'When Cohere API is down, applications relying on Chat, Embed, or Rerank endpoints will fail. Enterprise search and RAG applications built on Cohere will not return results.',
+    description: 'Cohere provides enterprise-grade language models specializing in retrieval-augmented generation (RAG), reranking, and multilingual embeddings.',
+    whenDown: 'When Cohere is down, applications relying on Chat, Embed, or Rerank endpoints will fail. Enterprise search and RAG applications built on Cohere will not return results.',
     faqs: [
-      { q: 'Is Cohere API down right now?', a: 'Check the live status indicator at the top of this page. AIWatch monitors Cohere every 5 minutes and shows real-time operational status.' },
+      { q: 'Is Cohere down right now?', a: 'Check the live status indicator at the top of this page. AIWatch monitors Cohere every 5 minutes and shows real-time operational status.' },
       { q: 'How do I check Cohere status?', a: 'You can check Cohere status on this page, on the official Cohere status page at status.cohere.com, or on the AIWatch dashboard at ai-watch.dev.' },
       { q: 'Are Cohere embeddings affected during incidents?', a: 'Cohere\'s status page lists its embed models as components separate from its generative models. Check this page for the current overall status, and the official status page for component-level breakdowns.' },
       { q: 'What can I use instead of Cohere?', a: substitutesAnswer('cohere', 'Cohere') },
