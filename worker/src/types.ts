@@ -69,6 +69,7 @@ export interface Incident {
    *  absence of a duration is a property of the record's shape rather than of two unreliable
    *  timestamps. Read by the reader-facing note ONLY. */
   zeroLengthRecord?: boolean
+  durationPinned?: true
   duration: string | null
   timeline: TimelineEntry[]
   // #983 — this incident was opened by the provider's AUTO-MONITOR, not written by a human.

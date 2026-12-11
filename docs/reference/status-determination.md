@@ -159,12 +159,9 @@ mirrors suppression: an `incident:duration-overrides` KV list of `{ id, duration
 It also flows into the calendar-month `monthlyScore` (#993), whose MTTR reads the same per-incident
 durations. Applied on **READ/BUILD** of the monthly accumulator — NOT
 by editing it — because `accumulateMonthlyIncidents` rewrites a stored duration whenever the feed's differs (`dur !== oldDur`), so it would overwrite
-a lowered stored value on the next cron while the incident is still in the live feed. On the `/api/report`
-current-month partial (dashboard 30/90-day list), a still-live current-month incident keeps the live
-`/api/status` value in `mergeArchiveIntoMap`, so the override's visible effect there lags until the
-incident ages out of the feed; the permanent archive is unaffected. The live `/api/status` Score is
-deliberately **not** overridden — small-sample MTTR robustness is the prior in
-`score.ts` (`MTTR_PRIOR_MIN`, `MTTR_PRIOR_WEIGHT`; #1019 Part B). Removing an override restores the provider duration with zero code change.
+a lowered stored value on the next cron while the incident is still in the live feed. The live serving path
+applies it as well (#2165): `cacheRead` and `GET /api/status` pin each listed resolved incident before the
+response and its Score are built; the cron's list and the accumulator do not. Removing an override restores the provider duration with zero code change.
 
 **A failed READ of the list is not treated the same everywhere (#1274)**, because a missing override is
 invisible downstream — `applyDurationOverrides` leaves `incidentIds` untouched by design, so the #1260

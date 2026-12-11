@@ -6,7 +6,7 @@ import { fetchAllServices, recordFeedDepthGaps, mistralFeedResolvedIds, fetchRos
 import { statusVerdict, isAffectedStatus, isHealthyStatus, isUnreadableStatus, normalizeCachedServices } from './status-verdict'
 import { SUPPRESSIONS_KEY, normalizeSuppressionsCounted, classifyOperatorList, type OperatorListRead, mutateSuppressions, invalidateSuppressionCache, readSuppressionsFresh, isSuppressedByIdTitle, readSuppressionsFreshOrNull, readSuppressionsFreshResult, type SuppressionEntry } from './suppression'
 import { edgeFallbackLead } from './edge-fallback-text'
-import { OVERRIDES_KEY, normalizeOverridesCounted, parseOverrideStart, mutateOverrides, readOverridesFresh, readOverridesFreshResult, applyDurationOverrides, noOverridesApplied, findOverrideId, type DurationOverride } from './overrides'
+import { OVERRIDES_KEY, normalizeOverridesCounted, parseOverrideStart, mutateOverrides, readOverridesFresh, readOverridesFreshResult, applyDurationOverrides, noOverridesApplied, findOverrideId, readOverrides, applyOverridesToServices, invalidateOverrideCache, type DurationOverride } from './overrides'
 import { calculateAIWatchScore, classifyProbe } from './score'
 import { serviceGroupOf } from './service-groups'
 import { createReadCensus, formatCensus } from './kv-read-census'
@@ -721,6 +721,7 @@ async function cacheRead(
     recordCacheReadOutcome(analytics, 'no-binding')
     return null
   }
+  const overridesRead = readOverrides(kv)
   let raw: string | null
   try {
     raw = await kv.get(CACHE_KEY)
@@ -767,7 +768,7 @@ async function cacheRead(
   // daily summary) now reads `degraded` as a real outage. Without this, the rollout window republishes
   // the exact defect this change removes. A no-op on any payload the current worker wrote.
   const normalized = snapshot as { services: ServiceStatus[]; upstreamFeeds?: UpstreamCandidate[]; cachedAt: string }
-  return { ...normalized, services: normalizeCachedServices(normalized.services) }
+  return { ...normalized, services: applyOverridesToServices(normalizeCachedServices(normalized.services), await overridesRead) }
 }
 
 // Read uptime history for last N days (includes today's live counter + archived days)
@@ -2804,10 +2805,10 @@ async function handleAdminRebuildArchive(request: Request, env: Env, cors: Recor
     })
   }
 
-  // Compute scoreData via the same path the (fixed) cron now uses.
-  let scoreData: ArchiveScoreInput[] = []
+  // Compute the score inputs via the same path the (fixed) cron now uses.
+  let scoreWith: (list: DurationOverride[]) => ArchiveScoreInput[] = () => []
   // service id → display name, for the AI narrative prompt (#426). Populated
-  // from the same services:latest read as scoreData.
+  // from the same services:latest read as scoreWith.
   const serviceNames: Record<string, string> = {}
   // #1260 — a fault here is not "no cache": with empty scoreData the rebuild writes a null score for
   // every service, which is the corruption operators invoke this endpoint to REPAIR. The relative
@@ -2829,7 +2830,7 @@ async function handleAdminRebuildArchive(request: Request, env: Env, cors: Recor
       const p = JSON.parse(cachedRaw)
       const services: ServiceStatus[] = Array.isArray(p) ? p : (p.services ?? [])
       const probeSummaries = await readProbeSummaries(env.STATUS_CACHE, 'admin/rebuild-archive')
-      scoreData = services.map((s) => toArchiveScoreInput(s, scoreFor(s, probeSummaries)))
+      scoreWith = (list) => applyOverridesToServices(services, list).map((s) => toArchiveScoreInput(s, scoreFor(s, probeSummaries)))
       for (const s of services) serviceNames[s.id] = s.name
     } catch (parseErr) {
       // Same key, same policy as the read above (#1260): continuing here writes a null score for
@@ -2882,6 +2883,7 @@ async function handleAdminRebuildArchive(request: Request, env: Env, cors: Recor
       : json(503, { ok: false, error: 'could not read the duration-override list', retryable: true })
   }
   const overrides = overrideRead.list
+  const scoreData = scoreWith(overrides)
 
   let overrideMatches = noOverridesApplied(overrides)
   let archive: MonthlyArchive
@@ -3077,8 +3079,7 @@ async function handleAdminSuppress(request: Request, env: Env, cors: Record<stri
 // ── #1019: GET/POST /api/admin/duration-override ──────────────────
 // Operator-managed incident duration-override list (see overrides.ts). GET returns the current list;
 // POST { action:'add'|'remove', id, durationMin?, startedAt?, reason? } mutates it. Auth via X-Admin-Key (same
-// ADMIN_API_KEY). Pure add/remove logic lives in mutateOverrides; no cache to invalidate (the apply
-// sites read fresh). Corrects a paperwork-inflated duration WITHOUT hiding the incident.
+// ADMIN_API_KEY). Pure add/remove logic lives in mutateOverrides. Corrects a paperwork-inflated duration WITHOUT hiding the incident.
 interface AdminOverrideRequest {
   action?: unknown
   id?: unknown
@@ -3128,6 +3129,7 @@ async function handleAdminOverride(request: Request, env: Env, cors: Record<stri
   if (result.changed) {
     try {
       await env.STATUS_CACHE.put(OVERRIDES_KEY, JSON.stringify(result.list))
+      invalidateOverrideCache()
     } catch (err) {
       console.error('[admin/duration-override] KV write failed:', err instanceof Error ? err.message : err)
       return json(502, { ok: false, error: 'failed to write override list' })
@@ -4186,7 +4188,7 @@ const workerExport = {
             // are computed on-demand at /api/status response time via scoreFor(),
             // never persisted to that cache. Reading the cache directly produced
             // archive entries with score: null for every service — see #monthly-archive-score.
-            let scoreData: ArchiveScoreInput[] = []
+            let scoreWith: (list: DurationOverride[]) => ArchiveScoreInput[] = () => []
             // service id → display name, for the AI narrative prompt (#426).
             const serviceNames: Record<string, string> = {}
             let cachedRaw: string | null
@@ -4205,7 +4207,7 @@ const workerExport = {
                 throw new Error('services:latest has no services')
               }
               const probeSummaries = await readProbeSummaries(env.STATUS_CACHE, 'monthly-archive')
-              scoreData = services.map((s) => toArchiveScoreInput(s, scoreFor(s, probeSummaries)))
+              scoreWith = (list) => applyOverridesToServices(services, list).map((s) => toArchiveScoreInput(s, scoreFor(s, probeSummaries)))
               for (const s of services) serviceNames[s.id] = s.name
             } catch (parseErr) {
               console.error('[monthly-archive] Failed to parse services:latest — skipping archive build:',
@@ -4247,11 +4249,12 @@ const workerExport = {
             // Bake the AI retrospective narrative into the archive (#426). Best-effort:
             // generateMonthlyNarrative degrades to null on any AI failure, the
             // deterministic archive ships regardless.
-            const archive = await buildMonthlyArchive(env.STATUS_CACHE, prevYear, prevMon, scoreData, {
+            const overrideList = overrideRead.state === 'ok' ? overrideRead.list : []
+            const archive = await buildMonthlyArchive(env.STATUS_CACHE, prevYear, prevMon, scoreWith(overrideList), {
               ai: env.AI,
               apiKey: env.ANTHROPIC_API_KEY,
               serviceNames,
-            }, undefined, overrideRead.state === 'ok' ? overrideRead.list : [])
+            }, undefined, overrideList)
             await env.STATUS_CACHE.put(archiveKey, JSON.stringify(archive))
             if (isArchiveCatchUp) console.log(`[monthly-archive] catch-up run for ${archive.period}`)
             console.log(`[monthly-archive] Archived ${archive.period}: ${Object.keys(archive.services).length} services, ${archive.daysCollected} days`)
@@ -6505,7 +6508,8 @@ const workerExport = {
         }))
       }
       const liveProbeSummaries = await readProbeSummaries(env.STATUS_CACHE, 'status-live')
-      const servicesWithScore = enriched.map((svc) => {
+      const served = applyOverridesToServices(enriched, await readOverrides(env.STATUS_CACHE))
+      const servicesWithScore = served.map((svc) => {
         const s = scoreFor(svc, liveProbeSummaries)
         const detectedAt = detectionMap.get(svc.id) ?? null
         // #883 — expose the parent whose probe feeds this service's inherited Responsiveness, so the

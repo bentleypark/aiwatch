@@ -64,7 +64,7 @@ export async function readStatusAnalyses(
     ])
     if (recoveredRaw) push(recentlyRecovered, svc.id, inc.id)
     if (a?.resolvedAt) {
-      push(aiAnalysis, svc.id, a)
+      push(aiAnalysis, svc.id, inc.durationPinned && inc.resolvedAt ? { ...a, resolvedAt: inc.resolvedAt } : a)
       push(recentlyRecovered, svc.id, inc.id)
     }
   })))

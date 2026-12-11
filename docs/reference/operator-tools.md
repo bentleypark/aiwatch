@@ -248,21 +248,23 @@ over it needs `resnapshot: true`, #1735), the `/api/report` current-month partia
 It recomputes `totalMinutes`/`longestMinutes` from the `durations` map, updates `incidents[].durationMin`,
 and (for a resolved entry) sets `incidents[].resolvedAt = startedAt + durationMin` so the grouped-incident
 row + Uptime calendar span agree. It also lands in the calendar-month `monthlyScore` (#993) — its MTTR
-reads the same durations — so the report's Score/ranking is corrected too, not just the display stats.
+reads the same durations — so the report's Score/ranking is corrected too, not just the display stats. The
+archive's `score` snapshot (the live Score at build time) is computed over the pinned list as well (#2165).
+
+The live serving path applies it too (#2165): the snapshot every `/api/status/cached`-family route reads, and
+`GET /api/status`, so the dashboard's incident card and the live Score read the pinned start, end and duration.
+The cron's own list, its alerts and the accumulator keep the provider's values. That path reads the list
+through a 60-second per-isolate cache; a failed read keeps the list that isolate last read, or serves the
+provider's values when it has none.
 
 **Caveats:**
 - **Applied on READ/BUILD, never by editing the accumulator** — `accumulateMonthlyIncidents` rewrites a stored duration whenever
   the feed's differs (`dur !== oldDur`), so it would overwrite a raw KV edit on the next cron while the incident is still in
   the live feed. So a plain `wrangler kv put` correction does NOT stick; use this endpoint.
-- **Current-month dashboard lag**: for a still-live current-month incident, the live `/api/status` value
-  wins in `mergeArchiveIntoMap`, so the corrected duration shows on the dashboard only once the incident
-  ages out of the upstream feed. The permanent archive (built on the 1st) is unaffected.
-- **Live Score not overridden**: MTTR/Recovery on `/api/status` still uses the provider duration (median is
-  robust at ≥3 resolved incidents). General MTTR robustness is #1019 Part B.
 
 **Request body** (POST, JSON): `action` (`'add' | 'remove'`), `id`, `durationMin` (add only, finite ≥ 0),
 optional `reason`. **Response**: `{ ok, changed, overrides }` on 200, plus `match` on an `add` (#1319). Failure modes and the GET
-`listState` fields mirror suppress (401/400/409/502/503). No isolate cache (the apply sites read fresh).
+`listState` fields mirror suppress (401/400/409/502/503).
 
 # Operator Tools — `GET /api/admin/withdrawals` (#1106 Part 5)
 

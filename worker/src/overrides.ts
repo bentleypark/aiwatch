@@ -22,14 +22,15 @@
 // next cron while the incident is still in the live feed. An override is applied on READ/BUILD instead
 // (the same rebuild-safe shape as `filterSuppressedFromMonthly`), so it never fights the accumulator.
 //
-// APPLY POINTS — search for the callers of `readOverridesFresh` and `readOverridesFreshResult`.
-// The live `/api/status` Score is intentionally NOT overridden here: MTTR is median-based for services
-// with ≥3 resolved incidents (robust to one outlier), and a small-sample prior covers fewer
-// (#1019 Part B, `MTTR_PRIOR_MIN` in score.ts). Its Incidents component, though, counts the days up to the stored
-// `resolvedAt` (#1487), so an overridden incident can cover more days live than in the archive.
+// APPLY POINTS — search for the callers of `readOverridesFresh`, `readOverridesFreshResult` and
+// `readOverrides`. The last is the live serving path (#2165): the snapshot `cacheRead` returns and the
+// list `GET /api/status` serves, with the Score computed over them. The cron's own list, its alerts and
+// the accumulator keep the provider's values.
 
 import type { MonthlyIncidents, MonthlyIncidentServiceData } from './monthly-archive'
 import { classifyOperatorList, type OperatorListRead } from './suppression'
+import type { Incident, ServiceStatus } from './types'
+import { formatDuration } from './utils'
 
 /** KV key holding the operator duration-override list (single JSON array, no TTL — permanent). */
 export const OVERRIDES_KEY = 'incident:duration-overrides'
@@ -140,8 +141,7 @@ export function applyDurationOverridesCounted(data: MonthlyIncidents, list: Dura
       if (!byId.has(e.id)) return e
       applied.add(e.id)
       const durationMin = byId.get(e.id)!
-      const stated = startById.get(e.id)
-      const pinnedStart = stated && stated.slice(0, 7) === e.startedAt?.slice(0, 7) ? stated : undefined
+      const pinnedStart = pinnedStartFor(startById.get(e.id), e.startedAt)
       const next = pinnedStart ? { ...e, durationMin, startedAt: pinnedStart } : { ...e, durationMin }
       if (pinnedStart) { delete next.startUnknown; delete next.zeroLengthRecord }
       // #1390 — an override on a `startUnknown` row is discarded downstream (the Score's Recovery
@@ -171,6 +171,50 @@ export function applyDurationOverridesCounted(data: MonthlyIncidents, list: Dura
     data: anyChange ? { ...data, services } : data,
     matches: { matched: ids.filter((id) => applied.has(id)), unmatched: ids.filter((id) => !applied.has(id)) },
   }
+}
+
+/** #2162 — the stated start, when it falls in the same UTC month as the stored one; otherwise none. */
+function pinnedStartFor(stated: string | undefined, storedStart: string | undefined): string | undefined {
+  return stated && stated.slice(0, 7) === storedStart?.slice(0, 7) ? stated : undefined
+}
+
+/** #2165 — the live incident list with each listed, resolved incident pinned as the archive pins it:
+ *  `resolvedAt` = start + `durationMin`, `duration` from the same span, and the stated start when
+ *  `pinnedStartFor` takes it. A still-open incident, and a `startUnknown` one with no stated start,
+ *  are left as they are. Identity-preserving when nothing applies. */
+export function applyOverridesToIncidents(incidents: Incident[], list: DurationOverride[]): Incident[] {
+  if (!list.length) return incidents
+  const byId = new Map(list.map((o) => [o.id, o]))
+  let changed = false
+  const out = incidents.map((i) => {
+    const o = byId.get(i.id)
+    if (!o || !i.resolvedAt) return i
+    const pinnedStart = pinnedStartFor(o.startedAt, i.startedAt)
+    if (i.startUnknown && !pinnedStart) return i
+    const startMs = Date.parse(pinnedStart ?? i.startedAt)
+    if (Number.isNaN(startMs)) return i
+    const start = new Date(startMs)
+    const end = new Date(startMs + o.durationMin * 60_000)
+    const next: Incident = { ...i, startedAt: pinnedStart ?? i.startedAt, resolvedAt: end.toISOString(), duration: formatDuration(start, end), durationPinned: true }
+    if (pinnedStart) { delete next.startUnknown; delete next.zeroLengthRecord }
+    changed = true
+    return next
+  })
+  return changed ? out : incidents
+}
+
+/** #2165 — `applyOverridesToIncidents` over each service's `incidents` and `incidentsBeyondFeed`. */
+export function applyOverridesToServices<T extends ServiceStatus>(services: T[], list: DurationOverride[]): T[] {
+  if (!list.length) return services
+  let changed = false
+  const out = services.map((svc) => {
+    const incidents = applyOverridesToIncidents(svc.incidents, list)
+    const beyond = svc.incidentsBeyondFeed ? applyOverridesToIncidents(svc.incidentsBeyondFeed, list) : undefined
+    if (incidents === svc.incidents && beyond === svc.incidentsBeyondFeed) return svc
+    changed = true
+    return { ...svc, incidents, ...(beyond ? { incidentsBeyondFeed: beyond } : {}) }
+  })
+  return changed ? out : services
 }
 
 /** The current UTC month and the two before it, newest first — the months whose `incidents:monthly`
@@ -257,6 +301,28 @@ export async function readOverridesFresh(kv?: KVNamespace): Promise<DurationOver
     return raw ? normalizeOverrides(JSON.parse(raw)) : []
   } catch {
     return []
+  }
+}
+
+let liveCache: { at: number; list: DurationOverride[] } | null = null
+const LIVE_CACHE_MS = 60_000
+
+export function invalidateOverrideCache(): void {
+  liveCache = null
+}
+
+/** #2165 — the list for the live serving path, cached per isolate for `LIVE_CACHE_MS` as
+ *  `readSuppressions` is. A failed read returns the last list this isolate held, else none. */
+export async function readOverrides(kv?: KVNamespace, nowMs: number = Date.now()): Promise<DurationOverride[]> {
+  if (!kv) return []
+  if (liveCache && nowMs - liveCache.at < LIVE_CACHE_MS) return liveCache.list
+  try {
+    const raw = await kv.get(OVERRIDES_KEY)
+    const list = raw ? normalizeOverrides(JSON.parse(raw)) : []
+    liveCache = { at: nowMs, list }
+    return list
+  } catch {
+    return liveCache?.list ?? []
   }
 }
 
