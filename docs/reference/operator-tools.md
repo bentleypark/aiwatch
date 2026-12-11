@@ -219,7 +219,8 @@ ADMIN_API_KEY=... node scripts/duration-override.mjs list
 
 # Pin an incident's duration (minutes). Re-adding the same id UPDATES its value (a correction, not idempotent):
 ADMIN_API_KEY=... node scripts/duration-override.mjs add --id h71m65my586h --minutes 18 \
-  --reason "provider left incident open ~13h after IDE recovered; real window ~18m (sibling Sol)"
+  --evidence "sibling 96m8j04k15r5 (same outage) resolved in 18 min" --provider-shows "13h 20m" \
+  --reason "provider left incident open ~13h after IDE recovered"
 
 # Remove (restore the provider duration):
 ADMIN_API_KEY=... node scripts/duration-override.mjs remove --id h71m65my586h
@@ -228,16 +229,14 @@ ADMIN_API_KEY=... node scripts/duration-override.mjs remove --id h71m65my586h
 **When the start is wrong too (#2162).** `--started-at <ISO>` (API: `startedAt`) can move the row's start
 as well, with `resolvedAt` derived from it. It is not applied in every case and the response does not say
 whether it was, so confirm the row's `startedAt` in `incidentList` of `GET /api/report?month=YYYY-MM`. Without it the override keeps the stored start, so a
-duration pinned on a backdated incident lands on the wrong day. Reference case: Mistral `c98f0978-…`,
-whose first public update Rootly displays at the internal incident start (2026-12-09 19:45Z) although it
-was published 2026-12-10 15:23Z; the page's component bar covers 16:31–16:54Z:
+duration pinned on a backdated incident lands on the wrong day. The endpoint refuses a start that is not an ISO date-time with a zone.
 
-```bash
-ADMIN_API_KEY=... node scripts/duration-override.mjs add --id c98f0978-bea6-4f0a-8916-d98c859c0d77 \
-  --minutes 23 --started-at 2026-12-10T16:31:00Z --reason "first update backdated to the internal start; component bar 16:31-16:54Z"
-```
-
-The endpoint refuses a start that is not an ISO date-time with a zone.
+**`add` takes two runs.** The CLI refuses an `add` without `--evidence` (a quote of the provider's own
+record, or its URL). A run without `--provider-shows` writes nothing: it prints the incident's start, end and
+duration as `/api/report` serves them for the last three months next to the value about to be pinned, says
+when the id is already in the override list, and exits 2. Open the provider's status page and re-run with
+`--provider-shows "<the duration that page displays>"` (e.g. `"21h 9m"`); that run writes, printing
+`The provider displays …; this pins …` when the two differ. `--evidence` and `--provider-shows` both go into the row's `reason`.
 
 The list is one whole-list KV value like suppress's, so the CLI runs the same post-write confirmation
 (see "A `200` does not prove the entry is stored" above; `--confirm off` skips it).

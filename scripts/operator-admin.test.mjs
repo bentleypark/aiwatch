@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { acquireLock, confirmMutation, CONFIRM_WAIT_MS, durationOverrideAddBody } from './operator-admin.mjs'
+import { acquireLock, confirmMutation, CONFIRM_WAIT_MS, durationOverrideAddBody, findReportRow, overrideComparisonLines, parseDurationText, recentMonths } from './operator-admin.mjs'
 
 // Virtual clock: sleep() parks on a timer queue; run() fires timers in time order until the
 // callers settle, so concurrent CLI runs interleave deterministically.
@@ -164,7 +164,7 @@ test('a failed re-send stops the loop and is reported unconfirmed', async () => 
 import http from 'node:http'
 import { spawn } from 'node:child_process'
 
-async function withEndpoint(changedSeq, fn, getFields = {}) {
+async function withEndpoint(changedSeq, fn, getFields = {}, reports = {}) {
   const posts = []
   const stored = new Set()
   const stateful = (b) => {
@@ -183,13 +183,18 @@ async function withEndpoint(changedSeq, fn, getFields = {}) {
         ? stateful(JSON.parse(raw || '{}'))
         : changedSeq[Math.min(posts.length - 1, changedSeq.length - 1)]
       if (req.method === 'POST' && step === 'drop') return req.socket.destroy()
-      if (req.url.startsWith('/refuse/') || (req.method === 'POST' && step === 502)) {
+      if (req.url.startsWith('/refuse/') || (req.method === 'POST' && (req.url.startsWith('/refuse-post/') || step === 502))) {
         res.writeHead(502, { 'Content-Type': 'application/json' })
         return res.end(JSON.stringify({ ok: false }))
       }
+      const month = req.url.match(/^\/api\/report\?month=(\d{4}-\d{2})$/)?.[1]
+      if (month) {
+        res.writeHead(reports[month] ? 200 : 404, { 'Content-Type': 'application/json' })
+        return res.end(JSON.stringify(reports[month] ?? { error: 'no data' }))
+      }
       const changed = req.method === 'POST' ? step : undefined
       res.writeHead(200, { 'Content-Type': 'application/json' })
-      res.end(JSON.stringify({ ok: true, ...(changed === undefined ? {} : { changed }), ...(req.method === 'GET' ? getFields : {}) }))
+      res.end(JSON.stringify({ ok: true, ...(changed === undefined ? {} : { changed }), ...(req.method === 'GET' ? { overrides: [], ...getFields } : {}) }))
     })
   })
   await new Promise((r) => server.listen(0, '127.0.0.1', r))
@@ -215,7 +220,7 @@ function runCli(script, args, workerUrl, { tmpdir = fs.mkdtempSync(path.join(os.
 
 const CLIS = [
   ['suppress-incident.mjs', ['add', '--scope', 'incident', '--incId', 'i1']],
-  ['duration-override.mjs', ['add', '--id', 'i1', '--minutes', '18']],
+  ['duration-override.mjs', ['add', '--id', 'i1', '--minutes', '18', '--evidence', 'e', '--provider-shows', '13h 20m']],
 ]
 
 for (const [script, args] of CLIS) {
@@ -240,7 +245,7 @@ for (const [script, args] of CLIS) {
 
   test(`${script}: a refused first write exits 1 without confirming`, async () => {
     await withEndpoint([true], async (url, posts) => {
-      const r = await runCli(script, args, url.replace(/:(\d+)$/, ':$1/refuse'))
+      const r = await runCli(script, args, url.replace(/:(\d+)$/, ':$1/refuse-post'))
       assert.equal(r.code, 1, r.out)
       assert.equal(posts.length, 1)
     })
@@ -285,7 +290,7 @@ for (const [script, args] of CLIS) {
 for (const minutes of ['', ' ', '0x10', '1e2', '-1', 'abc']) {
   test(`duration-override.mjs: --minutes ${JSON.stringify(minutes)} is refused before any request`, async () => {
     await withEndpoint([true], async (url, posts) => {
-      const r = await runCli('duration-override.mjs', ['add', '--id', 'i1', '--minutes', minutes], url)
+      const r = await runCli('duration-override.mjs', ['add', '--id', 'i1', '--minutes', minutes, '--evidence', 'e'], url)
       assert.equal(r.code, 2, r.out)
       assert.equal(posts.length, 0)
     })
@@ -295,11 +300,76 @@ for (const minutes of ['', ' ', '0x10', '1e2', '-1', 'abc']) {
 test('duration-override.mjs: --minutes 0 and 12.5 are sent as numbers', async () => {
   for (const [minutes, expected] of [['0', 0], ['12.5', 12.5]]) {
     await withEndpoint([true], async (url, posts) => {
-      const r = await runCli('duration-override.mjs', ['add', '--id', 'i1', '--minutes', minutes, '--confirm', 'off'], url)
+      const r = await runCli('duration-override.mjs', ['add', '--id', 'i1', '--minutes', minutes, '--evidence', 'e', '--provider-shows', '1h', '--confirm', 'off'], url)
       assert.equal(r.code, 0, r.out)
       assert.equal(posts[0].durationMin, expected)
     })
   }
+})
+
+test('duration-override.mjs add: prints the served value beside the pinned one before writing', async () => {
+  const now = new Date()
+  const month = now.toISOString().slice(0, 7)
+  const row = { id: 'i1', startedAt: '2026-12-09T19:45:00.000Z', resolvedAt: '2026-12-10T16:54:00.000Z', durationMin: 1269 }
+  await withEndpoint([true], async (url, posts) => {
+    const r = await runCli('duration-override.mjs', ['add', '--id', 'i1', '--minutes', '23', '--evidence', 'bar', '--provider-shows', '21h 9m', '--confirm', 'off'], url)
+    assert.equal(r.code, 0, r.out)
+    assert.match(r.out, new RegExp(`Served now: mistral ${month}  2026-12-09T19:45:00.000Z → 2026-12-10T16:54:00.000Z  21h 9m`))
+    assert.match(r.out, /Sending: 23m\n/)
+    assert.doesNotMatch(r.out, /already holds/)
+    assert.ok(r.out.indexOf('Served now') < r.out.indexOf('HTTP 200'), r.out)
+    assert.match(r.out, /The provider displays 21h 9m; this pins 23m\./)
+    assert.equal(posts[0].reason, 'evidence: bar | provider shows: 21h 9m')
+  }, {}, { [month]: { services: { mistral: { incidentList: [row] } } } })
+})
+
+test('duration-override.mjs add: names an id already in the override list, and a month that could not be read', async () => {
+  await withEndpoint([true], async (url) => {
+    const r = await runCli('duration-override.mjs', ['add', '--id', 'i1', '--minutes', '23', '--evidence', 'e', '--provider-shows', '23m', '--confirm', 'off'], url)
+    assert.equal(r.code, 0, r.out)
+    assert.match(r.out, /The override list already holds i1; this add replaces it\./)
+    assert.match(r.out, /Served now: no incident i1 in \/api\/report for \(no month read\); could not read \d{4}-\d{2}, \d{4}-\d{2}, \d{4}-\d{2}/)
+  }, { overrides: [{ id: 'i1', durationMin: 5 }] })
+})
+
+test('duration-override.mjs add: without --provider-shows it prints the comparison and writes nothing', async () => {
+  const month = new Date().toISOString().slice(0, 7)
+  const row = { id: 'i1', startedAt: '2026-12-09T19:45:00.000Z', resolvedAt: '2026-12-10T16:54:00.000Z', durationMin: 1269 }
+  await withEndpoint([true], async (url, posts) => {
+    const r = await runCli('duration-override.mjs', ['add', '--id', 'i1', '--minutes', '23', '--evidence', 'bar', '--confirm', 'off'], url)
+    assert.equal(r.code, 2, r.out)
+    assert.equal(posts.length, 0)
+    assert.match(r.out, /Served now: mistral .* 21h 9m/)
+    assert.match(r.out, /Not written\. Open the provider's status page for this incident and re-run with --provider-shows/)
+  }, {}, { [month]: { services: { mistral: { incidentList: [row] } } } })
+})
+
+test('duration-override.mjs add: an unreadable --provider-shows is refused before any request', async () => {
+  await withEndpoint([true], async (url, posts) => {
+    const r = await runCli('duration-override.mjs', ['add', '--id', 'i1', '--minutes', '23', '--evidence', 'e', '--provider-shows', 'about a day'], url)
+    assert.equal(r.code, 2, r.out)
+    assert.equal(posts.length, 0)
+    assert.match(r.out, /--provider-shows must be a duration/)
+    assert.doesNotMatch(r.out, /Served now/)
+  })
+})
+
+test('duration-override.mjs add: without --evidence nothing is read or written', async () => {
+  await withEndpoint([true], async (url, posts) => {
+    const r = await runCli('duration-override.mjs', ['add', '--id', 'i1', '--minutes', '23', '--confirm', 'off'], url)
+    assert.equal(r.code, 2, r.out)
+    assert.equal(posts.length, 0)
+    assert.match(r.out, /--evidence is required/)
+  })
+})
+
+test('duration-override.mjs add: an unreadable override list writes nothing', async () => {
+  await withEndpoint([true], async (url, posts) => {
+    const r = await runCli('duration-override.mjs', ['add', '--id', 'i1', '--minutes', '23', '--evidence', 'e', '--provider-shows', '23m', '--confirm', 'off'], url)
+    assert.equal(r.code, 1, r.out)
+    assert.equal(posts.length, 0)
+    assert.match(r.out, /Could not read the override list/)
+  }, { overrides: 'broken' })
 })
 
 test('#1814 suppress-incident sends --svc as svcId for an incident-scope entry', async () => {
@@ -443,9 +513,85 @@ test('eight processes contending for one lock never hold it at the same time', a
 })
 
 test('#2162 duration-override add: --started-at reaches the body as given (the server validates it), and a bad --minutes is a usage error', () => {
-  assert.deepEqual(durationOverrideAddBody({ id: 'c98f0978', minutes: '23', 'started-at': '2026-12-10T16:31:00Z', reason: 'r' }),
-    { body: { action: 'add', id: 'c98f0978', durationMin: 23, startedAt: '2026-12-10T16:31:00Z', reason: 'r' } })
-  assert.deepEqual(durationOverrideAddBody({ id: 'a', minutes: '18' }), { body: { action: 'add', id: 'a', durationMin: 18 } })
-  assert.deepEqual(durationOverrideAddBody({ id: 'a', minutes: '18', 'started-at': 'nope' }).body.startedAt, 'nope')
-  assert.match(durationOverrideAddBody({ id: 'a', minutes: 'x' }).error, /--minutes/)
+  assert.deepEqual(durationOverrideAddBody({ id: 'c98f0978', minutes: '23', 'started-at': '2026-12-10T16:31:00Z', reason: 'r', evidence: 'e' }),
+    { body: { action: 'add', id: 'c98f0978', durationMin: 23, startedAt: '2026-12-10T16:31:00Z', reason: 'r | evidence: e' }, providerShowsMin: null })
+  assert.deepEqual(durationOverrideAddBody({ id: 'a', minutes: '18', evidence: 'e' }), { body: { action: 'add', id: 'a', durationMin: 18, reason: 'evidence: e' }, providerShowsMin: null })
+  assert.deepEqual(durationOverrideAddBody({ id: 'a', minutes: '18', 'started-at': 'nope', evidence: 'e' }).body.startedAt, 'nope')
+  assert.match(durationOverrideAddBody({ id: 'a', minutes: 'x', evidence: 'e' }).error, /--minutes/)
+})
+
+test('duration-override add: refused without --evidence', () => {
+  assert.match(durationOverrideAddBody({ id: 'a', minutes: '18' }).error, /--evidence/)
+  assert.match(durationOverrideAddBody({ id: 'a', minutes: '18', evidence: '   ' }).error, /--evidence/)
+  assert.match(durationOverrideAddBody({ id: 'a', minutes: '18', reason: 'r' }).error, /--evidence/)
+})
+
+test('parseDurationText: reads the durations status pages display', () => {
+  for (const [text, min] of [['21h 9m', 1269], ['21h9m', 1269], ['23m', 23], ['23 min', 23], ['1h', 60], ['1d 2h', 1560], ['2D 0H 5M', 2885], [' 0m ', 0]]) {
+    assert.equal(parseDurationText(text), min, text)
+  }
+  for (const text of ['', '  ', '23', 'about a day', '1h 2x', '9m 21h', undefined]) assert.equal(parseDurationText(text), null, String(text))
+})
+
+test('durationOverrideAddBody: --provider-shows is parsed and recorded in reason', () => {
+  assert.deepEqual(durationOverrideAddBody({ id: 'a', minutes: '23', evidence: 'e', 'provider-shows': '21h 9m' }),
+    { body: { action: 'add', id: 'a', durationMin: 23, reason: 'evidence: e | provider shows: 21h 9m' }, providerShowsMin: 1269 })
+  assert.equal(durationOverrideAddBody({ id: 'a', minutes: '23', evidence: 'e' }).providerShowsMin, null)
+  assert.match(durationOverrideAddBody({ id: 'a', minutes: '23', evidence: 'e', 'provider-shows': 'x' }).error, /--provider-shows/)
+})
+
+test('overrideComparisonLines: names the gap between the provider display and the pin, and says nothing when they agree', () => {
+  const body = { id: 'a', durationMin: 23, reason: 'r' }
+  const at = (providerShowsMin) => overrideComparisonLines({ found: null, alreadyOverridden: false, body, months: [], readMonths: [], providerShowsMin }).at(-1)
+  assert.equal(at(1269), 'The provider displays 21h 9m; this pins 23m.')
+  assert.equal(at(23), 'Stored reason: r')
+  const half = overrideComparisonLines({ found: null, alreadyOverridden: false, body: { id: 'a', durationMin: 12.5, reason: 'r' }, months: [], readMonths: [], providerShowsMin: 13 }).at(-1)
+  assert.equal(half, 'Stored reason: r')
+  assert.match(at(null), /^Not written\./)
+})
+
+test('recentMonths: the current UTC month and the two before it, across a year boundary', () => {
+  assert.deepEqual(recentMonths(new Date('2027-01-31T23:59:00Z')), ['2027-01', '2026-12', '2026-11'])
+  assert.deepEqual(recentMonths(new Date('2026-12-11T00:00:00Z')), ['2026-12', '2026-11', '2026-10'])
+})
+
+const mistralRow = { id: 'c98f0978', startedAt: '2026-12-09T19:45:00.000Z', resolvedAt: '2026-12-10T16:54:00.000Z', durationMin: 1269 }
+const reports = {
+  '2026-12': { services: { deepgram: { incidentList: [{ id: 'dg1', startedAt: 'x', durationMin: 5 }] }, mistral: { incidentList: [mistralRow] } } },
+  '2026-11': { services: { mistral: { incidentList: [{ id: 'old', startedAt: 'y', durationMin: 9 }] } } },
+}
+
+test('findReportRow: finds the row by id across months and services, null when absent', () => {
+  assert.deepEqual(findReportRow(reports, 'c98f0978'), { month: '2026-12', svcId: 'mistral', row: mistralRow })
+  assert.equal(findReportRow(reports, 'old').month, '2026-11')
+  assert.equal(findReportRow(reports, 'nope'), null)
+  assert.equal(findReportRow({ '2026-12': null, '2026-11': { services: { x: {} } } }, 'nope'), null)
+})
+
+test('overrideComparisonLines: puts the served provider value beside the pinned one (the #2162 case)', () => {
+  const body = { id: 'c98f0978', durationMin: 23, startedAt: '2026-12-10T16:31:00Z', reason: 'evidence: component bar' }
+  const lines = overrideComparisonLines({ found: findReportRow(reports, 'c98f0978'), alreadyOverridden: false, body, months: ['2026-12'], readMonths: ['2026-12'] })
+  assert.equal(lines[0], 'Served now: mistral 2026-12  2026-12-09T19:45:00.000Z → 2026-12-10T16:54:00.000Z  21h 9m')
+  assert.equal(lines[1], 'Sending: 23m, --started-at 2026-12-10T16:31:00Z (applied only when it is in the same UTC month as the incident\'s stored start)')
+  assert.equal(lines[2], 'Stored reason: evidence: component bar')
+})
+
+test('overrideComparisonLines: durations round before splitting into hours', () => {
+  const line = (durationMin) => overrideComparisonLines({ found: null, alreadyOverridden: false, body: { id: 'a', durationMin, reason: 'r' }, months: [], readMonths: [] })[1]
+  assert.equal(line(119.6), 'Sending: 2h 0m')
+  assert.equal(line(119), 'Sending: 1h 59m')
+  assert.equal(line(12.5), 'Sending: 13m')
+})
+
+test('overrideComparisonLines: says when the id is already in the override list', () => {
+  const body = { id: 'c98f0978', durationMin: 30, reason: 'evidence: e' }
+  const lines = overrideComparisonLines({ found: findReportRow(reports, 'c98f0978'), alreadyOverridden: true, body, months: ['2026-12'], readMonths: ['2026-12'] })
+  assert.equal(lines[1], 'The override list already holds c98f0978; this add replaces it.')
+  assert.equal(lines[2], 'Sending: 30m')
+})
+
+test('overrideComparisonLines: a missing row names the months read and the months that could not be read', () => {
+  const body = { id: 'nope', durationMin: 5, reason: 'evidence: e' }
+  const lines = overrideComparisonLines({ found: null, alreadyOverridden: false, body, months: ['2026-12', '2026-11', '2026-10'], readMonths: ['2026-12', '2026-11'] })
+  assert.equal(lines[0], 'Served now: no incident nope in /api/report for 2026-12, 2026-11; could not read 2026-10')
 })
