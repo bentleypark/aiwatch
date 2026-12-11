@@ -750,6 +750,12 @@ describe('impactLabel (#1674)', () => {
     expect(impactLabel({ status: 'unknown' }, { impact: null })).toBe('Status unknown')
     expect(impactLabel({ status: 'operational' }, { impact: null })).toBeNull()
   })
+
+  it('names the down state when a minor impact alone would not make the dot red (#2173)', () => {
+    expect(impactLabel({ status: 'down' }, { impact: 'minor' })).toBe('Minor · Service down')
+    expect(impactLabel({ status: 'down' }, { impact: 'major' })).toBe('Major')
+    expect(impactLabel({ status: 'degraded' }, { impact: 'minor' })).toBe('Minor')
+  })
 })
 
 describe('severityEmoji (#1674)', () => {

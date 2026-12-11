@@ -1607,6 +1607,7 @@ function capitalize(s: string): string {
 
 // The impact word for an active incident, or null when there is nothing true to say.
 export function impactLabel(svc: Pick<ServiceStatus, 'status'>, inc: Pick<Incident, 'impact'>): string | null {
+  if (inc.impact === 'minor' && svc.status === 'down') return 'Minor · Service down'
   return inc.impact ? capitalize(inc.impact)
     : svc.status === 'down' ? 'Down'
     : isUnreadableStatus(svc.status) ? 'Status unknown'
