@@ -6,7 +6,7 @@ import { fetchAllServices, recordFeedDepthGaps, mistralFeedResolvedIds, fetchRos
 import { statusVerdict, isAffectedStatus, isHealthyStatus, isUnreadableStatus, normalizeCachedServices } from './status-verdict'
 import { SUPPRESSIONS_KEY, normalizeSuppressionsCounted, classifyOperatorList, type OperatorListRead, mutateSuppressions, invalidateSuppressionCache, readSuppressionsFresh, isSuppressedByIdTitle, readSuppressionsFreshOrNull, readSuppressionsFreshResult, type SuppressionEntry } from './suppression'
 import { edgeFallbackLead } from './edge-fallback-text'
-import { OVERRIDES_KEY, normalizeOverridesCounted, parseOverrideStart, mutateOverrides, readOverridesFresh, readOverridesFreshResult, applyDurationOverrides, noOverridesApplied, findOverrideId, type DurationOverride } from './overrides'
+import { OVERRIDES_KEY, normalizeOverridesCounted, parseOverrideStart, mutateOverrides, readOverridesFresh, readOverridesFreshResult, applyDurationOverrides, noOverridesApplied, findOverrideId, readOverrides, applyOverridesToServices, invalidateOverrideCache, type DurationOverride } from './overrides'
 import { calculateAIWatchScore, classifyProbe } from './score'
 import { serviceGroupOf } from './service-groups'
 import { createReadCensus, formatCensus } from './kv-read-census'
@@ -721,6 +721,7 @@ async function cacheRead(
     recordCacheReadOutcome(analytics, 'no-binding')
     return null
   }
+  const overridesRead = readOverrides(kv)
   let raw: string | null
   try {
     raw = await kv.get(CACHE_KEY)
@@ -767,7 +768,7 @@ async function cacheRead(
   // daily summary) now reads `degraded` as a real outage. Without this, the rollout window republishes
   // the exact defect this change removes. A no-op on any payload the current worker wrote.
   const normalized = snapshot as { services: ServiceStatus[]; upstreamFeeds?: UpstreamCandidate[]; cachedAt: string }
-  return { ...normalized, services: normalizeCachedServices(normalized.services) }
+  return { ...normalized, services: applyOverridesToServices(normalizeCachedServices(normalized.services), await overridesRead) }
 }
 
 // Read uptime history for last N days (includes today's live counter + archived days)
@@ -3077,8 +3078,7 @@ async function handleAdminSuppress(request: Request, env: Env, cors: Record<stri
 // ── #1019: GET/POST /api/admin/duration-override ──────────────────
 // Operator-managed incident duration-override list (see overrides.ts). GET returns the current list;
 // POST { action:'add'|'remove', id, durationMin?, startedAt?, reason? } mutates it. Auth via X-Admin-Key (same
-// ADMIN_API_KEY). Pure add/remove logic lives in mutateOverrides; no cache to invalidate (the apply
-// sites read fresh). Corrects a paperwork-inflated duration WITHOUT hiding the incident.
+// ADMIN_API_KEY). Pure add/remove logic lives in mutateOverrides. Corrects a paperwork-inflated duration WITHOUT hiding the incident.
 interface AdminOverrideRequest {
   action?: unknown
   id?: unknown
@@ -3128,6 +3128,7 @@ async function handleAdminOverride(request: Request, env: Env, cors: Record<stri
   if (result.changed) {
     try {
       await env.STATUS_CACHE.put(OVERRIDES_KEY, JSON.stringify(result.list))
+      invalidateOverrideCache()
     } catch (err) {
       console.error('[admin/duration-override] KV write failed:', err instanceof Error ? err.message : err)
       return json(502, { ok: false, error: 'failed to write override list' })
@@ -6505,7 +6506,8 @@ const workerExport = {
         }))
       }
       const liveProbeSummaries = await readProbeSummaries(env.STATUS_CACHE, 'status-live')
-      const servicesWithScore = enriched.map((svc) => {
+      const served = applyOverridesToServices(enriched, await readOverrides(env.STATUS_CACHE))
+      const servicesWithScore = served.map((svc) => {
         const s = scoreFor(svc, liveProbeSummaries)
         const detectedAt = detectionMap.get(svc.id) ?? null
         // #883 — expose the parent whose probe feeds this service's inherited Responsiveness, so the

@@ -5,6 +5,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import workerModule from '../index'
+import { invalidateOverrideCache } from '../overrides'
 import type { ServiceStatus } from '../types'
 
 const NOW = Date.now()
@@ -60,6 +61,7 @@ function makeEnv() {
 }
 
 beforeEach(() => {
+  invalidateOverrideCache()
   ;(globalThis as unknown as { caches: unknown }).caches = {
     default: { match: async () => undefined, put: async () => {} },
   }
@@ -92,7 +94,7 @@ describe('/api/status/cached sequential KV round trips (#1531 part 3)', () => {
   it('?series=0: snapshot, then every reader in one wave, then only the reads that depend on it', async () => {
     const { body, inRound, lastRound } = await get('?series=0')
     expect(lastRound).toBe(3)
-    expect(inRound(1)).toEqual(['services:latest'])
+    expect(inRound(1)).toEqual(['incident:duration-overrides', 'services:latest'])
     expect(inRound(2)).toEqual(WAVE_READS)
     expect(inRound(3)).toEqual(DEPENDENT_READS)
     expect(Object.keys(body.aiAnalysis as object).sort()).toEqual(['claude', 'openai'])

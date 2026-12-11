@@ -386,7 +386,7 @@ export function resolvedAtOf(inc: Incident): string {
 /** #846 — plain-text "🎯 AI prediction: …" line for the Discord Incident-Resolved embed, matching
  *  the Slack `/feed` line (rss.ts `descHtml`). Returns null when the analysis carried no numeric
  *  estimate (model returned `N/A`/unparseable, or no analysis existed) — the line is omitted rather
- *  than fabricating a comparison. `actual` = startedAt→resolvedAtOf, identical to the /feed side.
+ *  than fabricating a comparison. `actual` = startedAt→resolvedAtOf.
  *
  *  #1003 — takes the ANALYSIS, not a bare number, so a caller cannot hand it the re-analysis-inflated
  *  `estimatedRecoveryHours`: the baseline choice lives in `scoringBaselineHours` and the type checker

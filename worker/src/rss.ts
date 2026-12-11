@@ -362,8 +362,7 @@ function buildIncidentServiceMap(services: ServiceStatus[], withdrawn?: Withdraw
 type ItemKind = 'active' | 'resolved' | 'withdrawn'
 
 // Resolution timestamp (explicit resolvedAt → last 'resolved' timeline entry → last entry → start)
-// is shared with the Discord Incident-Resolved embed via incident-history's resolvedAtOf (#846), so
-// both surfaces derive the same actual recovery time.
+// is shared with the Discord Incident-Resolved embed via incident-history's resolvedAtOf (#846).
 
 // Fallback lines for an active item when the service is impaired (#467), names only.
 function fallbackLine(svc: ServiceStatus, inc: Incident, services: ServiceStatus[]): string | undefined {
