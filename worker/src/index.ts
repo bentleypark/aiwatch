@@ -2987,7 +2987,7 @@ async function handleAdminRebuildArchive(request: Request, env: Env, cors: Recor
     daysCollected: archive.daysCollected,
     ...(archive.daysCollected === 0 ? { emptyBuild: true } : {}),
     servicesWithScore: Object.values(archive.services).filter((s) => s.score != null).length,
-    overrides: { applied: overrideMatches.matched.length, notInThisMonth: overrideMatches.unmatched.length, appliedIds: overrideMatches.matched },
+    overrides: { applied: overrideMatches.matched.length, notInThisMonth: overrideMatches.unmatched.length, appliedIds: overrideMatches.matched, startNotAppliedIds: overrideMatches.startNotApplied },
   })
 }
 
@@ -3135,12 +3135,12 @@ async function handleAdminOverride(request: Request, env: Env, cors: Record<stri
       return json(502, { ok: false, error: 'failed to write override list' })
     }
   }
-  const lookup = body.action === 'add' && typeof body.id === 'string' ? await findOverrideId(env.STATUS_CACHE, body.id) : undefined
+  const lookup = body.action === 'add' && typeof body.id === 'string' ? await findOverrideId(env.STATUS_CACHE, body.id, new Date(), parseOverrideStart(body.startedAt) ?? undefined) : undefined
   return json(200, {
     ok: true,
     changed: result.changed,
     overrides: result.list,
-    ...(lookup !== undefined ? { match: lookup === null ? { matched: null } : { matched: lookup.months.length > 0, months: lookup.months, searched: lookup.searched } } : {}),
+    ...(lookup !== undefined ? { match: lookup === null ? { matched: null } : { matched: lookup.months.length > 0, months: lookup.months, searched: lookup.searched, ...(lookup.startApplied !== undefined ? { startApplied: lookup.startApplied } : {}) } } : {}),
   })
 }
 

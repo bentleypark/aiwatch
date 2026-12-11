@@ -758,7 +758,27 @@ describe('POST /api/admin/rebuild-archive', () => {
     const res = await workerModule.fetch(req({ month }, { 'X-Admin-Key': 'test-admin-key' }), envWith(kv), ctx)
 
     expect(res.status).toBe(200)
-    expect((await res.json() as { overrides: unknown }).overrides).toEqual({ applied: 1, notInThisMonth: 1, appliedIds: ['inc-1'] })
+    expect((await res.json() as { overrides: unknown }).overrides).toEqual({ applied: 1, notInThisMonth: 1, appliedIds: ['inc-1'], startNotAppliedIds: [] })
+  })
+
+  it('names an override whose stated start is in another month than its row', async () => {
+    const month = monthsAgo(1)
+    const store: Record<string, string> = {
+      'services:latest': JSON.stringify({ services: [makeService({ id: 'claude' })], cachedAt: '2026-05-01T00:00:00Z' }),
+      'incident:duration-overrides': JSON.stringify([{ id: 'inc-1', durationMin: 18, startedAt: '2026-08-01T00:10:00.000Z' }]),
+      [`incidents:monthly:${month}`]: paperworkAccumulator(),
+    }
+    const kv = {
+      get: vi.fn(async (k: string) => store[k] ?? null),
+      put: vi.fn(async (k: string, v: string) => { store[k] = v }),
+      delete: vi.fn(async () => {}),
+      list: vi.fn(async () => ({ keys: [], list_complete: true, cacheStatus: null })),
+    } as unknown as KVNamespace
+
+    const res = await workerModule.fetch(req({ month }, { 'X-Admin-Key': 'test-admin-key' }), envWith(kv), ctx)
+
+    expect(res.status).toBe(200)
+    expect((await res.json() as { overrides: unknown }).overrides).toEqual({ applied: 1, notInThisMonth: 0, appliedIds: ['inc-1'], startNotAppliedIds: ['inc-1'] })
   })
 
   it('reports no override applied when the month has no accumulator to apply them to', async () => {
@@ -771,7 +791,7 @@ describe('POST /api/admin/rebuild-archive', () => {
     const res = await workerModule.fetch(req({ month }, { 'X-Admin-Key': 'test-admin-key' }), envWith(kv), ctx)
 
     expect(res.status).toBe(200)
-    expect((await res.json() as { overrides: unknown }).overrides).toEqual({ applied: 0, notInThisMonth: 1, appliedIds: [] })
+    expect((await res.json() as { overrides: unknown }).overrides).toEqual({ applied: 0, notInThisMonth: 1, appliedIds: [], startNotAppliedIds: [] })
   })
 
   it('hands the override list to the build instead of letting it re-read fail-open', async () => {

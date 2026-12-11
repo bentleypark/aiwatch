@@ -13,16 +13,16 @@ const matches = (data: MonthlyIncidents | null, list: DurationOverride[]) => app
 
 describe('applyDurationOverridesCounted', () => {
   it('splits the listed ids into those the data names and those it does not', () => {
-    expect(matches(DATA, [o('A'), o('typo'), o('C')])).toEqual({ matched: ['A', 'C'], unmatched: ['typo'] })
+    expect(matches(DATA, [o('A'), o('typo'), o('C')])).toEqual({ matched: ['A', 'C'], unmatched: ['typo'], startNotApplied: [] })
   })
 
   it('names an id once however many times it is listed', () => {
-    expect(matches(DATA, [o('A'), o('A'), o('typo'), o('typo')])).toEqual({ matched: ['A'], unmatched: ['typo'] })
+    expect(matches(DATA, [o('A'), o('A'), o('typo'), o('typo')])).toEqual({ matched: ['A'], unmatched: ['typo'], startNotApplied: [] })
   })
 
   it('matches nothing in absent data', () => {
-    expect(matches(null, [o('A')])).toEqual({ matched: [], unmatched: ['A'] })
-    expect(matches(null, [])).toEqual({ matched: [], unmatched: [] })
+    expect(matches(null, [o('A')])).toEqual({ matched: [], unmatched: ['A'], startNotApplied: [] })
+    expect(matches(null, [])).toEqual({ matched: [], unmatched: [], startNotApplied: [] })
   })
 
   it('counts an id as applied exactly when the data it returns carries the pinned value', () => {
@@ -47,8 +47,25 @@ describe('applyDurationOverridesCounted', () => {
     expect(applyDurationOverridesCounted(DATA, [o('typo')]).data).toBe(DATA)
   })
 
+  it('names an id whose stated start is in another month than its row, and not one in the same month or with no start', () => {
+    const row = (id: string, startedAt: string) => ({ id, title: 't', startedAt, resolvedAt: '2026-12-10T16:54:00.000Z', durationMin: 1269, finalStatus: 'resolved' as const, impact: 'minor' as const })
+    const data: MonthlyIncidents = { lastUpdated: '', services: { mistral: { ...svc(['S', 'X', 'N']), incidents: [row('S', '2026-12-09T19:45:00.000Z'), row('X', '2026-12-09T19:45:00.000Z'), row('N', '2026-12-09T19:45:00.000Z')] } } }
+    const out = applyDurationOverridesCounted(data, [
+      { id: 'S', durationMin: 23, startedAt: '2026-12-10T16:31:00.000Z' },
+      { id: 'X', durationMin: 23, startedAt: '2027-01-01T04:00:00.000Z' },
+      { id: 'N', durationMin: 23 },
+    ])
+    expect(out.matches.startNotApplied).toEqual(['X'])
+    const rowless = applyDurationOverridesCounted(DATA, [{ id: 'A', durationMin: 23, startedAt: '2026-12-10T16:31:00.000Z' }])
+    expect(rowless.matches).toMatchObject({ matched: ['A'], startNotApplied: ['A'] })
+    const elsewhere = applyDurationOverridesCounted(DATA, [{ id: 'other-month', durationMin: 23, startedAt: '2026-12-10T16:31:00.000Z' }])
+    expect(elsewhere.matches).toEqual({ matched: [], unmatched: ['other-month'], startNotApplied: [] })
+    expect(out.data.services.mistral.incidents!.find((e) => e.id === 'X')!.startedAt).toBe('2026-12-09T19:45:00.000Z')
+    expect(out.data.services.mistral.incidents!.find((e) => e.id === 'S')!.startedAt).toBe('2026-12-10T16:31:00.000Z')
+  })
+
   it('lists every id as unapplied when nothing was applied', () => {
-    expect(noOverridesApplied([o('A'), o('A'), o('B')])).toEqual({ matched: [], unmatched: ['A', 'B'] })
+    expect(noOverridesApplied([o('A'), o('A'), o('B')])).toEqual({ matched: [], unmatched: ['A', 'B'], startNotApplied: [] })
   })
 })
 
@@ -75,6 +92,14 @@ describe('findOverrideId', () => {
 
   it('finds an id that is in no recent accumulator as none, not as unknown', async () => {
     expect(await findOverrideId(kvOf({ 'incidents:monthly:2026-10': JSON.stringify(DATA) }), 'typo', NOW)).toEqual({ searched: ['2026-11', '2026-10', '2026-09'], months: [] })
+  })
+
+  it('says whether a stated start would be applied to the row it finds', async () => {
+    const row = { id: 'A', title: 't', startedAt: '2026-10-09T19:45:00.000Z', resolvedAt: '2026-10-10T16:54:00.000Z', durationMin: 1269, finalStatus: 'resolved', impact: 'minor' as const }
+    const kv = kvOf({ 'incidents:monthly:2026-10': JSON.stringify({ lastUpdated: '', services: { s: { ...svc(['A']), incidents: [row] } } }) })
+    expect(await findOverrideId(kv, 'A', NOW, '2026-10-10T16:31:00.000Z')).toEqual({ searched: ['2026-11', '2026-10', '2026-09'], months: ['2026-10'], startApplied: true })
+    expect(await findOverrideId(kv, 'A', NOW, '2026-11-01T04:00:00.000Z')).toEqual({ searched: ['2026-11', '2026-10', '2026-09'], months: ['2026-10'], startApplied: false })
+    expect(await findOverrideId(kv, 'typo', NOW, '2026-10-10T16:31:00.000Z')).toEqual({ searched: ['2026-11', '2026-10', '2026-09'], months: [] })
   })
 
   it('is unknown when a read throws', async () => {
@@ -138,6 +163,26 @@ describe('POST /api/admin/duration-override tells the operator whether the id ma
     const { kv } = makeKV({ ...seeded(), 'incident:duration-overrides': JSON.stringify([{ id: 'A', durationMin: 18 }]) })
     const { body } = await post(kv, { action: 'add', id: 'A', durationMin: 18 })
     expect(body).toMatchObject({ changed: false, match: { matched: true } })
+  })
+
+  it('says whether the stated start is applied to the row it finds, including at a month boundary by zone offset', async () => {
+    const [y, m] = thisMonth.split('-').map(Number)
+    const nextMonth = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7)
+    const row = { id: 'A', title: 't', startedAt: `${thisMonth}-01T19:45:00.000Z`, resolvedAt: `${thisMonth}-02T16:54:00.000Z`, durationMin: 1269, finalStatus: 'resolved', impact: 'minor' }
+    const acc = JSON.stringify({ lastUpdated: '', services: { s: { ...svc(['A']), incidents: [row] } } })
+    const lastDay = new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10)
+    for (const [startedAt, applied] of [[`${thisMonth}-02T16:31:00Z`, true], [`${nextMonth}-01T00:10:00Z`, false], [`${lastDay}T20:00:00-08:00`, false], [`${lastDay}T12:00:00Z`, true]] as const) {
+      const { kv } = makeKV({ [`incidents:monthly:${thisMonth}`]: acc })
+      const { status, body } = await post(kv, { action: 'add', id: 'A', durationMin: 23, startedAt })
+      expect(status, startedAt).toBe(200)
+      expect(body.match, startedAt).toMatchObject({ matched: true, startApplied: applied })
+    }
+  })
+
+  it('carries no start verdict without a stated start', async () => {
+    const { kv } = makeKV(seeded())
+    const { body } = await post(kv, { action: 'add', id: 'A', durationMin: 18 })
+    expect(body.match).not.toHaveProperty('startApplied')
   })
 
   it('has no match for a removal', async () => {

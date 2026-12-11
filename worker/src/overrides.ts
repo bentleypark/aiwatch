@@ -51,6 +51,9 @@ const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[
 /** #2162 — a stated start as ISO Z, or null when the value is not an ISO date-time with a zone. */
 export function parseOverrideStart(v: unknown): string | null {
   if (typeof v !== 'string' || !ISO_DATE_TIME.test(v)) return null
+  const [y, mo, d, h] = v.slice(0, 13).split(/[-T]/).map(Number)
+  const day = new Date(Date.UTC(y, mo - 1, d))
+  if (day.getUTCMonth() !== mo - 1 || h > 23) return null
   const ms = Date.parse(v)
   return Number.isFinite(ms) ? new Date(ms).toISOString() : null
 }
@@ -113,11 +116,11 @@ export function applyDurationOverrides(data: MonthlyIncidents, list: DurationOve
   return applyDurationOverridesCounted(data, list).data
 }
 
-export interface OverrideMatches { matched: string[]; unmatched: string[] }
+export interface OverrideMatches { matched: string[]; unmatched: string[]; startNotApplied: string[] }
 
 /** The ids in `list`, each once, as an outcome in which none was applied. */
 export function noOverridesApplied(list: DurationOverride[]): OverrideMatches {
-  return { matched: [], unmatched: [...new Set(list.map((o) => o.id))] }
+  return { matched: [], unmatched: [...new Set(list.map((o) => o.id))], startNotApplied: [] }
 }
 
 /** `applyDurationOverrides` and the ids it actually pinned: `matched` is every listed id whose
@@ -127,6 +130,7 @@ export function applyDurationOverridesCounted(data: MonthlyIncidents, list: Dura
   const byId = overrideMap(list)
   const startById = new Map<string, string | undefined>(list.map((o) => [o.id, o.startedAt]))
   const applied = new Set<string>()
+  const startPinned = new Set<string>()
   const services: Record<string, MonthlyIncidentServiceData> = {}
   let anyChange = false
   for (const [svcId, svc] of Object.entries(data.services)) {
@@ -142,6 +146,7 @@ export function applyDurationOverridesCounted(data: MonthlyIncidents, list: Dura
       applied.add(e.id)
       const durationMin = byId.get(e.id)!
       const pinnedStart = pinnedStartFor(startById.get(e.id), e.startedAt)
+      if (pinnedStart) startPinned.add(e.id)
       const next = pinnedStart ? { ...e, durationMin, startedAt: pinnedStart } : { ...e, durationMin }
       if (pinnedStart) { delete next.startUnknown; delete next.zeroLengthRecord }
       // #1390 — an override on a `startUnknown` row is discarded downstream (the Score's Recovery
@@ -169,7 +174,7 @@ export function applyDurationOverridesCounted(data: MonthlyIncidents, list: Dura
   const ids = [...new Set(list.map((o) => o.id))]
   return {
     data: anyChange ? { ...data, services } : data,
-    matches: { matched: ids.filter((id) => applied.has(id)), unmatched: ids.filter((id) => !applied.has(id)) },
+    matches: { matched: ids.filter((id) => applied.has(id)), unmatched: ids.filter((id) => !applied.has(id)), startNotApplied: ids.filter((id) => applied.has(id) && startById.get(id) && !startPinned.has(id)) },
   }
 }
 
@@ -223,22 +228,27 @@ export function recentAccumulatorMonths(now: Date): string[] {
   return [0, 1, 2].map((back) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1)).toISOString().slice(0, 7))
 }
 
-export interface OverrideIdLookup { searched: string[]; months: string[] }
+export interface OverrideIdLookup { searched: string[]; months: string[]; startApplied?: boolean }
 
 /** Which of the recent accumulators name `id`. null when any read throws or holds an unparseable value,
  *  since "not found" would then be a guess. */
-export async function findOverrideId(kv: Pick<KVNamespace, 'get'>, id: string, now: Date = new Date()): Promise<OverrideIdLookup | null> {
+export async function findOverrideId(kv: Pick<KVNamespace, 'get'>, id: string, now: Date = new Date(), startedAt?: string): Promise<OverrideIdLookup | null> {
   const searched = recentAccumulatorMonths(now)
   const months: string[] = []
+  let startApplied: boolean | undefined
   try {
     for (const month of searched) {
       const raw = await kv.get(`incidents:monthly:${month}`)
-      if (raw && applyDurationOverridesCounted(JSON.parse(raw) as MonthlyIncidents, [{ id, durationMin: 0 }]).matches.matched.length) months.push(month)
+      if (!raw) continue
+      const { matches } = applyDurationOverridesCounted(JSON.parse(raw) as MonthlyIncidents, [{ id, durationMin: 0, startedAt }])
+      if (!matches.matched.length) continue
+      months.push(month)
+      if (startedAt) startApplied = !matches.startNotApplied.length
     }
   } catch {
     return null
   }
-  return { searched, months }
+  return { searched, months, ...(startApplied !== undefined ? { startApplied } : {}) }
 }
 
 // ── Admin mutation (mirrors mutateSuppressions) ──────────────────────────────
