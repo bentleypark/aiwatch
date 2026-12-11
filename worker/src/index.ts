@@ -2805,10 +2805,10 @@ async function handleAdminRebuildArchive(request: Request, env: Env, cors: Recor
     })
   }
 
-  // Compute scoreData via the same path the (fixed) cron now uses.
-  let scoreData: ArchiveScoreInput[] = []
+  // Compute the score inputs via the same path the (fixed) cron now uses.
+  let scoreWith: (list: DurationOverride[]) => ArchiveScoreInput[] = () => []
   // service id → display name, for the AI narrative prompt (#426). Populated
-  // from the same services:latest read as scoreData.
+  // from the same services:latest read as scoreWith.
   const serviceNames: Record<string, string> = {}
   // #1260 — a fault here is not "no cache": with empty scoreData the rebuild writes a null score for
   // every service, which is the corruption operators invoke this endpoint to REPAIR. The relative
@@ -2830,7 +2830,7 @@ async function handleAdminRebuildArchive(request: Request, env: Env, cors: Recor
       const p = JSON.parse(cachedRaw)
       const services: ServiceStatus[] = Array.isArray(p) ? p : (p.services ?? [])
       const probeSummaries = await readProbeSummaries(env.STATUS_CACHE, 'admin/rebuild-archive')
-      scoreData = services.map((s) => toArchiveScoreInput(s, scoreFor(s, probeSummaries)))
+      scoreWith = (list) => applyOverridesToServices(services, list).map((s) => toArchiveScoreInput(s, scoreFor(s, probeSummaries)))
       for (const s of services) serviceNames[s.id] = s.name
     } catch (parseErr) {
       // Same key, same policy as the read above (#1260): continuing here writes a null score for
@@ -2883,6 +2883,7 @@ async function handleAdminRebuildArchive(request: Request, env: Env, cors: Recor
       : json(503, { ok: false, error: 'could not read the duration-override list', retryable: true })
   }
   const overrides = overrideRead.list
+  const scoreData = scoreWith(overrides)
 
   let overrideMatches = noOverridesApplied(overrides)
   let archive: MonthlyArchive
@@ -4187,7 +4188,7 @@ const workerExport = {
             // are computed on-demand at /api/status response time via scoreFor(),
             // never persisted to that cache. Reading the cache directly produced
             // archive entries with score: null for every service — see #monthly-archive-score.
-            let scoreData: ArchiveScoreInput[] = []
+            let scoreWith: (list: DurationOverride[]) => ArchiveScoreInput[] = () => []
             // service id → display name, for the AI narrative prompt (#426).
             const serviceNames: Record<string, string> = {}
             let cachedRaw: string | null
@@ -4206,7 +4207,7 @@ const workerExport = {
                 throw new Error('services:latest has no services')
               }
               const probeSummaries = await readProbeSummaries(env.STATUS_CACHE, 'monthly-archive')
-              scoreData = services.map((s) => toArchiveScoreInput(s, scoreFor(s, probeSummaries)))
+              scoreWith = (list) => applyOverridesToServices(services, list).map((s) => toArchiveScoreInput(s, scoreFor(s, probeSummaries)))
               for (const s of services) serviceNames[s.id] = s.name
             } catch (parseErr) {
               console.error('[monthly-archive] Failed to parse services:latest — skipping archive build:',
@@ -4248,11 +4249,12 @@ const workerExport = {
             // Bake the AI retrospective narrative into the archive (#426). Best-effort:
             // generateMonthlyNarrative degrades to null on any AI failure, the
             // deterministic archive ships regardless.
-            const archive = await buildMonthlyArchive(env.STATUS_CACHE, prevYear, prevMon, scoreData, {
+            const overrideList = overrideRead.state === 'ok' ? overrideRead.list : []
+            const archive = await buildMonthlyArchive(env.STATUS_CACHE, prevYear, prevMon, scoreWith(overrideList), {
               ai: env.AI,
               apiKey: env.ANTHROPIC_API_KEY,
               serviceNames,
-            }, undefined, overrideRead.state === 'ok' ? overrideRead.list : [])
+            }, undefined, overrideList)
             await env.STATUS_CACHE.put(archiveKey, JSON.stringify(archive))
             if (isArchiveCatchUp) console.log(`[monthly-archive] catch-up run for ${archive.period}`)
             console.log(`[monthly-archive] Archived ${archive.period}: ${Object.keys(archive.services).length} services, ${archive.daysCollected} days`)

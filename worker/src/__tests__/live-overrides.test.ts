@@ -213,3 +213,68 @@ describe('#2165 — the cron keeps the provider values', () => {
     expect(monthly.services.mistral.durations[ID]).toBe(1269)
   }, TEST_TIMEOUT_MS)
 })
+
+describe('#2165 — the month-end archive scores the pinned list', () => {
+  afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers() })
+
+  async function archivedMistralScore(overrides: DurationOverride[]) {
+    invalidateOverrideCache()
+    const at = Date.parse('2027-01-01T12:07:00.000Z')
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(at)
+    quietConsole()
+    const services = SERVICES_WITH_INCIDENT.map(s => (s.id === 'mistral' ? { ...s, uptime30d: 99.5 } : s)) as ServiceStatus[]
+    const { kv, store } = makeKv({
+      [OVERRIDES_KEY]: JSON.stringify(overrides),
+      [CACHE_KEY]: JSON.stringify({ services, upstreamFeeds: [], cachedAt: new Date(at).toISOString() }),
+    })
+    const HOOK = 'https://example.invalid/hook'
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('{}', { status: 200 }))
+    vi.mocked(fetchAllServices).mockResolvedValue({ raw: services, enriched: services, pageComponents: {}, upstreamFeeds: [], fetchStats: { maxInFlight: 0, answered: 0, timeouts: 0, httpErrors: 0, otherErrors: 0, waitingAtStartAnswered: 0, waitingAtStartTimeouts: 0 } })
+    await workerModule.scheduled({ scheduledTime: at, cron: '*/5 * * * *' } as ScheduledEvent, { STATUS_CACHE: kv, DISCORD_WEBHOOK_URL: HOOK } as never, { waitUntil: () => {}, passThroughOnException: () => {} } as unknown as ExecutionContext)
+    const archive = JSON.parse(store.get('archive:monthly:2026-12')!) as { services: Record<string, { score: number | null }> }
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+    return archive.services.mistral.score
+  }
+
+  async function rebuiltMistralScore(overrides: DurationOverride[]) {
+    invalidateOverrideCache()
+    const at = Date.parse('2027-01-01T12:07:00.000Z')
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(at)
+    quietConsole()
+    const services = SERVICES_WITH_INCIDENT.map(s => (s.id === 'mistral' ? { ...s, uptime30d: 99.5 } : s)) as ServiceStatus[]
+    const { kv, store } = makeKv({
+      [OVERRIDES_KEY]: JSON.stringify(overrides),
+      [CACHE_KEY]: JSON.stringify({ services, upstreamFeeds: [], cachedAt: new Date(at).toISOString() }),
+    })
+    const res = await workerModule.fetch(
+      new Request('https://example.com/api/admin/rebuild-archive', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Admin-Key': 'k' },
+        body: JSON.stringify({ month: '2026-12', resnapshot: true, force: true }),
+      }),
+      { ALLOWED_ORIGIN: '*', STATUS_CACHE: kv, ADMIN_API_KEY: 'k' } as never,
+      { waitUntil: () => {}, passThroughOnException: () => {} } as never,
+    )
+    expect(res.status).toBe(200)
+    const archive = JSON.parse(store.get('archive:monthly:2026-12')!) as { services: Record<string, { score: number | null }> }
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+    return archive.services.mistral.score
+  }
+
+  it('the rebuilt score moves with the override too', async () => {
+    const plain = await rebuiltMistralScore([])
+    const pinned = await rebuiltMistralScore([PIN])
+    expect(plain).not.toBeNull()
+    expect(pinned!).toBeGreaterThan(plain!)
+  }, TEST_TIMEOUT_MS)
+
+  it('the archived score moves with the override, as the live Score does', async () => {
+    const plain = await archivedMistralScore([])
+    const pinned = await archivedMistralScore([PIN])
+    expect(plain).not.toBeNull()
+    expect(pinned!).toBeGreaterThan(plain!)
+  }, TEST_TIMEOUT_MS)
+})

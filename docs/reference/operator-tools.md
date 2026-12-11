@@ -248,7 +248,8 @@ over it needs `resnapshot: true`, #1735), the `/api/report` current-month partia
 It recomputes `totalMinutes`/`longestMinutes` from the `durations` map, updates `incidents[].durationMin`,
 and (for a resolved entry) sets `incidents[].resolvedAt = startedAt + durationMin` so the grouped-incident
 row + Uptime calendar span agree. It also lands in the calendar-month `monthlyScore` (#993) — its MTTR
-reads the same durations — so the report's Score/ranking is corrected too, not just the display stats.
+reads the same durations — so the report's Score/ranking is corrected too, not just the display stats. The
+archive's `score` snapshot (the live Score at build time) is computed over the pinned list as well (#2165).
 
 The live serving path applies it too (#2165): the snapshot every `/api/status/cached`-family route reads, and
 `GET /api/status`, so the dashboard's incident card and the live Score read the pinned start, end and duration.
