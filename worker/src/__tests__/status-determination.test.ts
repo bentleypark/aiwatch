@@ -741,7 +741,7 @@ describe('displayComponentIds config sanity (#606)', () => {
   // #1010: `Compliance API` joined chatgpt's badge scope (12→13), then `Sites` + `ChatGPT Work` once
   // their `data_available_since` cleared 30 days (13→15). One retired component later left the scope (15→14).
   // #1821: `Compliance API` left chatgpt's scope (16→15).
-  const SHARED_PAGE_COUNT: Record<string, number> = { openai: 14, chatgpt: 15, codex: 4 }
+  const SHARED_PAGE_COUNT: Record<string, number> = { openai: 14, chatgpt: 14, codex: 4 }
 
   // #693 follow-up — openai/chatgpt/codex now SCOPE the badge to their official-group components
   // via a worst-of statusComponentIds (was: no statusComponentIds → overall page indicator). This
@@ -769,8 +769,10 @@ describe('displayComponentIds config sanity (#606)', () => {
     }
   })
 
-  it('does not retain the retired ChatGPT component in either fixed scope (#1544)', () => {
-    const retired = '01K8C008QVXHA6JX98PAS42VPD'
+  it.each([
+    ['#1544', '01K8C008QVXHA6JX98PAS42VPD'],
+    ['#2160 GPTs', '01JSFK5QX36ZRW0TW0ZV0ZYFXQ'],
+  ])('does not retain the retired ChatGPT component in either fixed scope (%s)', (_label, retired) => {
     const chatgpt = SERVICES.find((s) => s.id === 'chatgpt')!
     expect(chatgpt.statusComponentIds).not.toContain(retired)
     expect(chatgpt.displayComponentIds).not.toContain(retired)
@@ -841,7 +843,7 @@ describe('displayComponentIds config sanity (#606)', () => {
     const all = lists.flat()
     // Every id assigned to exactly one service → flat length === unique count.
     expect(new Set(all).size).toBe(all.length)
-    expect(all.length).toBe(14 + 15 + 4)
+    expect(all.length).toBe(14 + 14 + 4)
   })
 
   // #606 — single-owner statuspages: a curated displayComponentIds breakdown + the existing
