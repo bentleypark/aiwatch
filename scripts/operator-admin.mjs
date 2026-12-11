@@ -27,6 +27,12 @@ export async function adminRequest(path, adminKey, method, body) {
   return { status: res.status, ok: res.ok, json, text }
 }
 
+export async function reportRequest(month) {
+  const res = await fetch(`${WORKER_URL}/api/report?month=${month}`, { headers: { 'User-Agent': 'Mozilla/5.0 AIWatch-AdminCLI' } })
+  if (!res.ok) return null
+  try { return await res.json() } catch { return null }
+}
+
 // Re-sends the same mutation until the endpoint answers `changed: false`, i.e. the list it read
 // already holds the requested state.
 export async function confirmMutation({ send, sleep, waitMs = CONFIRM_WAIT_MS, attempts = CONFIRM_ATTEMPTS, log = () => {} }) {
@@ -57,10 +63,73 @@ export function printResponse(res, started, hint400) {
 /** #2162 — the POST body for `duration-override add`, or the usage error. */
 export function durationOverrideAddBody(flags) {
   if (!/^\d+(\.\d+)?$/.test(flags.minutes ?? '')) return { error: `--minutes must be a finite number >= 0 (got: ${flags.minutes ?? '(none)'})` }
+  const evidence = flags.evidence?.trim()
+  if (!evidence) return { error: '--evidence is required: quote the provider\'s own record (or its URL) that the pinned value rests on' }
   const body = { action: 'add', id: flags.id, durationMin: Number(flags.minutes) }
   if (flags['started-at'] !== undefined) body.startedAt = flags['started-at']
-  if (flags.reason) body.reason = flags.reason
-  return { body }
+  body.reason = flags.reason ? `${flags.reason} | evidence: ${evidence}` : `evidence: ${evidence}`
+  if (flags['provider-shows'] === undefined) return { body, providerShowsMin: null }
+  const providerShowsMin = parseDurationText(flags['provider-shows'])
+  if (providerShowsMin === null) return { error: `--provider-shows must be a duration such as "21h 9m", "23m" or "1d 2h" (got: ${flags['provider-shows']})` }
+  body.reason += ` | provider shows: ${fmtMin(providerShowsMin)}`
+  return { body, providerShowsMin }
+}
+
+/** Minutes in a duration written as the status pages show it ("21h 9m", "23m", "1d 2h"), or null. */
+export function parseDurationText(text) {
+  const m = /^\s*(?:(\d+)\s*d)?\s*(?:(\d+)\s*h)?\s*(?:(\d+)\s*m(?:in)?)?\s*$/i.exec(String(text ?? ''))
+  if (!m || (m[1] === undefined && m[2] === undefined && m[3] === undefined)) return null
+  return Number(m[1] ?? 0) * 1440 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0)
+}
+
+/** The UTC months `/api/admin/duration-override` searches, newest first. */
+export function recentMonths(now, count = 3) {
+  const months = []
+  for (let i = 0; i < count; i++) {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1))
+    months.push(d.toISOString().slice(0, 7))
+  }
+  return months
+}
+
+/** The incident row with this id in `/api/report` payloads keyed by month, or null. */
+export function findReportRow(reportsByMonth, id) {
+  for (const [month, report] of Object.entries(reportsByMonth)) {
+    for (const [svcId, svc] of Object.entries(report?.services ?? {})) {
+      const row = (svc?.incidentList ?? []).find((r) => r?.id === id)
+      if (row) return { month, svcId, row }
+    }
+  }
+  return null
+}
+
+function fmtMin(min) {
+  if (typeof min !== 'number' || !Number.isFinite(min)) return '?'
+  const total = Math.round(min)
+  const h = Math.floor(total / 60)
+  const m = total - h * 60
+  return h > 0 ? `${h}h ${m}m` : `${m}m`
+}
+
+/** Lines that put the served value beside the value about to be pinned. */
+export function overrideComparisonLines({ found, alreadyOverridden, body, months, readMonths, providerShowsMin = null }) {
+  const lines = []
+  if (!found) {
+    const unread = months.filter((m) => !readMonths.includes(m))
+    lines.push(`Served now: no incident ${body.id} in /api/report for ${readMonths.join(', ') || '(no month read)'}${unread.length ? `; could not read ${unread.join(', ')}` : ''}`)
+  } else {
+    const { month, svcId, row } = found
+    lines.push(`Served now: ${svcId} ${month}  ${row.startedAt} → ${row.resolvedAt ?? '(open)'}  ${fmtMin(row.durationMin)}`)
+  }
+  if (alreadyOverridden) lines.push(`The override list already holds ${body.id}; this add replaces it.`)
+  lines.push(`Sending: ${fmtMin(body.durationMin)}${body.startedAt ? `, --started-at ${body.startedAt} (applied only when it is in the same UTC month as the incident's stored start)` : ''}`)
+  lines.push(`Stored reason: ${body.reason}`)
+  if (providerShowsMin === null) {
+    lines.push('Not written. Open the provider\'s status page for this incident and re-run with --provider-shows "<the duration that page displays>".')
+  } else if (providerShowsMin !== Math.round(body.durationMin)) {
+    lines.push(`The provider displays ${fmtMin(providerShowsMin)}; this pins ${fmtMin(body.durationMin)}.`)
+  }
+  return lines
 }
 
 export function parseFlagPairs(rest) {
