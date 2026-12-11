@@ -30,7 +30,9 @@ persistent memory (MemPalace retired, #891). This skill is the **ingest** operat
    - `debugging` — root-cause finding / non-obvious fix.
    - `project` — ongoing work / goal / constraint not derivable from code (convert relative dates to absolute).
    - `reference` — pointer to an external resource (URL, dashboard, ticket).
-2. **Dedup first**: `grep` MEMORY.md + the memory dir for an existing page on the same topic. If one exists,
+2. **Dedup first**: `grep` MEMORY.md + the memory dir for an existing page on the same topic, and for a
+   new page read what the `memory-dup-hint` hook lists when you write it (pages sharing rare identifiers;
+   a case retold in other words will not show, so the grep still matters). If one exists,
    **update it** (merge the new nuance, preserve the original **Why**) rather than creating a near-duplicate.
    Redundant feedback clusters should be merged, not multiplied (see #891 Phase 1).
 3. **Write** the page: `memory/<type>_<kebab-slug>.md` with frontmatter `name` / `description` / `type`

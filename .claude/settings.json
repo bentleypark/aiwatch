@@ -76,6 +76,12 @@
           },
           {
             "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/memory-dup-hint.mjs\"",
+            "timeout": 10,
+            "statusMessage": "Checking a new memory page against existing ones..."
+          },
+          {
+            "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/step35-verify-gate.mjs\"",
             "timeout": 10,
             "statusMessage": "Protecting workflow-gate files (#657)..."

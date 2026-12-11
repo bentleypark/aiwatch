@@ -26,8 +26,17 @@ time; without periodic linting it drifts. This is the **lint** operation of the 
    unquoted bare `#` (grep for descriptions containing ` #` without surrounding quotes).
 4. **Contradictions / stale claims** — two pages that assert opposite things, or a page whose claim a later
    session invalidated (e.g. a file/flag it names no longer exists — verify against current code before flagging).
-5. **Redundant clusters** — near-duplicate pages on one topic (e.g. the #891 Phase 1 review/close/verify
-   clusters) that should be merged into one, preserving each original's **Why**.
+5. **Redundant clusters** — near-duplicate pages on one topic that should be merged into one, preserving
+   each original's **Why**. Two passes, because no script can tell two pages tell one case:
+   - **Every run:** `node scripts/memory-dup-candidates.mjs` (needs `MEMORY_DIR` or `.memory-dir`, as
+     `lint:graph` does) lists page pairs sharing several rare identifiers (backticked code, `#N`, numbers with
+     a unit). Read both pages of each pair and judge it; most pairs are related, not duplicate. A case
+     retold in different words shares no identifier and is not listed.
+   - **When `node scripts/memory-dup-candidates.mjs --last-sweep` reports 30+ days or none:** one
+     `general-purpose` agent reads every `feedback_*` and `debugging_*` page in full and the descriptions
+     of the rest, and reports groups that state one lesson or fact, with a quoted sentence from each page.
+     Append `YYYY-MM-DD semantic sweep: <n> groups (<dispositions>)` to `log.md`; that line is what
+     `--last-sweep` reads.
 6. **Decision-graph structure** (#967) — run `npm run lint:graph -- --github`. **The `--` is required**:
    `npm run lint:graph --github` silently swallows the flag and runs the offline subset, which then
    *passes* while skipping every liveness check. (`node scripts/lint-decision-graph.mjs --github` works
