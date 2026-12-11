@@ -33,7 +33,7 @@ import { recordDiscordSend } from './discord-send-log'
 import { checkUptimeLiveness } from './uptime-liveness'
 import { checkLateResolutions } from './late-resolution'
 import { runMistralPublicApiProbe } from './mistral-public-api'
-import { handleMistralEmail } from './mistral-email'
+import { handleMistralEmail, MISTRAL_WAKE_READ_KEY, mistralAlertsWithoutWake } from './mistral-email'
 import { recordCronHeartbeat, checkCronHeartbeat, createWatchdogThrottle, WATCHDOG_INTERVAL_MS } from './cron-heartbeat'
 import { withLocalOutboundMuted } from './local-outbound'
 import { parseDetectionEntry, resolveDetectionUpdate, serializeDetectionEntry, getDetectionTimestamp } from './detection'
@@ -1980,6 +1980,18 @@ async function cronAlertCheck(env: Env, scheduledTimeMs: number = Date.now()): P
       }
     } catch (err) {
       console.error('[cron] push alert failed (Discord alert sent):', alert.key, err instanceof Error ? err.message : err)
+    }
+  }
+  // #2158
+  if (env.DISCORD_WEBHOOK_URL && sent.some((a) => (a.svcIds ?? []).includes('mistral'))) {
+    const wakeReadAt = await env.STATUS_CACHE.get(MISTRAL_WAKE_READ_KEY).catch(() => undefined)
+    const missed = mistralAlertsWithoutWake(sent, wakeReadAt, Date.now())
+    if (missed.length > 0) {
+      await sendDiscordAlert(env.DISCORD_WEBHOOK_URL, {
+        title: '⚠️ Mistral mail wake missed',
+        description: `Mistral incidents alerted with no mail-woken read recorded in the hour before.\n\nWhere to look: \`aiwatch-worker\`'s \`email\` events in Workers Logs, and the \`mistral-reader\` Worker's logs.\n\nIncidents: \`${missed.join('`, `')}\``,
+        color: 0xFFA500,
+      })
     }
   }
   // #475 — single read-modify-write after the send loop (alerts are infrequent; negligible KV budget).
