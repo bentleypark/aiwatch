@@ -124,6 +124,11 @@ is the *procedure* — follow it top to bottom.
    - A defect that predates the branch and is not what the issue is about becomes a new issue, not a
      fix in this diff. A finding filed as an issue — here or below — stops counting toward 0
      Critical/Important; list it with its issue number in the next round's prompt.
+   - **Run `node scripts/run-review-repros.mjs --transcript <this session's transcript>` when a report
+     arrives, before touching any finding (#2102).** It re-runs every `repro` block's `cmd` and
+     `control_cmd` here and prints one line per finding. A soft hook reminds before each edit until it
+     has run, and prints the command with the path filled in. A finding whose block it does not print
+     `repro=ok control=ok` is not worked; show it to the user.
    - **Ask one question of fact about each finding before acting on it: did it arrive with a reproduction,
      as item 3 of `review-findings-only` defines it? (#1245)** Per finding, not per round.
      - **Yes → work it.** A behavioural reproduction becomes a failing test before the fix.

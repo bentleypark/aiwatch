@@ -17,6 +17,7 @@ const CITED_ID_RE = /\bF\d{1,3}\.\d{1,3}\b/g
 export const REPRO_OVERRIDE_RE = /재현\s?생략|skip\s?(?:the\s?)?repro/i
 export const REPRO_OVERRIDE_EXAMPLES = ['재현 생략하고 이슈', 'skip repro']
 
+export const RUN_SCRIPT = 'scripts/run-review-repros.mjs'
 const BLOCK_HEAD_RE = /^repro (F\d{1,3}\.\d{1,3})$/
 const BLOCK_FIELD_RE = /^(cmd|expect|control_cmd|control_expect):[ \t]*(.*)$/
 
@@ -79,7 +80,22 @@ function findBlock(entries, id) {
   return found
 }
 
-function rerunResult(entries, afterIdx, cmd, expect) {
+/** The newest review report that carries at least one repro block, with its blocks. */
+export function latestReportBlocks(entries) {
+  let latest = null
+  for (const { index, text } of reportTexts(entries)) {
+    const blocks = parseBlocks(text)
+    if (blocks.size) latest = { index, blocks }
+  }
+  return latest
+}
+
+/** The result line `scripts/run-review-repros.mjs` prints for one finding. */
+export function runLine(id, repro, control) {
+  return `REPRO ${id} repro=${repro} control=${control}`
+}
+
+function laterResults(entries, afterIdx) {
   const results = new Map()
   entries.forEach((e, i) => {
     if (i <= afterIdx || e?.type !== 'user' || !Array.isArray(e.message?.content)) return
@@ -87,18 +103,39 @@ function rerunResult(entries, afterIdx, cmd, expect) {
       if (b?.type === 'tool_result') results.set(b.tool_use_id, { shown: textOf(b.content), savedTo: e.toolUseResult?.persistedOutputPath })
     }
   })
-  const outputHas = (id) => {
-    const r = results.get(id)
-    if (!r) return false
-    if (r.shown.includes(expect)) return true
-    try { return typeof r.savedTo === 'string' && fs.readFileSync(r.savedTo, 'utf8').includes(expect) } catch { return false }
-  }
+  return results
+}
+
+function laterBashCalls(entries, afterIdx) {
+  const calls = []
+  entries.forEach((e, i) => {
+    if (i <= afterIdx || e?.type !== 'assistant') return
+    for (const b of e.message?.content ?? []) if (b?.type === 'tool_use' && b.name === 'Bash') calls.push({ id: b.id, command: String(b.input?.command ?? '').trim() })
+  })
+  return calls
+}
+
+function outputHas(results, id, expect) {
+  const r = results.get(id)
+  if (!r) return false
+  if (r.shown.includes(expect)) return true
+  try { return typeof r.savedTo === 'string' && fs.readFileSync(r.savedTo, 'utf8').includes(expect) } catch { return false }
+}
+
+/** Whether a Bash call naming the run script printed `transcriptPath` after the report at `afterIdx`. */
+export function scriptRun(entries, afterIdx, transcriptPath) {
+  const results = laterResults(entries, afterIdx)
+  return laterBashCalls(entries, afterIdx).some((c) => c.command.includes(RUN_SCRIPT) && outputHas(results, c.id, `transcript: ${transcriptPath}\n`))
+}
+
+function rerunResult(entries, afterIdx, cmd, expect) {
+  const results = laterResults(entries, afterIdx)
   let ran = false
   entries.forEach((e, i) => {
     if (i <= afterIdx || e?.type !== 'assistant') return
     for (const b of e.message?.content ?? []) {
       if (b?.type !== 'tool_use' || b.name !== 'Bash' || String(b.input?.command ?? '').trim() !== cmd) continue
-      if (outputHas(b.id)) ran = 'ok'
+      if (outputHas(results, b.id, expect)) ran = 'ok'
       else if (ran !== 'ok') ran = true
     }
   })
