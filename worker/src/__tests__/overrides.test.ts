@@ -277,3 +277,67 @@ describe('readOverridesFreshResult (#1274)', () => {
       .toEqual({ state: 'ok', list: [{ id: 'a', durationMin: 18 }] })
   })
 })
+
+// #2162 — Mistral c98f0978: Rootly backdated the first public update's display_at to the internal
+// incident start (2026-12-09T19:45Z); the update was published 2026-12-10T15:23Z and the page's own
+// component bar covers 16:31–16:54Z. Stored as 21h 9m.
+describe('an override that carries startedAt (#2162)', () => {
+  function mistralMonthly(extra: Record<string, unknown> = {}): MonthlyIncidents {
+    return {
+      lastUpdated: '2026-12-11T00:00:00Z',
+      services: {
+        mistral: {
+          count: 1, totalMinutes: 1269, longestMinutes: 1269, dates: ['2026-12-09'],
+          incidentIds: ['c98f0978'], durations: { c98f0978: 1269 },
+          incidents: [{ id: 'c98f0978', title: 'Latency regression resolved', startedAt: '2026-12-09T19:45:00.000Z', resolvedAt: '2026-12-10T16:54:00.000Z', durationMin: 1269, finalStatus: 'resolved', impact: 'minor', ...extra }],
+        },
+      },
+    }
+  }
+
+  it('moves the row to the stated start and derives resolvedAt from it', () => {
+    const out = applyDurationOverrides(mistralMonthly(), [{ id: 'c98f0978', durationMin: 23, startedAt: '2026-12-10T16:31:00.000Z' }])
+    const svc = out.services.mistral
+    expect(svc.incidents![0]).toMatchObject({ startedAt: '2026-12-10T16:31:00.000Z', resolvedAt: '2026-12-10T16:54:00.000Z', durationMin: 23 })
+    expect(svc.durations).toEqual({ c98f0978: 23 })
+    expect([svc.totalMinutes, svc.longestMinutes]).toEqual([23, 23])
+  })
+
+  it('without startedAt keeps the stored start, as before', () => {
+    const row = applyDurationOverrides(mistralMonthly(), [{ id: 'c98f0978', durationMin: 23 }]).services.mistral.incidents![0]
+    expect(row).toMatchObject({ startedAt: '2026-12-09T19:45:00.000Z', resolvedAt: '2026-12-09T20:08:00.000Z' })
+  })
+
+  it('clears startUnknown and zeroLengthRecord only when the override states a start', () => {
+    const flags = { startUnknown: true, zeroLengthRecord: true }
+    const withStart = applyDurationOverrides(mistralMonthly(flags), [{ id: 'c98f0978', durationMin: 23, startedAt: '2026-12-10T16:31:00Z' }]).services.mistral.incidents![0]
+    expect([withStart.startUnknown, withStart.zeroLengthRecord]).toEqual([undefined, undefined])
+    const without = applyDurationOverrides(mistralMonthly(flags), [{ id: 'c98f0978', durationMin: 23 }]).services.mistral.incidents![0]
+    expect([without.startUnknown, without.zeroLengthRecord]).toEqual([true, true])
+  })
+
+  it('ignores a stated start in another UTC month — the row stays in its own month, the duration is still pinned', () => {
+    const row = applyDurationOverrides(mistralMonthly({ startUnknown: true }), [{ id: 'c98f0978', durationMin: 23, startedAt: '2027-01-01T09:00:00Z' }]).services.mistral.incidents![0]
+    expect(row).toMatchObject({ startedAt: '2026-12-09T19:45:00.000Z', resolvedAt: '2026-12-09T20:08:00.000Z', durationMin: 23, startUnknown: true })
+  })
+
+  it('normalize keeps a parseable startedAt as ISO and rejects any other value as a dropped row', () => {
+    const r = normalizeOverridesCounted([
+      { id: 'a', durationMin: 23, startedAt: '2026-12-10T08:31:00-08:00' },
+      { id: 'b', durationMin: 5, startedAt: 'yesterday' },
+      { id: 'c', durationMin: 5, startedAt: 1796917807892 },
+      { id: 'e', durationMin: 5, startedAt: 'Dec 10' },
+      { id: 'd', durationMin: 5 },
+    ])
+    expect(r.list).toEqual([{ id: 'a', durationMin: 23, startedAt: '2026-12-10T16:31:00.000Z' }, { id: 'd', durationMin: 5 }])
+    expect(r.dropped).toBe(3)
+  })
+
+  it('mutate stores startedAt as ISO, rejects an unparseable one, and a changed start alone is a change', () => {
+    const base: DurationOverride[] = [{ id: 'a', durationMin: 23 }]
+    const r = mutateOverrides(base, { action: 'add', id: 'a', durationMin: 23, startedAt: '2026-12-10T16:31Z' })
+    expect(r.ok && r.changed).toBe(true)
+    expect(r.ok && r.list).toEqual([{ id: 'a', durationMin: 23, startedAt: '2026-12-10T16:31:00.000Z' }])
+    expect(mutateOverrides(base, { action: 'add', id: 'a', durationMin: 23, startedAt: 'nope' }).ok).toBe(false)
+  })
+})

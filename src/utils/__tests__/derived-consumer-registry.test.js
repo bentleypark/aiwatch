@@ -322,6 +322,7 @@ const SU_APPLIERS = {
   'src/pages/Overview.jsx': 'the flap-group label states the unknown rather than falling through to the ongoing label',
   'worker/src/monthly-narrative.ts': 'selectIncidentCandidates skips it — formatDurationLabel would call a resolved row with durationMin 0 "ongoing", the same mislabel sumGroupDuration was fixed for, and the prompt orders the model to copy durationLabel VERBATIM into the published report',
   'worker/src/parsers/incident-io.ts': 'PRODUCES it — correctIncidentIoImpossibleTimes stamps the flag on its anchored path — and #2044 preferEarlierImpactStart skips a flagged row, whose startedAt is an anchor on its own resolvedAt and has no earlier post to move from',
+  'worker/src/overrides.ts': '#2162 clears the flag (and zeroLengthRecord) only on a row whose override states a start in the row\'s own month — the start is then the operator\'s, not an anchor; without a stated start it keeps the flag, because pinning a duration onto an anchor shifts both endpoints',
   'api/_is-down/html-template.ts': 'states the duration unknown rather than dropping the field, and discloses that no usable time range was available — it does NOT claim which end of the outage the shown instant marks, because nothing establishes that (see the startUnknown doc in worker/src/types.ts)',
 }
 
@@ -400,7 +401,6 @@ const SU_SAFE = {
 
   // Id/title-keyed, count-only, or downstream of an already-guarded gate.
   'worker/src/suppression.ts': 'matches by id/title to hide an entry',
-  'worker/src/overrides.ts': 'operator-pinned durations keyed on an incident id an operator typed; it WRITES a durationMin and a derived resolvedAt and reads no incident field of its own. It does NOT clear the flag — see its KNOWN LIMIT: an override on an anchored row is discarded downstream, and clearing it shifts both endpoints by the pinned duration',
   'worker/src/withdrawn.ts': 'tombstones keyed on the alerted:new marker; nothing reads a duration',
   'worker/src/withdrawal-log.ts': 'rows render from a tombstone; no duration is derived',
   'worker/src/alert-feed.ts': 'membership test by incident id against the alerted set',

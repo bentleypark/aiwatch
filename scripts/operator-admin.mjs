@@ -54,6 +54,15 @@ export function printResponse(res, started, hint400) {
 }
 
 // Parse --flag value pairs (strict, like admin-analyze.mjs).
+/** #2162 — the POST body for `duration-override add`, or the usage error. */
+export function durationOverrideAddBody(flags) {
+  if (!/^\d+(\.\d+)?$/.test(flags.minutes ?? '')) return { error: `--minutes must be a finite number >= 0 (got: ${flags.minutes ?? '(none)'})` }
+  const body = { action: 'add', id: flags.id, durationMin: Number(flags.minutes) }
+  if (flags['started-at'] !== undefined) body.startedAt = flags['started-at']
+  if (flags.reason) body.reason = flags.reason
+  return { body }
+}
+
 export function parseFlagPairs(rest) {
   if (rest.length % 2 !== 0) return { error: `Flag args must come in --flag value pairs (got ${rest.length} tokens): ${rest.join(' ')}` }
   const flags = {}

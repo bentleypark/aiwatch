@@ -225,6 +225,20 @@ ADMIN_API_KEY=... node scripts/duration-override.mjs add --id h71m65my586h --min
 ADMIN_API_KEY=... node scripts/duration-override.mjs remove --id h71m65my586h
 ```
 
+**When the start is wrong too (#2162).** `--started-at <ISO>` (API: `startedAt`) can move the row's start
+as well, with `resolvedAt` derived from it. It is not applied in every case and the response does not say
+whether it was, so confirm the row's `startedAt` in `incidentList` of `GET /api/report?month=YYYY-MM`. Without it the override keeps the stored start, so a
+duration pinned on a backdated incident lands on the wrong day. Reference case: Mistral `c98f0978-…`,
+whose first public update Rootly displays at the internal incident start (2026-12-09 19:45Z) although it
+was published 2026-12-10 15:23Z; the page's component bar covers 16:31–16:54Z:
+
+```bash
+ADMIN_API_KEY=... node scripts/duration-override.mjs add --id c98f0978-bea6-4f0a-8916-d98c859c0d77 \
+  --minutes 23 --started-at 2026-12-10T16:31:00Z --reason "first update backdated to the internal start; component bar 16:31-16:54Z"
+```
+
+The endpoint refuses a start that is not an ISO date-time with a zone.
+
 The list is one whole-list KV value like suppress's, so the CLI runs the same post-write confirmation
 (see "A `200` does not prove the entry is stored" above; `--confirm off` skips it).
 

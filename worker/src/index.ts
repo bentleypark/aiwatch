@@ -6,7 +6,7 @@ import { fetchAllServices, recordFeedDepthGaps, mistralFeedResolvedIds, fetchRos
 import { statusVerdict, isAffectedStatus, isHealthyStatus, isUnreadableStatus, normalizeCachedServices } from './status-verdict'
 import { SUPPRESSIONS_KEY, normalizeSuppressionsCounted, classifyOperatorList, type OperatorListRead, mutateSuppressions, invalidateSuppressionCache, readSuppressionsFresh, isSuppressedByIdTitle, readSuppressionsFreshOrNull, readSuppressionsFreshResult, type SuppressionEntry } from './suppression'
 import { edgeFallbackLead } from './edge-fallback-text'
-import { OVERRIDES_KEY, normalizeOverridesCounted, mutateOverrides, readOverridesFresh, readOverridesFreshResult, applyDurationOverrides, noOverridesApplied, findOverrideId, type DurationOverride } from './overrides'
+import { OVERRIDES_KEY, normalizeOverridesCounted, parseOverrideStart, mutateOverrides, readOverridesFresh, readOverridesFreshResult, applyDurationOverrides, noOverridesApplied, findOverrideId, type DurationOverride } from './overrides'
 import { calculateAIWatchScore, classifyProbe } from './score'
 import { serviceGroupOf } from './service-groups'
 import { createReadCensus, formatCensus } from './kv-read-census'
@@ -3064,13 +3064,14 @@ async function handleAdminSuppress(request: Request, env: Env, cors: Record<stri
 
 // ── #1019: GET/POST /api/admin/duration-override ──────────────────
 // Operator-managed incident duration-override list (see overrides.ts). GET returns the current list;
-// POST { action:'add'|'remove', id, durationMin?, reason? } mutates it. Auth via X-Admin-Key (same
+// POST { action:'add'|'remove', id, durationMin?, startedAt?, reason? } mutates it. Auth via X-Admin-Key (same
 // ADMIN_API_KEY). Pure add/remove logic lives in mutateOverrides; no cache to invalidate (the apply
 // sites read fresh). Corrects a paperwork-inflated duration WITHOUT hiding the incident.
 interface AdminOverrideRequest {
   action?: unknown
   id?: unknown
   durationMin?: unknown
+  startedAt?: unknown
   reason?: unknown
 }
 
@@ -3098,10 +3099,14 @@ async function handleAdminOverride(request: Request, env: Env, cors: Record<stri
   let body: AdminOverrideRequest
   try { body = await request.json() } catch { return json(400, { ok: false, error: 'invalid JSON body' }) }
 
+  if (body.action === 'add' && body.startedAt !== undefined && !parseOverrideStart(body.startedAt)) {
+    return json(400, { ok: false, error: 'startedAt must be an ISO date-time with a zone' })
+  }
   const result = mutateOverrides(current, {
     action: body.action === 'remove' ? 'remove' : body.action === 'add' ? 'add' : ('' as 'add'),
     id: typeof body.id === 'string' ? body.id : undefined,
     durationMin: typeof body.durationMin === 'number' ? body.durationMin : undefined,
+    startedAt: typeof body.startedAt === 'string' ? body.startedAt : undefined,
     reason: typeof body.reason === 'string' ? body.reason : undefined,
     by: 'admin',
     createdAt: new Date().toISOString(),

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { acquireLock, confirmMutation, CONFIRM_WAIT_MS } from './operator-admin.mjs'
+import { acquireLock, confirmMutation, CONFIRM_WAIT_MS, durationOverrideAddBody } from './operator-admin.mjs'
 
 // Virtual clock: sleep() parks on a timer queue; run() fires timers in time order until the
 // callers settle, so concurrent CLI runs interleave deterministically.
@@ -440,4 +440,12 @@ test('eight processes contending for one lock never hold it at the same time', a
     const [b, pb] = lines[i + 1].split(' ')
     assert.deepEqual([a, b, pa], ['in', 'out', pb], `overlap at line ${i}`)
   }
+})
+
+test('#2162 duration-override add: --started-at reaches the body as given (the server validates it), and a bad --minutes is a usage error', () => {
+  assert.deepEqual(durationOverrideAddBody({ id: 'c98f0978', minutes: '23', 'started-at': '2026-12-10T16:31:00Z', reason: 'r' }),
+    { body: { action: 'add', id: 'c98f0978', durationMin: 23, startedAt: '2026-12-10T16:31:00Z', reason: 'r' } })
+  assert.deepEqual(durationOverrideAddBody({ id: 'a', minutes: '18' }), { body: { action: 'add', id: 'a', durationMin: 18 } })
+  assert.deepEqual(durationOverrideAddBody({ id: 'a', minutes: '18', 'started-at': 'nope' }).body.startedAt, 'nope')
+  assert.match(durationOverrideAddBody({ id: 'a', minutes: 'x' }).error, /--minutes/)
 })
