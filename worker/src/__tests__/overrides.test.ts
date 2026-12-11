@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
+  parseOverrideStart,
   normalizeOverrides,
   normalizeOverridesCounted,
   overrideMap,
@@ -339,5 +340,23 @@ describe('an override that carries startedAt (#2162)', () => {
     expect(r.ok && r.changed).toBe(true)
     expect(r.ok && r.list).toEqual([{ id: 'a', durationMin: 23, startedAt: '2026-12-10T16:31:00.000Z' }])
     expect(mutateOverrides(base, { action: 'add', id: 'a', durationMin: 23, startedAt: 'nope' }).ok).toBe(false)
+  })
+})
+
+describe('parseOverrideStart', () => {
+  it('normalizes an ISO date-time with a zone to UTC', () => {
+    expect(parseOverrideStart('2026-12-10T16:31:00Z')).toBe('2026-12-10T16:31:00.000Z')
+    expect(parseOverrideStart('2026-12-31T20:00:00-08:00')).toBe('2027-01-01T04:00:00.000Z')
+  })
+
+  it('refuses a calendar date or time that does not exist instead of rolling it over', () => {
+    for (const v of ['2026-02-31T00:00:00Z', '2026-04-31T10:00:00Z', '2026-02-29T00:00:00Z', '2026-12-10T24:00:00Z', '2026-12-10T16:60:00Z']) {
+      expect(parseOverrideStart(v), v).toBeNull()
+    }
+    expect(parseOverrideStart('2028-02-29T00:00:00Z')).toBe('2028-02-29T00:00:00.000Z')
+  })
+
+  it('refuses a value with no zone or not a string', () => {
+    for (const v of ['2026-12-10T16:31:00', 'Dec 10', 123, undefined]) expect(parseOverrideStart(v), String(v)).toBeNull()
   })
 })

@@ -227,9 +227,12 @@ ADMIN_API_KEY=... node scripts/duration-override.mjs remove --id h71m65my586h
 ```
 
 **When the start is wrong too (#2162).** `--started-at <ISO>` (API: `startedAt`) can move the row's start
-as well, with `resolvedAt` derived from it. It is not applied in every case and the response does not say
-whether it was, so confirm the row's `startedAt` in `incidentList` of `GET /api/report?month=YYYY-MM`. Without it the override keeps the stored start, so a
-duration pinned on a backdated incident lands on the wrong day. The endpoint refuses a start that is not an ISO date-time with a zone.
+as well, with `resolvedAt` derived from it. It is applied only when it falls in the same UTC month as the
+row's stored start. An `add` with a start reports `match.startApplied` (`true` / `false`) when its lookup
+finds the id, and is silent on it when it does not; a rebuild lists the ids whose start was not
+applied in `overrides.startNotAppliedIds`. Without a start the override keeps the stored one, so a duration
+pinned on a backdated incident lands on the wrong day. The endpoint refuses a start that is not an ISO
+date-time with a zone, or names a date or time that does not exist (`2026-02-31`).
 
 **`add` takes two runs.** The CLI refuses an `add` without `--evidence` (a quote of the provider's own
 record, or its URL). A run without `--provider-shows` writes nothing: it prints the incident's start, end and
