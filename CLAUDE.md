@@ -193,6 +193,7 @@ the decision moment instead:
 | `public-issue-figures-trigger.sh` | PreToolUse/Bash | This repo is PUBLIC: absolute adoption numbers (subscriber/browser/install counts, and any value that divides into one) belong in the private `aiwatch-wiki` bundle — a public issue carries the verdict, field name or ratio only (#1354). Fires on the command name, never on the text. Soft. |
 | **`step35-verify-gate.mjs`** | PreToolUse/Bash + Edit\|Write\|MultiEdit | **HARD** — DENIES a UI/Edge `git commit` with no transcript-confirmed user verification, denies `--no-verify`, denies unauthorized Edit/Write self-edits to `.claude/hooks/**` + `.claude/settings*.json` (Bash writes unchecked). Fail-closed. The COMMIT deny's override is a user turn saying `검증 생략하고 커밋`; a self-edit deny needs stated intent toward the gate instead (`훅 작업`), which that path checks separately. |
 | **`repro-gate.mjs`** | PreToolUse/Bash | **HARD** — denies a `gh issue create\|edit\|comment` that `unverifiedIds` reports on; see workflow-hooks.md (#2102). |
+| `repro-run-reminder.mjs` | PreToolUse/Edit\|Write\|MultiEdit | Soft; see workflow-hooks.md (#2102). |
 | `review-loop-gate.mjs` | PreToolUse/Task\|Agent | **Telemetry, not a gate** (#1150) — records each review spawn's round (or none) and **branch** (#1245). Never blocks; read in `hook-audit`'s `🔁` section. Enforcing convergence stays `ship-issue` steps 5-6 — why, in workflow-hooks.md. |
 
 Every fire is logged to `.claude/hook-audit.jsonl` (gitignored); `npm run hook-audit` summarizes.

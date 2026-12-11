@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { citedIds, parseBlocks, unverifiedIds, reportedIds, REPRO_OVERRIDE_RE, REPRO_OVERRIDE_EXAMPLES } from '../.claude/hooks/repro-gate.mjs'
+import { citedIds, parseBlocks, unverifiedIds, reportedIds, latestReportBlocks, scriptRun, runLine, RUN_SCRIPT, REPRO_OVERRIDE_RE, REPRO_OVERRIDE_EXAMPLES } from '../.claude/hooks/repro-gate.mjs'
 import { FEEDBACK, REPRO_FEEDBACK } from '../.claude/hooks/evidence-line-gate.mjs'
 import { OVERRIDE_RE as STEP35_OVERRIDE_RE, CONFIRM_RE, HOOK_WORK_RE, COMMIT_OVERRIDE_EXAMPLES, HOOK_WORK_EXAMPLES } from '../.claude/hooks/step35-verify-gate.mjs'
 
@@ -246,4 +246,26 @@ test('npm run hook-audit reports the gate and counts only its non-health denies 
   assert.match(out, /fail-closed=1/)
   assert.match(out, /stop-unreadable=1/)
   assert.match(out, /1 total · 1 in last 7d {2}\(repro:repro-cmd-unmatched=1\)/)
+})
+
+// #2102 Part C — the run script's output is not a substitute for the by-hand re-run the gate checks.
+test('a run script line saying ok/ok does not clear the gate', () => {
+  const T = '/t/this.jsonl'
+  const ok = `transcript: ${T}\n${runLine('F1.1', 'ok', 'ok')}`
+  assert.deepEqual(reasons('F1.1', [peer(REPORT), bash('r1', `node ${RUN_SCRIPT} --transcript ${T}`), result('r1', ok)]), ['F1.1:repro-cmd-unmatched'])
+})
+
+test('latestReportBlocks is the newest report that carries a block; scriptRun sees a run only after it', () => {
+  const second = REPORT.replace('F1.1', 'F2.1')
+  const entries = [peer(REPORT), peer('no blocks here'), peer(second), peer('also none')]
+  const latest = latestReportBlocks(entries)
+  assert.deepEqual([...latest.blocks.keys()], ['F2.1'])
+  assert.equal(latest.index, 2)
+  assert.equal(latestReportBlocks([peer('none')]), null)
+  const T = '/t/this.jsonl'
+  const ran = (out) => [bash('r1', `node ${RUN_SCRIPT}`), result('r1', out)]
+  assert.equal(scriptRun(entries, latest.index, T), false)
+  assert.equal(scriptRun([...entries, ...ran(`transcript: ${T}\n`)], latest.index, T), true)
+  assert.equal(scriptRun([...entries, ...ran('transcript: /t/other.jsonl\n')], latest.index, T), false)
+  assert.equal(scriptRun([...ran(`transcript: ${T}\n`), ...entries], latest.index + 2, T), false)
 })

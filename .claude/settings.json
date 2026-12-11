@@ -82,6 +82,12 @@
           },
           {
             "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/repro-run-reminder.mjs\"",
+            "timeout": 10,
+            "statusMessage": "Checking for an unrun review reproduction (#2102)..."
+          },
+          {
+            "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/step35-verify-gate.mjs\"",
             "timeout": 10,
             "statusMessage": "Protecting workflow-gate files (#657)..."
