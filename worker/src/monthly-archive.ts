@@ -2052,8 +2052,8 @@ export function aggregateIncidentDurations(
     // exact corruption the block above argues against for day buckets. Its duration is unknown, not
     // zero. So: out of `countedCount` and `longest`, and — like a day bucket — still added to `total`,
     // which is why the increment runs before the `continue` rather than after it. `total` is numerically
-    // unchanged while `durationMin` is 0, but an operator #1019 override rewrites that field (and clears
-    // this flag, see overrides.ts) so the ordering has to be right before it matters.
+    // unchanged while `durationMin` is 0, but an operator #1019 override rewrites that field, so the
+    // ordering has to be right before it matters.
     if (e.startUnknown || isEntryWithoutEnd(e)) {
       total += typeof e.durationMin === 'number' && e.durationMin > 0 ? e.durationMin : 0
       excludedStartUnknown++

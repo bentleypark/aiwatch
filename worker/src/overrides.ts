@@ -38,9 +38,20 @@ export const OVERRIDES_KEY = 'incident:duration-overrides'
 export interface DurationOverride {
   id: string
   durationMin: number
+  /** #2162 — the start the operator means (ISO). Absent: the row keeps its stored `startedAt`. */
+  startedAt?: string
   reason?: string
   createdAt?: string
   by?: string
+}
+
+const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/
+
+/** #2162 — a stated start as ISO Z, or null when the value is not an ISO date-time with a zone. */
+export function parseOverrideStart(v: unknown): string | null {
+  if (typeof v !== 'string' || !ISO_DATE_TIME.test(v)) return null
+  const ms = Date.parse(v)
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : null
 }
 
 /** Pure: validate/normalize a parsed KV value into well-formed entries, ALSO reporting how many rows
@@ -61,6 +72,11 @@ export function normalizeOverridesCounted(parsed: unknown): { list: DurationOver
     if (typeof e.id !== 'string' || !e.id) { dropped++; continue }
     if (typeof e.durationMin !== 'number' || !Number.isFinite(e.durationMin) || e.durationMin < 0) { dropped++; continue }
     const o: DurationOverride = { id: e.id, durationMin: e.durationMin }
+    if (e.startedAt !== undefined) {
+      const start = parseOverrideStart(e.startedAt)
+      if (!start) { dropped++; continue }
+      o.startedAt = start
+    }
     if (typeof e.reason === 'string') o.reason = e.reason
     if (typeof e.createdAt === 'string') o.createdAt = e.createdAt
     if (typeof e.by === 'string') o.by = e.by
@@ -108,6 +124,7 @@ export function noOverridesApplied(list: DurationOverride[]): OverrideMatches {
 export function applyDurationOverridesCounted(data: MonthlyIncidents, list: DurationOverride[]): { data: MonthlyIncidents; matches: OverrideMatches } {
   if (!list.length || !data?.services || typeof data.services !== 'object') return { data, matches: noOverridesApplied(list) }
   const byId = overrideMap(list)
+  const startById = new Map<string, string | undefined>(list.map((o) => [o.id, o.startedAt]))
   const applied = new Set<string>()
   const services: Record<string, MonthlyIncidentServiceData> = {}
   let anyChange = false
@@ -123,18 +140,18 @@ export function applyDurationOverridesCounted(data: MonthlyIncidents, list: Dura
       if (!byId.has(e.id)) return e
       applied.add(e.id)
       const durationMin = byId.get(e.id)!
-      const next = { ...e, durationMin }
-      // #1390 — KNOWN LIMIT, deliberately not "fixed" here. An override on a `startUnknown` row is
-      // discarded downstream (the Score's Recovery sample, the avg-recovery divisor, the narrative
-      // candidates all skip the row). Clearing the flag was tried and is worse: `startedAt` on such a
-      // row is the instant the outage ENDED, so the `resolvedAt` rewrite below anchors the corrected
-      // window to the end and shifts BOTH endpoints forward by the pinned duration — enough to move a
-      // row out of its own archive month. Pinning a duration needs a START the operator means, which
-      // this layer has no way to ask for. Left to a future issue rather than papered over.
+      const stated = startById.get(e.id)
+      const pinnedStart = stated && stated.slice(0, 7) === e.startedAt?.slice(0, 7) ? stated : undefined
+      const next = pinnedStart ? { ...e, durationMin, startedAt: pinnedStart } : { ...e, durationMin }
+      if (pinnedStart) { delete next.startUnknown; delete next.zeroLengthRecord }
+      // #1390 — an override on a `startUnknown` row is discarded downstream (the Score's Recovery
+      // sample, the avg-recovery divisor, the narrative candidates all skip the row). Clearing the flag
+      // without a start is worse: `startedAt` on such a row is the instant the outage ENDED, so the
+      // `resolvedAt` rewrite below would shift BOTH endpoints forward by the pinned duration.
       // Keep resolvedAt consistent with the pinned duration so consumers that derive length from
       // `resolvedAt − startedAt` (not `durationMin`) agree. Only for an already-resolved entry with a
       // parseable start — never fabricate a resolution for a still-open incident.
-      const startMs = e.startedAt ? Date.parse(e.startedAt) : NaN
+      const startMs = next.startedAt ? Date.parse(next.startedAt) : NaN
       if (e.resolvedAt && !Number.isNaN(startMs)) {
         next.resolvedAt = new Date(startMs + durationMin * 60_000).toISOString()
       }
@@ -186,6 +203,7 @@ export interface OverrideMutation {
   action: 'add' | 'remove'
   id?: string
   durationMin?: number
+  startedAt?: string
   reason?: string
   by?: string
   createdAt?: string
@@ -208,16 +226,19 @@ export function mutateOverrides(list: DurationOverride[], m: OverrideMutation): 
     if (typeof m.durationMin !== 'number' || !Number.isFinite(m.durationMin) || m.durationMin < 0) {
       return { ok: false, error: 'durationMin must be a finite number >= 0' }
     }
+    const start = m.startedAt === undefined ? null : parseOverrideStart(m.startedAt)
+    if (m.startedAt !== undefined && !start) return { ok: false, error: 'startedAt must be an ISO date-time with a zone' }
     const entry: DurationOverride = {
       id: m.id,
       durationMin: m.durationMin,
+      ...(start ? { startedAt: start } : {}),
       ...(m.reason ? { reason: m.reason } : {}),
       ...(m.by ? { by: m.by } : {}),
       ...(m.createdAt ? { createdAt: m.createdAt } : {}),
     }
     const existing = list.find((e) => e.id === m.id)
     const next = existing ? list.map((e) => (e.id === m.id ? entry : e)) : [...list, entry]
-    const changed = !existing || existing.durationMin !== entry.durationMin || existing.reason !== entry.reason
+    const changed = !existing || existing.durationMin !== entry.durationMin || existing.startedAt !== entry.startedAt || existing.reason !== entry.reason
     return { ok: true, list: next, changed }
   }
   return { ok: false, error: 'action must be "add" or "remove"' }
