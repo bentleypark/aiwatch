@@ -32,6 +32,7 @@ import { checkPersistentFetchFailures } from './persistent-failure'
 import { recordDiscordSend } from './discord-send-log'
 import { checkUptimeLiveness } from './uptime-liveness'
 import { checkLateResolutions } from './late-resolution'
+import { runDurationAudit } from './duration-audit'
 import { runMistralPublicApiProbe } from './mistral-public-api'
 import { handleMistralEmail, MISTRAL_WAKE_READ_KEY, mistralAlertsWithoutWake } from './mistral-email'
 import { recordCronHeartbeat, checkCronHeartbeat, createWatchdogThrottle, WATCHDOG_INTERVAL_MS } from './cron-heartbeat'
@@ -4297,6 +4298,10 @@ const workerExport = {
       // Also catches up if yesterday's summary was missed (e.g., deploy during the window)
       const { inWindow: inSummaryWindow, isCatchUp } = isInSummaryWindow(now.getUTCHours(), now.getUTCMinutes())
       if (inSummaryWindow) {
+        if (env.STATUS_CACHE && env.DISCORD_WEBHOOK_URL) {
+          const webhook = env.DISCORD_WEBHOOK_URL
+          ctx.waitUntil(runDurationAudit(env.STATUS_CACHE, embed => sendDiscordAlert(webhook, embed), now))
+        }
         const today = now.toISOString().split('T')[0]
         const summaryMarker = env.STATUS_CACHE
           ? await env.STATUS_CACHE.get(`daily-summary:${today}`).catch((err) => {

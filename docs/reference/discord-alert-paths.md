@@ -219,6 +219,18 @@ Fires when a live incident the provider has resolved is still a non-resolved row
 - **Deduped 30d** in `alerted:late-res:{period}:{svcId}:{incId}`, written only after a successful send. Once the row is corrected it no longer matches, so nothing re-sends.
 - **Blind spot**: it sees an incident only while the provider's live feed still lists it.
 
+### Approved duration propagation (#2176) — operator ops alert
+
+- **Source:** `worker/src/duration-audit.ts`, scheduled independently of the daily-summary marker at
+  UTC 09:00 and 10:00. Public monthly report and cached-status responses are compared with approvals.
+- **Operator-only:** orange, titled `🧾 {service names} — 보정 기록 불일치`, with approved/current
+  duration and recovery values grouped by monthly/live surface; timestamps use Korean time (KST).
+  Historical absence from the live feed is allowed; incomplete scans cannot establish recovery.
+- **Dedup:** `diagnostic:duration-audit` (90d, refreshed daily), one warning per continuing non-healthy
+  episode and approved duration/start. Delivery failure retries; verified recovery clears the marker.
+  KV/delivery write races can duplicate a warning. Approval/state read failures are logged without
+  resetting markers. [Operator details and limits](operator-tools.md).
+
 ### Cron stalled (#1501) — operator ops alert
 
 Fires when the `*/5` cron has not run for 20+ min. On 2026-09-23 Cloudflare stopped dispatching the schedule for ~3h with the trigger still registered and `fetch` serving normally; every cron-side check went silent with it, and it was noticed only because the daily summary never arrived. A cron cannot report its own absence, so the watch sits on the path that stayed alive.
