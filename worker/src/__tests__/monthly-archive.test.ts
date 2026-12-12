@@ -2936,6 +2936,7 @@ describe('buildPartialIncidentArchive (#587)', () => {
     })
     const out = buildPartialIncidentArchive('2026-06', acc)
     expect(out.partial).toBe(true)
+    expect(out.incidentListComplete).toBe(true)
     expect(out.period).toBe('2026-06')
     expect(out.services.bedrock.incidentList).toHaveLength(1)
     expect(out.services.bedrock.incidentList[0].id).toBe('aws-1')
@@ -2954,7 +2955,13 @@ describe('buildPartialIncidentArchive (#587)', () => {
 
   it('returns an empty services map for null/empty accumulator (no archive, no crash)', () => {
     expect(buildPartialIncidentArchive('2026-06', null).services).toEqual({})
+    expect(buildPartialIncidentArchive('2026-06', null).incidentListComplete).toBe(true)
     expect(buildPartialIncidentArchive('2026-06', mkAccumulator({})).services).toEqual({})
+  })
+  it('retains incomplete coverage when the accumulator has counted incidents without detail rows', () => {
+    const out = buildPartialIncidentArchive('2026-06', mkAccumulator({ bedrock: { count: 1, incidentIds: ['old'], incidents: [] } }))
+    expect(out.services).toEqual({})
+    expect(out.incidentListComplete).toBe(false)
   })
 
   it('deep-clones entries (no shared reference into the accumulator)', () => {

@@ -1330,7 +1330,7 @@ async function reconcileWithDurableIncidentHistory(
   return reconcileMonthlyIncidentResolutions(incidentData, Object.fromEntries(histories))
 }
 
-/** #587 mid-month — synthesize a PARTIAL archive (incidentList only) from the live
+/** #587 mid-month — synthesize a PARTIAL archive (incidentList and completeness) from the live
  *  `incidents:monthly:{month}` accumulator. Lets the dashboard 90-day filter show a CURRENT-month
  *  incident that already rolled out of the upstream live feed, BEFORE the real archive is built
  *  (cron, 1st of next month). Read-only over the accumulator — does NOT write/rebuild
@@ -1342,14 +1342,15 @@ async function reconcileWithDurableIncidentHistory(
 export function buildPartialIncidentArchive(
   period: string,
   incidentData: MonthlyIncidents | null,
-): { period: string; partial: true; services: Record<string, { incidentList: MonthlyIncidentEntry[] }> } {
+): { period: string; partial: true; incidentListComplete: boolean; services: Record<string, { incidentList: MonthlyIncidentEntry[] }> } {
   const services: Record<string, { incidentList: MonthlyIncidentEntry[] }> = {}
   for (const [id, svc] of Object.entries(incidentData?.services ?? {})) {
     if (svc?.incidents && svc.incidents.length > 0) {
       services[id] = { incidentList: svc.incidents.map(stripInternalFields) }
     }
   }
-  return { period, partial: true, services }
+  const incidentListComplete = Object.values(incidentData?.services ?? {}).every(svc => Number.isInteger(svc.count) && svc.count >= 0 && svc.count === (svc.incidents?.length ?? 0))
+  return { period, partial: true, incidentListComplete, services }
 }
 
 /** Map a runtime ServiceStatus.incidents[].status to the archive's finalStatus enum.

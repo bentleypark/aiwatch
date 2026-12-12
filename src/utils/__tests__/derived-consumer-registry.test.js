@@ -97,6 +97,7 @@ const FORWARDERS = {
 /** Cannot be reached by a derived incident, or reads nothing it could get wrong. Each reason is a
  *  property of the CODE, not a recollection — if one stops holding, its file moves to APPLIERS. */
 const SAFE = {
+  'worker/src/duration-audit.ts': 'compares served fields with explicit operator-pinned values; it verifies correction propagation rather than deriving provider-observed recovery samples',
   'worker/src/mistral-public-api.ts': 'PRODUCES incidents from the public API\'s `incidents.json`, and reads back only the ones it stored itself (#1510 Part E) — a derived incident never reaches it',
   // Producers — they build incidents from an upstream payload; a derived one never flows back in.
   'worker/src/parsers/betterstack.ts': 'PRODUCES them; the tag is stamped here',
@@ -205,6 +206,7 @@ const RB_FORWARDERS = {
 /** Cannot make a wrong "is this fresh" judgment, or reads nothing it could get wrong. Each reason is
  *  a property of the CODE, not a recollection — if one stops holding, its file moves to RB_APPLIERS. */
 const RB_SAFE = {
+  'worker/src/duration-audit.ts': 'checks the values currently served for approved incident ids, including historical records; it makes no judgment about current provider-source freshness',
   'worker/src/late-resolution.ts': '#1797 resolvedUpstream refuses one through isMarkableOnStatusEdge (recovery-mark.ts), which tests .retainedBridge',
   'worker/src/sitemap-feed.ts': '#887 takes the latest instant as a sitemap lastmod; a bridged row\'s timestamps are real and are what the page shows, and it makes no is-this-current judgment',
   'worker/src/analysis-reads.ts': 'reads only the ai:analysis and recovered: keys of the incidents it selects — ai-analysis.ts never analyzes a retainedBridge incident and isMarkableOnStatusEdge never marks one, so a bridged row has them only from a resolution under its retiring source, a genuine recent one',
@@ -310,6 +312,7 @@ const RB_SAFE = {
 /** Applies the rule: reads `startUnknown` and refuses to derive an elapsed time, or discloses that the
  *  start is an anchor. Each entry names what round 1 of #1390 found, where it found one. */
 const SU_APPLIERS = {
+  'worker/src/duration-audit.ts': 'compareDurationRow returns unknown for startUnknown without an approved start in the same month, so an anchor alone cannot establish recovery or clear a warning',
   'worker/src/utils.ts': 'markZeroLengthResolvedIncidentsUnknown STAMPS the flag; it reads it only to skip a #1390-anchored row, whose collapsed startedAt === resolvedAt would otherwise match the zero-length predicate and re-wrap an already-correct record, costing fetchService its array-identity fast path. Also hosts isTimeOrderImpossible and incidentDay, which bucket by an anchor that is a real instant whichever end of the outage it marks',
   'worker/src/reddit.ts': '#1472 promoteIncidentWindows excludes it — neither timestamp is a real start, so no post can be matched against its span',
   'worker/src/score.ts': 'carriesRecoveryTime excludes it from the Recovery SAMPLE, not just the durations — otherwise the default scores Recovery 0 instead of abstaining at 15 (round 1, reproduced at -19 Score)',
@@ -471,7 +474,7 @@ describe('#1292 — every incident-field consumer is classified', () => {
     // 87 → 88: #887 added worker/src/sitemap-feed.ts, which takes a service's latest incident instant as its sitemap lastmod.
     // 89 → 90: #1938 added worker/src/reissued-duplicates.ts, which names a possible duplicate pair in the archive-ready notice; SAFE on all three.
     // 94 → 95: #2027 made src/utils/referenceIncidents.js read incidents' ids; FORWARDER on all three.
-    expect(all.length, 'the detector drifted — it no longer matches what it did when this was pinned').toBe(95)
+    expect(all.length, 'the detector drifted — it no longer matches what it did when this was pinned').toBe(96)
   })
 
   it('leaves none unclassified', () => {
@@ -525,7 +528,7 @@ describe('#1384 — every incident-field consumer is classified for retainedBrid
     // If this ever fails while the #1292 "finds the consumers" test above still passes at 76, the
     // count didn't change but a file moved in/out — impossible today (both axes scan identically),
     // kept as a canary in case that ever stops being true.
-    expect(all.length).toBe(95)
+    expect(all.length).toBe(96)
   })
 
   it('leaves none unclassified for retainedBridge', () => {
@@ -571,7 +574,7 @@ describe('#1390 — every incident-field consumer is classified for startUnknown
   const all = consumers()
 
   it('classifies every file the #1292 scan finds — same list, no drift between the three axes', () => {
-    expect(all.length).toBe(95)
+    expect(all.length).toBe(96)
   })
 
   it('leaves none unclassified for startUnknown', () => {
