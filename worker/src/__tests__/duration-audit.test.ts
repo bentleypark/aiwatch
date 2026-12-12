@@ -41,6 +41,10 @@ describe('approved duration comparison', () => {
   it('detects uncorrected duration and paperwork recovery', () => {
     expect(compareDurationRow(approval, { ...row, durationMin: 1234.1, resolvedAt: '2026-12-05T19:20:24Z' }).details).toHaveLength(2)
   })
+  it.each([{ derived: 'status_history' }, { retainedBridge: true }])('audits operator-pinned served values without a provider freshness claim: %j', flags => {
+    expect(compareDurationRow(approval, { ...row, ...flags }).kind).toBe('healthy')
+    expect(compareDurationRow(approval, { ...row, ...flags, durationMin: 999 }).kind).toBe('mismatch')
+  })
   it('checks live formatted duration and pin marker', () => {
     expect(compareDurationRow(approval, { ...row, duration: '1h 44m', durationPinned: true }, true).kind).toBe('healthy')
     expect(compareDurationRow(approval, { ...row, duration: '20h 35m' }, true).kind).toBe('mismatch')
