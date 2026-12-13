@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { renderBadgesPage, badgeMarkdownFor } from '../html-template'
+import { renderBadgesPage, badgeMarkdownFor, GROUP_ORDER } from '../html-template'
+import { FOOTER_CATEGORY_ORDER } from '../../_is-down/html-template'
 import { SLUG_TO_SERVICE } from '../../_is-down/slug-map'
 import { COOKIE_BANNER_HTML } from '../../_shared/cookie-banner'
 
@@ -53,8 +54,12 @@ describe('renderBadgesPage', () => {
     }
   })
 
+  it('GROUP_ORDER runs in the is-down footer order', () => {
+    expect(GROUP_ORDER).toEqual(FOOTER_CATEGORY_ORDER)
+  })
+
   it('every service group is covered by GROUP_ORDER (none silently omitted)', () => {
-    const GROUPS = new Set(['llm', 'agents', 'voice', 'inference', 'search', 'observability', 'video', 'image', 'apps'])
+    const GROUPS = new Set(['llm', 'agents', 'voice', 'inference', 'search', 'observability', 'video', 'image', 'builders', 'apps'])
     for (const slug of Object.keys(SLUG_TO_SERVICE)) {
       expect(GROUPS.has(SLUG_TO_SERVICE[slug].group)).toBe(true)
     }

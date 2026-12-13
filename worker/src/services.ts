@@ -123,6 +123,11 @@ const KIMI_APP_COMPONENT_IDS = ['sttxgsd2bps7', 'ckrtmmv96r2z', 'x3z9ydzr6ywk', 
 const KIMICODE_COMPONENT_IDS = ['t1ffjsrj7j9d', 'qhrvl9ccfvp6', '1l34rxbvx0gt', 'bs3h7057mc6g', 'qrqn4ss6d252', 'dyw7p8553q3z']
 const KIMI_TITLE_MAP: Record<string, string> = { 'Agentic 模型错误报警': 'Agentic model error alert', 'agentic模型错误报警': 'Agentic model error alert', '搜索请求出现大量报错': 'Elevated search request error rate', '短信登录异常': 'SMS login failure', 'deep research workflow错误率异常': 'Deep Research workflow error rate anomaly', '开放平台 API 服务异常': 'Open Platform API service disruption', 'kimi fs服务异常': 'Kimi file service disruption', '二维码登录异常': 'QR code login failure', 'API 服务可用性低': 'API service availability low', 'google登录异常': 'Google login failure', 'Kimi Code K3 TTFT 响应延迟升高': 'Kimi Code K3: elevated time to first token', 'Kimi Code K2.8 Preview TTFT 响应延迟升高': 'Kimi Code K2.8 Preview: elevated time to first token', 'Kimi Code K2.7 Code Highspeed TTFT 响应延迟严重升高': 'Kimi Code K2.7 Code Highspeed: severely elevated time to first token', 'Kimi Code K3 OTPS 响应生成速度下降': 'Kimi Code K3: reduced output speed', 'Kimi Code K3 OTPS 响应生成速度严重下降': 'Kimi Code K3: severely reduced output speed', 'Kimi Code K3 模型服务出现错误': 'Kimi Code K3: model service errors', 'Kimi Code K3 模型服务持续波动': 'Kimi Code K3: model service unstable', 'Kimi Code K3 请求处理严重异常': 'Kimi Code K3: severe request-processing errors', 'Kimi Code K3.1 Pro 请求处理严重异常': 'Kimi Code K3.1 Pro: severe request-processing errors', 'Kimi Code K3.1 Pro Highspeed 请求处理严重异常': 'Kimi Code K3.1 Pro Highspeed: severe request-processing errors', 'Kimi Code K2.8 Preview 请求处理严重异常': 'Kimi Code K2.8 Preview: severe request-processing errors' }
 
+// #2175 — Website, Login, Editor, Published customer sites, Preview links, Cloud, API, MCP, Desktop, Mobile.
+const LOVABLE_COMPONENT_IDS = ['01JQBEWCXM1Y6NFC4WWRX24Y9E', '01K4A0QXD8ABAV9VK0KE23N18T', '01JQBEWCXMKCZ3CN39AHT6CCMB', '01JQBEWCXMKPX59YG9EHYW13QW', '01JQBFBXXERB2YG7A1XT5XC4NA', '01K2KVNKRDJZ1G7TPHRQ8YX01E', '01KXZXYVW1VK32Q6WWXNC4HF5R', '01KWMEZQXNYSW3MR0PERJRZF4K', '01M2866WD7ASFDP7E7ERPXZMM6', '01M2866WD7FJSMBYD7A8TGXQQW']
+// Website, Platform API, iOS App.
+const V0_COMPONENT_IDS = ['01J5EED92VTMVYNWYKYS9B1G1F', '01KHYYTCKK0NS8FN857PCJB63W', '01KY2RVQ0BGS74B1YFCPT778YX']
+
 export const SERVICES: ServiceConfig[] = [
   // AI API Services
   // #934/#1090 — scopeIncidentsToComponent: claude is EXCLUDE-only (no positive incidentKeywords) on the shared
@@ -650,6 +655,10 @@ export const SERVICES: ServiceConfig[] = [
   // averages them, which dilutes one member's outage to a sixth. A member the page adds ages into the roster audit shared with
   // `kimiapp`. Incidents are scoped by the title prefix, which every incident tagged on the group carries.
   { id: 'kimicode', name: 'Kimi Code', provider: 'Moonshot AI', category: 'agent', statusUrl: 'https://status.moonshot.cn', apiUrl: 'https://status.moonshot.cn/api/v2/summary.json', statusComponentId: KIMICODE_COMPONENT_IDS[0], statusComponentIds: KIMICODE_COMPONENT_IDS, incidentKeywords: ['kimi code'], autoMonitorTitles: [/^kimi\s*code\s+.+?\s+ttft\s*响应延迟(严重)?升高$/i, /^kimi\s*code\s+.+?\s+otps\s*响应生成速度(严重)?下降$/i, /^kimi\s*code\s+.+?\s+模型服务(出现错误|持续波动)$/i, /^kimi\s*code\s+.+?\s+请求处理严重异常$/i], titleMap: KIMI_TITLE_MAP, addedAt: '2026-11-20' },
+  // #2175 — AI app builders. Single-owner pages, so every component is counted and no incident is title-scoped.
+  // Lovable's page publishes no uptime (`display_uptime_mode` "nothing"). status.v0.dev redirects to v0-status.com.
+  { id: 'lovable', name: 'Lovable', provider: 'Lovable', category: 'builder', statusUrl: 'https://status.lovable.dev', apiUrl: 'https://status.lovable.dev/api/v2/summary.json', incidentIoBaseUrl: 'https://status.lovable.dev/incidents', incidentIoComponentId: LOVABLE_COMPONENT_IDS[0], statusComponentId: LOVABLE_COMPONENT_IDS[0], statusComponentIds: LOVABLE_COMPONENT_IDS, displayComponentIds: LOVABLE_COMPONENT_IDS, addedAt: '2026-12-11' },
+  { id: 'v0', name: 'v0', provider: 'Vercel', category: 'builder', statusUrl: 'https://v0-status.com', apiUrl: 'https://v0-status.com/api/v2/summary.json', incidentIoBaseUrl: 'https://v0-status.com/incidents', incidentIoComponentId: '01J5EED92VTMVYNWYKYS9B1G1F', statusComponentId: '01J5EED92VTMVYNWYKYS9B1G1F', statusComponentIds: V0_COMPONENT_IDS, displayComponentIds: V0_COMPONENT_IDS, addedAt: '2026-12-11' },
 ]
 
 /**

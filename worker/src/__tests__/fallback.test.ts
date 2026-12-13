@@ -2020,3 +2020,24 @@ describe('#392 / #2143 — Search tier (Tavily, Firecrawl)', () => {
     expect(getGroupedFallbacks(['tavily'], withDown('tavily')).map((g) => [g.label, g.fallbacks.map((f) => f.name)])).toEqual([['Search', ['Firecrawl']]])
   })
 })
+
+describe('#2175 — AI app builders', () => {
+  const pool = [
+    ...mockServices,
+    { id: 'lovable', category: 'builder', name: 'Lovable', status: 'operational', aiwatchScore: 70 },
+    { id: 'v0', category: 'builder', name: 'v0', status: 'operational', aiwatchScore: 80 },
+  ]
+
+  it('recommend each other and nothing else', () => {
+    expect(getFallbacks('lovable', 'builder', pool)).toEqual([{ name: 'v0', score: 80 }])
+    expect(getFallbacks('v0', 'builder', pool)).toEqual([{ name: 'Lovable', score: 70 }])
+  })
+
+  it('are never offered for another category', () => {
+    for (const [id, category] of [['claude', 'api'], ['cursor', 'agent'], ['chatgpt', 'app']]) {
+      const names = getFallbacks(id, category, pool).map((f) => f.name)
+      expect(names).not.toContain('v0')
+      expect(names).not.toContain('Lovable')
+    }
+  })
+})

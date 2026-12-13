@@ -57,6 +57,8 @@ export const API_TIER: Record<string, number> = {
   tavily: 10, firecrawl: 10,
   // Tier 11 = Coding agents (#1027) — one tier for all of them; multi-form (CLI + IDE), Score-ordered.
   claudecode: 11, codex: 11, cursor: 11, windsurf: 11, copilot: 11, junie: 11, kimicode: 11,
+  // Tier 12 = AI app builders (#2175). Their own coarse category already keeps them apart from every other service.
+  lovable: 12, v0: 12,
   // App-category services. All five share tier 21, so same-tier distance collapses to 0
   // across every pairing and ordering reduces to Score — identical to the pre-#403 `?? 99`
   // fall-through, just without the warn-once noise. Entries exist only to suppress the
@@ -613,7 +615,7 @@ export function buildFallbackText(fallbacks: Array<{ name: string; score: number
 }
 
 const CATEGORY_LABEL: Record<string, string> = {
-  api: 'API', app: 'AI Apps', agent: 'Coding Agent',
+  api: 'API', app: 'AI Apps', agent: 'Coding Agent', builder: 'App Builders',
 }
 // #1027 — coding agents collapse to a single "Coding Agent" label (was CLI/IDE/Plugin Agent). It
 // matches CATEGORY_LABEL[agent], mirroring how tier 21 matches CATEGORY_LABEL[app], so the grouped
@@ -622,6 +624,7 @@ const CATEGORY_LABEL: Record<string, string> = {
 export const TIER_LABEL: Record<number, string> = {
   1: 'LLM', 1.5: 'LLM', 2: 'LLM Hosting', 3: 'Infra', 4: 'Voice', 5: 'Video', 6: 'Observability', 7: 'Image', 8: 'Vector', 9: 'Embeddings', 10: 'Search',
   11: 'Coding Agent', // #1027 — single tier for all coding agents (matches CATEGORY_LABEL[agent])
+  12: 'App Builders', // matches CATEGORY_LABEL[builder]
   21: 'AI Apps', // matches CATEGORY_LABEL[app] so the existing buildGroupedFallbackText copy stays consistent
 }
 

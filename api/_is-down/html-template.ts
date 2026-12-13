@@ -2246,6 +2246,7 @@ export const FOOTER_CATEGORY_ORDER: ReadonlyArray<{ key: string; label: string }
   { key: 'observability', label: 'Observability' },
   { key: 'video', label: 'Video' },
   { key: 'image', label: 'Image' }, // #756
+  { key: 'builders', label: 'App Builders' },
   { key: 'apps', label: 'AI Apps' },
 ]
 

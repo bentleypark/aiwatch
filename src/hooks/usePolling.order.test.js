@@ -10,14 +10,14 @@ import { SERVICE_CATEGORIES, SERVICE_AND_APP_IDS, API_TIER } from '../utils/cons
 describe('MOCK_SERVICES order (#796)', () => {
   const cats = MOCK_SERVICES.map((s) => s.category)
 
-  it('has the full 52-service roster', () => {
-    expect(MOCK_SERVICES.length).toBe(52)
+  it('has the full 54-service roster', () => {
+    expect(MOCK_SERVICES.length).toBe(54)
   })
 
-  it('is grouped in the canonical api → app → agent order (matches worker SERVICES + live API)', () => {
-    // Collapse to category runs and assert exactly [api, app, agent] — no app before any api.
+  it('is grouped in the canonical api → app → agent → builder order (matches worker SERVICES + live API)', () => {
+    // Collapse to category runs and assert exactly [api, app, agent, builder] — no app before any api.
     const runs = cats.filter((c, i) => c !== cats[i - 1])
-    expect(runs).toEqual(['api', 'app', 'agent'])
+    expect(runs).toEqual(['api', 'app', 'agent', 'builder'])
   })
 
   it('places every app after every api (the exact dropdown-ordering regression)', () => {
