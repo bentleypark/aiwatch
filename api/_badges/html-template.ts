@@ -17,7 +17,7 @@ const WORKER = 'https://aiwatch-worker.p2c2kbf.workers.dev'
 // Display grouping/order for the gallery — mirrors FOOTER_CATEGORY_ORDER in api/_is-down/html-template.ts
 // (defined locally so this Edge page doesn't import the heavy is-down template; the `group` taxonomy
 // lives on each SLUG_TO_SERVICE entry). Pinned against the is-down order by the badges unit test.
-const GROUP_ORDER: ReadonlyArray<{ key: string; label: string }> = [
+export const GROUP_ORDER: ReadonlyArray<{ key: string; label: string }> = [
   { key: 'llm', label: 'LLM APIs' },
   { key: 'agents', label: 'Coding Agents' },
   { key: 'voice', label: 'Voice' },
@@ -26,6 +26,7 @@ const GROUP_ORDER: ReadonlyArray<{ key: string; label: string }> = [
   { key: 'observability', label: 'Observability' },
   { key: 'video', label: 'Video' },
   { key: 'image', label: 'Image' },
+  { key: 'builders', label: 'App Builders' },
   { key: 'apps', label: 'AI Apps' },
 ]
 

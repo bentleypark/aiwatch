@@ -65,6 +65,7 @@ const ko = {
   'filter.all': '전체',
   'filter.llm': 'LLM API',
   'filter.agents': '코딩 에이전트',
+  'filter.builders': '앱 빌더',
   'filter.apps': 'AI 앱',
   'filter.voice': '음성',
   'filter.inference': '추론 & 인프라',

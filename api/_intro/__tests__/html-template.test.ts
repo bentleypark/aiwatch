@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { renderLandingPage } from '../html-template'
+import { GROUP_MEMBERS } from '../../../worker/src/service-groups'
 import en from '../../../src/locales/en.js'
 import ko from '../../../src/locales/ko.js'
 import { expectEveryStoreLink } from '../../_shared/__tests__/expect-store-links'
@@ -82,7 +83,7 @@ describe('renderLandingPage — extension install CTA', () => {
 // #2031 — dashboard wording the preview mock imitates, built from en.js.
 type Strings = Record<string, string>
 // The Overview's category tabs, in its order: 'all' then SECTION_KEYS (src/pages/Overview.jsx).
-const CATEGORY_TABS = ['filter.all', 'filter.llm', 'filter.agents', 'filter.voice', 'filter.inference', 'filter.search', 'filter.observability', 'filter.video', 'filter.image', 'filter.apps']
+const CATEGORY_TABS = ['filter.all', ...Object.keys(GROUP_MEMBERS).map((group) => `filter.${group}`)]
 const MOCK_WORDING: Array<[label: string, text: (t: Strings) => string]> = [
   ['Affected now heading', (t) => t['overview.affected.title']],
   ['Affected now scope', (t) => `· ${t['overview.affected.scope']}`],
@@ -94,8 +95,8 @@ const MOCK_WORDING: Array<[label: string, text: (t: Strings) => string]> = [
   ['running stat', (t) => t['overview.stats.operational.sub']],
   ['affected stat', (t) => t['overview.stats.degraded.sub']],
   ['average stat', (t) => t['overview.stats.uptime.sub']],
-  ['all filter', (t) => `>${t['overview.filter.all']} 52<`],
-  ['operational filter', (t) => `${t['overview.filter.operational']} 51`],
+  ['all filter', (t) => `>${t['overview.filter.all']} 54<`],
+  ['operational filter', (t) => `${t['overview.filter.operational']} 53`],
   ['issues filter', (t) => `${t['overview.filter.issues']} 1`],
   ['operational stat label', (t) => `mock-stat-label">${t['overview.stats.operational']}<`],
   ['degraded stat label', (t) => `mock-stat-label">${t['overview.stats.degraded']}<`],
@@ -156,6 +157,12 @@ describe('renderLandingPage — dashboard preview wording (#2031)', () => {
     try { wanted = text(t) } catch { /* a key behind this row is gone */ }
     expect(typeof wanted === 'string' && wanted !== '' && !wanted.includes('undefined'), 'a locale key behind this row is gone from src/locales/en.js').toBe(true)
     expect(html).toContain(wanted.toLowerCase())
+  })
+
+  it('the mock category tabs run in the dashboard order', () => {
+    const at = CATEGORY_TABS.map((key) => html.indexOf(`mock-cat-tab${key === 'filter.all' ? ' active' : ''}">${t[key].replace(/&/g, '&amp;')}<`.toLowerCase()))
+    expect(at.every((i) => i > -1)).toBe(true)
+    expect(at).toEqual([...at].sort((a, b) => a - b))
   })
 })
 

@@ -148,7 +148,7 @@ export interface ServiceStatus {
   id: string
   name: string
   provider: string
-  category: 'api' | 'app' | 'agent'
+  category: 'api' | 'app' | 'agent' | 'builder'
   /** #1233/#1329 — `unknown` means AIWatch could not READ this service's status source; it is NOT a verdict
    *  about the service. It is the value the fetch-failure paths publish once `trackFetchFailure` crosses
    *  its threshold (they used to publish `degraded` + `sourceUnknown`, leaving every consumer to apply
@@ -371,7 +371,7 @@ export interface ServiceConfig {
   id: string
   name: string
   provider: string
-  category: 'api' | 'app' | 'agent'
+  category: 'api' | 'app' | 'agent' | 'builder'
   statusUrl: string
   apiUrl: string | null
   /** Public Cloudflare Status v3 summary endpoint and the exact component ids this service owns.

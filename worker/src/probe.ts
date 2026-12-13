@@ -60,6 +60,9 @@ export const PROBE_TARGETS: ProbeTarget[] = [
   // #1633 — control-plane model list (the /v1/models analogue), 403 without auth. Not bedrock-runtime:
   // it answers the same 404 UnknownOperationException for any path.
   { id: 'bedrock', url: 'https://bedrock.us-east-1.amazonaws.com/foundation-models' },
+  // #2175 — AI app builders: each public API gateway answers 401 from Workers (garbage path 404). It is not the web editor.
+  { id: 'lovable', url: 'https://api.lovable.dev/v1/me' },
+  { id: 'v0', url: 'https://api.v0.dev/v1/user' },
   // Not probed: azureopenai ({resource}.openai.azure.com resolves to a different regional gateway per
   // resource — no neutral endpoint), modal (api.modal.com is a gRPC server: HTTP 200 + grpc-status on
   // every path, so the `status < 500` health bar can never fail)

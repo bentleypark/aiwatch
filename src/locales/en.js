@@ -65,6 +65,7 @@ const en = {
   'filter.all': 'All',
   'filter.llm': 'LLM APIs',
   'filter.agents': 'Coding Agents',
+  'filter.builders': 'App Builders',
   'filter.apps': 'AI Apps',
   'filter.voice': 'Voice',
   'filter.inference': 'Inference & Infra',

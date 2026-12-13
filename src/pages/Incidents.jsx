@@ -21,7 +21,7 @@ import IncidentTimeline from '../components/IncidentTimeline'
 import EmptyState from '../components/EmptyState'
 import { trackEvent } from '../utils/analytics'
 import { INCIDENT_PERIODS } from '../utils/hashRoute'
-import { NO_SERVICES } from '../utils/constants'
+import { NO_SERVICES, sortByCategory } from '../utils/constants'
 import { rowHighlight } from '../utils/rowHighlight'
 
 // ── Constants ────────────────────────────────────────────────
@@ -71,7 +71,7 @@ function FilterBar({ services, serviceFilter, setServiceFilter, statusFilter, se
         aria-label={t('incidents.filter.service')}
       >
         <option value="all">{t('incidents.filter.service.all')}</option>
-        {services.map((svc) => (
+        {sortByCategory(services).map((svc) => (
           <option key={svc.id} value={svc.id}>{svc.name}</option>
         ))}
       </select>

@@ -6,7 +6,7 @@ import { usePage } from '../utils/pageContext'
 import { useLang } from '../hooks/useLang'
 import { usePolling } from '../hooks/usePolling'
 import { trackEvent } from '../utils/analytics'
-import { SERVICE_CATEGORIES, ALL_SERVICES_FEED_URL, categoryRankOf } from '../utils/constants'
+import { SERVICE_CATEGORIES, ALL_SERVICES_FEED_URL, sortByCategory } from '../utils/constants'
 import { isUnreliableUptime } from '../utils/serviceReliability'
 import { displayStatusOf, isDisplayAffected } from '../utils/statusDisplay'
 import { unresolvedIncidentCount } from '../utils/liveIncidentRows'
@@ -197,7 +197,7 @@ export default function Sidebar({ visibleServiceIds, onNavigate }) {
   // #676 — order the flat list by category rank (LLM → Agents → Voice → Inference → Video → Apps) so it
   // matches the filter chips + Overview sections (Apps last, Agents directly after LLM) instead of the
   // raw worker order (api → apps → agents). Stable sort keeps the worker order WITHIN each bucket.
-  const orderedServices = [...categoryServices].sort((a, b) => categoryRankOf(a.id) - categoryRankOf(b.id))
+  const orderedServices = sortByCategory(categoryServices)
 
   const issueCount = useMemo(() => services.filter(isDisplayAffected).length, [services])
   const incidentCount = useMemo(() => unresolvedIncidentCount(services), [services])

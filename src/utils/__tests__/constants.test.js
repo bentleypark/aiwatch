@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { SERVICE_REGIONS, regionStatusOf } from '../regionStatus'
-import { API_TIER, getFallbacks, getGroupedFallbacks, getGroupedFallbacksExcludingRegionSwitchable, hasRegionSwitch, shouldShowFallback, hasActiveIncident, SERVICE_CATEGORIES, ALL_SERVICE_IDS, categoryRankOf, SERVICE_IDS_BY_CATEGORY, outboundReferralUrl, SERVICE_SITE_URL, EXCLUDE_FALLBACK, isSpecializedSubTier, CAPABILITY_TIER, COMPONENT_CAPABILITY, CAPABILITY_PROVIDERS } from '../constants'
+import { API_TIER, getFallbacks, getGroupedFallbacks, getGroupedFallbacksExcludingRegionSwitchable, hasRegionSwitch, shouldShowFallback, hasActiveIncident, SERVICE_CATEGORIES, ALL_SERVICE_IDS, categoryRankOf, sortByCategory, SERVICE_IDS_BY_CATEGORY, outboundReferralUrl, SERVICE_SITE_URL, EXCLUDE_FALLBACK, isSpecializedSubTier, CAPABILITY_TIER, COMPONENT_CAPABILITY, CAPABILITY_PROVIDERS } from '../constants'
 
 // #646 — the Overview renders one section per SERVICE_CATEGORIES bucket (llm/agents/voice/inference/
 // video/apps, #658). Its render has a defensive "other" catch-all for any service no bucket claims,
@@ -24,7 +24,7 @@ describe('outboundReferralUrl (#842 SPA wedge)', () => {
 })
 
 describe('SERVICE_CATEGORIES partitions ALL_SERVICE_IDS (#646 Overview sections)', () => {
-  const SECTION_KEYS = ['llm', 'agents', 'voice', 'inference', 'search', 'observability', 'video', 'image', 'apps'] // #658/#601/#756 — + voice + observability + video + image, dev-audience order
+  const SECTION_KEYS = ['llm', 'agents', 'voice', 'inference', 'search', 'observability', 'video', 'image', 'builders', 'apps'] // #658/#601/#756 — + voice + observability + video + image, dev-audience order
   const sectionIds = SECTION_KEYS.flatMap((k) => SERVICE_CATEGORIES[k].ids)
 
   it("'all' is the meta-bucket with no id list", () => {
@@ -42,7 +42,7 @@ describe('SERVICE_CATEGORIES partitions ALL_SERVICE_IDS (#646 Overview sections)
 
 describe('SERVICE_IDS_BY_CATEGORY (Settings lists follow the category order)', () => {
   it('is the category buckets flattened in section order', () => {
-    const expected = ['llm', 'agents', 'voice', 'inference', 'search', 'observability', 'video', 'image', 'apps']
+    const expected = ['llm', 'agents', 'voice', 'inference', 'search', 'observability', 'video', 'image', 'builders', 'apps']
       .flatMap((key) => SERVICE_CATEGORIES[key].ids)
     expect(SERVICE_IDS_BY_CATEGORY).toEqual(expected)
   })
@@ -51,9 +51,9 @@ describe('SERVICE_IDS_BY_CATEGORY (Settings lists follow the category order)', (
 // #676 — the sidebar service list sorts by categoryRankOf so it mirrors the filter chips + Overview
 // sections (LLM → Agents → Voice → Inference → Video → Apps; Agents before Apps, Apps last).
 describe('categoryRankOf (#676 sidebar/list category order)', () => {
-  const SECTION_KEYS = ['llm', 'agents', 'voice', 'inference', 'search', 'observability', 'video', 'image', 'apps']
+  const SECTION_KEYS = ['llm', 'agents', 'voice', 'inference', 'search', 'observability', 'video', 'image', 'builders', 'apps']
 
-  it('ranks each bucket by its #658/#601/#756 canonical position (llm=0 … apps=8)', () => {
+  it('ranks each bucket by its #658/#601/#756 canonical position (llm=0 … apps=9)', () => {
     SECTION_KEYS.forEach((key, rank) => {
       for (const id of SERVICE_CATEGORIES[key].ids) {
         expect(categoryRankOf(id), `${id} (${key})`).toBe(rank)
@@ -79,6 +79,26 @@ describe('categoryRankOf (#676 sidebar/list category order)', () => {
 
   it('returns Infinity for an unknown id (sorts last, never throws)', () => {
     expect(categoryRankOf('not-a-service')).toBe(Infinity)
+  })
+})
+
+describe('sortByCategory (Incidents service filter follows the category order)', () => {
+  const svc = (id) => ({ id, name: id })
+
+  it('puts a worker-order list (api → app → agent → builder) into category order', () => {
+    const workerOrder = ['claude', 'chatgpt', 'claudecode', 'lovable', 'elevenlabs', 'stability'].map(svc)
+    expect(sortByCategory(workerOrder).map((s) => s.id)).toEqual(['claude', 'claudecode', 'elevenlabs', 'stability', 'lovable', 'chatgpt'])
+  })
+
+  it('keeps the input order inside a category, and leaves the input untouched', () => {
+    const input = ['openai', 'claude', 'gemini'].map(svc)
+    expect(sortByCategory(input).map((s) => s.id)).toEqual(['openai', 'claude', 'gemini'])
+    expect(input.map((s) => s.id)).toEqual(['openai', 'claude', 'gemini'])
+  })
+
+  it('sends unknown ids to the end without disturbing the rest', () => {
+    const out = sortByCategory(['mystery', 'chatgpt', 'claude', 'other'].map(svc)).map((s) => s.id)
+    expect(out).toEqual(['claude', 'chatgpt', 'mystery', 'other'])
   })
 })
 

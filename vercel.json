@@ -58,6 +58,8 @@
     { "source": "/is-kimi-down", "destination": "/api/is-down?slug=kimi" },
     { "source": "/is-kimi-app-down", "destination": "/api/is-down?slug=kimi-app" },
     { "source": "/is-grok-bot-down", "destination": "/api/is-down?slug=grok-bot" },
+    { "source": "/is-lovable-down", "destination": "/api/is-down?slug=lovable" },
+    { "source": "/is-v0-down", "destination": "/api/is-down?slug=v0" },
     { "source": "/is-openrouter-down", "destination": "/api/is-down?slug=openrouter" },
     { "source": "/is-elevenlabs-down", "destination": "/api/is-down?slug=elevenlabs" },
     { "source": "/is-assemblyai-down", "destination": "/api/is-down?slug=assemblyai" },
