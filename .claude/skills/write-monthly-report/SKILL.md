@@ -89,7 +89,7 @@ Heed both; they exist precisely because a prose rule gets only probabilistic com
    did the service lose its official uptime, change table, or lose incident coverage for part of the
    month? Write the moves in the template's `## Status Source Changes` section, checking each "from" platform
    against the service's pre-move config rather than the issue title, and delete that block when there are
-   none. Point at the section from a Summary bullet (and its KO mirror) only when a move changed a table. The search depends on
+   none. Point at the section from a Summary bullet (and its KO mirror) only when a move changed a table; that bullet says which services' tables changed and links to the section, and does not repeat the section's conclusion or caveat. The search depends on
    title wording and on the issue's creation date, so a move found the following month is missed.
 
 2. **Fill the hand-authored sections** — everything the generator leaves as a placeholder/AUTO-DRAFT:
@@ -349,6 +349,9 @@ Heed both; they exist precisely because a prose rule gets only probabilistic com
      "none", "first") against every peer in scope; any claim about individual services inferred from
      a net tally; and each figure written beside a Score change against both months'
      `monthlyScoreBreakdown`, so that it sits on the component that moved most.
+   - For each Summary bullet that points at Status Source Changes and its KO mirror, give it step 1.5's
+     rule on what that bullet may carry and ask it to report each clause that repeats the section's
+     conclusion or caveat, quoting the clause and the sentence it repeats.
    - Two claims point outside `_data`, so give the reviewer what they point at too (aiwatch#2090):
      - each `../resilience/#…` link in Observations: give it the reports repo's `resilience.md`, and
        ask it to quote the pattern sentence that supports the bullet, or report the bullet;
