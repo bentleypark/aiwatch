@@ -273,6 +273,9 @@ An operator warning is remembered after successful Discord delivery. Continuing 
 results stay quiet; verified recovery clears the marker, changed approved duration/start rearms it,
 and removed approvals are pruned. Failed sends retry in the catch-up window. Corrupt approval or
 diagnostic state is logged and left untouched. The state records the last run's per-incident outcome.
+An `unknown` outcome's `details` name each cause: the failed leg (`archive listing`, `report YYYY-MM`,
+`live`) with the error it threw, an incomplete monthly incident list, or an unreadable timestamp with
+its surface. At most five failed monthly reports are listed, then a count of the rest.
 Limits are 60 archived/current months, four listing pages, four concurrent report requests, 4 MiB per
 response and a 20-second HTTP deadline. Crossing a limit is unverifiable. KV is eventually consistent:
 concurrent invocations, a failed state write after delivery, or a 90-day gap can produce another warning.

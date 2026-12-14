@@ -143,6 +143,10 @@ async function archivePeriods(kv: KVNamespace, current: string): Promise<string[
   throw new Error('archive listing exceeds four pages')
 }
 
+function failureReason(scope: string, err: unknown): string {
+  return `${scope}: ${String(err)}`
+}
+
 function decodeState(raw: string | null): State {
   if (raw === null) return { version: 1, day: '', warned: {}, results: {} }
   const s: unknown = JSON.parse(raw)
@@ -167,6 +171,7 @@ export async function runDurationAudit(
     const next: State = { version: 1, day, warned: {}, results: {} }
     let reportRows: LocatedRow[] = [], liveRows: LocatedRow[] = []
     let reportsKnown = true, liveKnown = true, detailsComplete = true
+    const scanFailures: string[] = [], reportFailures: string[] = []
     const deadline = AbortSignal.timeout(20_000)
     if (approvals.length) {
       let periods: string[] = []
@@ -177,7 +182,7 @@ export async function runDurationAudit(
           if (!periods.includes(previous)) periods.push(previous)
         }
         if (periods.length > 60) throw new Error('archive scan exceeds 60 months')
-      } catch { reportsKnown = false; periods = [] }
+      } catch (err) { reportsKnown = false; periods = []; scanFailures.push(failureReason('archive listing', err)) }
       // Four requests at a time, at most 60 reports plus the live response per run.
       for (let start = 0; start < periods.length; start += 4) {
         await Promise.all(periods.slice(start, start + 4).map(async period => {
@@ -185,10 +190,10 @@ export async function runDurationAudit(
             const report = rowsFromReport(await readPublicJson(`/api/report?month=${period}&partial=1`, request, deadline), period)
             reportRows.push(...report.rows.filter(entry => approvedIds.has(String(entry.row.id))))
             detailsComplete &&= report.complete
-          } catch { reportsKnown = false }
+          } catch (err) { reportsKnown = false; reportFailures.push(failureReason(`report ${period}`, err)) }
         }))
       }
-      try { liveRows = rowsFromLive(await readPublicJson('/api/status/cached?series=0', request, deadline)) } catch { liveKnown = false }
+      try { liveRows = rowsFromLive(await readPublicJson('/api/status/cached?series=0', request, deadline)) } catch (err) { liveKnown = false; scanFailures.push(failureReason('live', err)) }
     }
     let retry = false
     for (const approval of approvals) {
@@ -198,7 +203,14 @@ export async function runDurationAudit(
       const problems = comparisons.filter(r => r.kind === 'mismatch').flatMap(r => r.details)
       if (!report.length && reportsKnown && detailsComplete) problems.push('approved incident absent from all available monthly reports')
       const unknown = !reportsKnown || !liveKnown || (!report.length && !detailsComplete) || comparisons.some(r => r.kind === 'unknown')
-      const result: Outcome = { kind: problems.length ? 'mismatch' : unknown ? 'unknown' : 'healthy', details: problems.length ? problems : unknown ? ['scan or incident timestamps could not be verified'] : [] }
+      const unknownReasons = [
+        ...scanFailures,
+        ...reportFailures.slice(0, 5),
+        ...(reportFailures.length > 5 ? [`${reportFailures.length - 5} more report failures`] : []),
+        ...(!report.length && !detailsComplete ? ['monthly report incident list incomplete'] : []),
+        ...comparisons.filter(r => r.kind === 'unknown').flatMap(r => r.details.map(d => `${r.entry.surface}: ${d}`)),
+      ]
+      const result: Outcome = { kind: problems.length ? 'mismatch' : unknown ? 'unknown' : 'healthy', details: problems.length ? problems : unknown ? unknownReasons : [] }
       next.results[approval.id] = result
       const fingerprint = JSON.stringify([approval.durationMin, approval.startedAt ?? null])
       if (result.kind === 'healthy') continue
