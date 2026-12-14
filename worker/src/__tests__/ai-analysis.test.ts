@@ -1366,6 +1366,75 @@ describe('refreshOrReanalyze', () => {
     expect(result.reanalyzed).toEqual([])
   })
 
+  describe('#2188 — a monitoring incident keeps its analysis until it resolves', () => {
+    it('refreshes instead of re-analyzing or letting it lapse once the analysis is 2h+ old', async () => {
+      const oldAnalysis = { ...mockAnalysis, analyzedAt: '2026-03-27T02:00:00Z', timelineHash: '2026-03-27T01:00:00Z' }
+      const svc = mockService('chatgpt', [{
+        id: 'inc-1', status: 'monitoring',
+        timeline: [{ stage: 'monitoring', text: 'A fix was deployed to the database cluster and error rates are recovering.', at: '2026-03-27T05:00:00Z' }],
+      }])
+      const analyzeFn = vi.fn()
+
+      for (const cap of [2, 0]) {
+        const kv = mockKV({ [analysisKey('chatgpt', 'inc-1')]: JSON.stringify(oldAnalysis) })
+        const result = await refreshOrReanalyze([svc], kv, 'key', analyzeFn, cap, new Date('2026-03-27T06:00:00Z').getTime())
+        expect(result.refreshed).toEqual(['chatgpt'])
+        expect(result.reanalyzed).toEqual([])
+      }
+      expect(analyzeFn).not.toHaveBeenCalled()
+    })
+
+    it('leaves an analysis already stamped resolvedAt at its resolved TTL', async () => {
+      const stamped = { ...mockAnalysis, analyzedAt: '2026-03-27T05:10:00Z', resolvedAt: '2026-03-27T05:20:00Z' }
+      const kv = mockKV({ [analysisKey('chatgpt', 'inc-1')]: JSON.stringify(stamped) })
+      const svc = mockService('chatgpt', [{ id: 'inc-1', status: 'monitoring' }])
+
+      await refreshOrReanalyze([svc], kv, 'key', vi.fn(), 2, new Date('2026-03-27T05:50:00Z').getTime())
+
+      expect(kv.put).not.toHaveBeenCalled()
+    })
+
+    it('copies a sibling service\'s analysis of the same incident without a model call', async () => {
+      const kv = mockKV({ [analysisKey('chatgpt', 'inc-1')]: JSON.stringify({ ...mockAnalysis, analyzedAt: '2026-03-27T05:40:00Z' }) })
+      const analyzeFn = vi.fn()
+
+      const result = await refreshOrReanalyze(
+        [mockService('chatgpt', [{ id: 'inc-1', status: 'monitoring' }]), mockService('codex', [{ id: 'inc-1', status: 'monitoring' }])],
+        kv, 'key', analyzeFn, 2, new Date('2026-03-27T05:50:00Z').getTime(),
+      )
+
+      expect(analyzeFn).not.toHaveBeenCalled()
+      expect(result.reanalyzed).toEqual(['codex'])
+      expect(parseAnalysis(await kv.get(analysisKey('codex', 'inc-1')))?.summary).toBe(mockAnalysis.summary)
+    })
+
+    it('never runs a first analysis for a monitoring incident with no analysis', async () => {
+      const kv = mockKV({})
+      const svc = mockService('chatgpt', [{ id: 'inc-1', status: 'monitoring', title: 'Elevated error rates in ChatGPT, Codex' }])
+      const analyzeFn = vi.fn()
+
+      const result = await refreshOrReanalyze([svc], kv, 'key', analyzeFn, 2, new Date('2026-03-27T06:00:00Z').getTime())
+
+      expect(analyzeFn).not.toHaveBeenCalled()
+      expect(result.skipped).toEqual(['chatgpt'])
+      expect(kv.put).not.toHaveBeenCalled()
+    })
+
+    it('an investigating incident on the same service is still analyzed', async () => {
+      const kv = mockKV({})
+      const svc = mockService('chatgpt', [
+        { id: 'inc-m', status: 'monitoring', title: 'Elevated error rates in ChatGPT, Codex' },
+        { id: 'inc-1', status: 'investigating', title: 'Elevated error rates in ChatGPT, Codex' },
+      ])
+      const analyzeFn = vi.fn(async () => okAttempt(mockAnalysis))
+
+      await refreshOrReanalyze([svc], kv, 'key', analyzeFn, 2, new Date('2026-03-27T06:00:00Z').getTime())
+
+      expect(analyzeFn).toHaveBeenCalledTimes(1)
+      expect((analyzeFn.mock.calls[0] as unknown[])[2]).toMatchObject({ id: 'inc-1' })
+    })
+  })
+
   it('skips TTL refresh when analysis is recent (< 30min)', async () => {
     const recentAnalysis = { ...mockAnalysis, analyzedAt: '2026-03-27T05:50:00Z' }
     const kv = mockKV({ [analysisKey('claude', 'inc-1')]: JSON.stringify(recentAnalysis) })
@@ -1863,10 +1932,10 @@ describe('refreshOrReanalyze', () => {
     const kv = mockKV(store)
     const svc = mockService('claude', [{
       id: 'inc-1',
-      status: 'monitoring',
+      status: 'identified',
       timeline: [
         { stage: 'investigating', text: 'We are investigating this issue', at: '2026-03-27T03:00:00Z' },
-        { stage: 'monitoring', text: 'A fix has been implemented and we are monitoring the results.', at: '2026-03-27T04:00:00Z' },
+        { stage: 'identified', text: 'A fix has been implemented and we are monitoring the results.', at: '2026-03-27T04:00:00Z' },
       ],
     }])
     const analyzeFn = vi.fn()
@@ -2185,11 +2254,11 @@ describe('refreshOrReanalyze', () => {
     const kv = mockKV(store)
     const svc = mockService('deepgram', [{
       id: 'inc-1',
-      status: 'monitoring',
+      status: 'identified',
       startedAt: '2026-03-27T02:00:00Z',
       timeline: [
         { stage: 'investigating', text: 'We are investigating this issue', at: '2026-03-27T03:00:00Z' },
-        { stage: 'monitoring', text: 'We are continuing to monitor', at: '2026-03-27T04:00:00Z' },
+        { stage: 'identified', text: 'We are continuing to monitor', at: '2026-03-27T04:00:00Z' },
       ],
     }])
     const analyzeFn = vi.fn().mockResolvedValue(okAttempt({ ...mockAnalysis, incidentId: 'inc-1' }))
