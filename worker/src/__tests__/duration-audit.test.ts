@@ -221,6 +221,49 @@ describe('daily read-only audit', () => {
     expect(f.send).toHaveBeenCalledTimes(1)
     expect(f.send.mock.calls[0]).toEqual([expect.objectContaining({ title: expect.stringContaining('보정 기록 불일치') })])
   })
+  it('an unverifiable result names the leg that failed and the error it threw', async () => {
+    const f = fixture()
+    f.request.mockImplementation(async input => {
+      if (String(input).includes('/api/report')) throw new TypeError('fetch failed')
+      return new Response('upstream', { status: 522 })
+    })
+    const result = await runDurationAudit(f.kv, f.send, now, f.request)
+    expect(result?.results.agents).toEqual({ kind: 'unknown', details: ['live: Error: HTTP 522: /api/status/cached?series=0', 'report 2026-12: TypeError: fetch failed'] })
+    expect(JSON.parse(f.store.get(DURATION_AUDIT_KEY)!).results.agents.details).toEqual(result?.results.agents.details)
+  })
+  it('an archive listing failure and an incomplete incident list each name themselves', async () => {
+    const f = fixture()
+    f.list.mockRejectedValueOnce(new Error('KV list 500'))
+    expect((await runDurationAudit(f.kv, f.send, now, f.request))?.results.agents.details).toEqual(['archive listing: Error: KV list 500'])
+    f.report({ period: '2026-12', services: { openai: { incidents: 20, incidentList: [] } } })
+    expect((await runDurationAudit(f.kv, f.send, new Date('2026-12-13T09:00Z'), f.request))?.results.agents.details).toEqual(['monthly report incident list incomplete'])
+  })
+  it('lists at most five monthly report failures and counts the rest', async () => {
+    const f = fixture()
+    f.list.mockResolvedValue({ keys: ['2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11'].map(p => ({ name: `archive:monthly:${p}` })), list_complete: true } as never)
+    f.request.mockImplementation(async input => {
+      if (String(input).includes('/api/report')) throw new TypeError('fetch failed')
+      return Response.json({ services: [{ id: 'openai', incidents: [] }] })
+    })
+    const details = (await runDurationAudit(f.kv, f.send, now, f.request))?.results.agents.details ?? []
+    expect(details).toHaveLength(6)
+    expect(details.slice(0, 5).every(d => d.endsWith(': TypeError: fetch failed'))).toBe(true)
+    expect(details[5]).toBe('2 more report failures')
+  })
+  it('a failed live read is named even when five or more monthly reports also failed', async () => {
+    const f = fixture()
+    f.list.mockResolvedValue({ keys: ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11'].map(p => ({ name: `archive:monthly:${p}` })), list_complete: true } as never)
+    f.request.mockImplementation(async input => {
+      if (String(input).includes('/api/report')) throw new TypeError('fetch failed')
+      return new Response('upstream', { status: 522 })
+    })
+    expect((await runDurationAudit(f.kv, f.send, now, f.request))?.results.agents.details).toContain('live: Error: HTTP 522: /api/status/cached?series=0')
+  })
+  it('an unknown incident timestamp is reported with the surface it came from', async () => {
+    const f = fixture()
+    f.report({ period: '2026-12', partial: true, services: { openai: { incidentList: [{ ...row, resolvedAt: null }] } } })
+    expect((await runDurationAudit(f.kv, f.send, now, f.request))?.results.agents.details).toEqual(['2026-12 월별 기록: missing or invalid recovery timestamp'])
+  })
   it('paginates archive discovery including an empty intermediate page', async () => {
     const f = fixture()
     f.list.mockResolvedValueOnce({ keys: [], list_complete: false, cursor: 'next' } as never)
