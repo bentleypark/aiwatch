@@ -14,6 +14,7 @@ import { expectEveryStoreLink } from '../_shared/__tests__/expect-store-links'
 import { LAST_GOOD_COPY_URL } from '../../worker/src/last-good-copy-path'
 import { DEVICE_CHECK_JS } from '../_shared/device-check'
 import { SLACK_CTA_BUTTONS } from '../../worker/src/slack-cta-click'
+import { loadPageLayout, clearPageLayout } from '../_shared/__tests__/page-layout'
 
 // Every handler invocation begins with the status fetch, and a degraded/down fixture may make a
 // second, best-effort report-feed request. Keep any unlisted call local to the test so a fixture
@@ -224,6 +225,19 @@ describe('is-down-group.ts', () => {
         expect(html, fam).toContain(`data-url="https://${host}/`)
         expect(connectSrc(res), fam).toContain(`https://${host}`)
         fetchMock.mockRestore()
+      }
+    })
+
+    it('leaves room below the last footer line for the floating buttons (#2190)', async () => {
+      fetchMock = spyFetchAsWorker().mockResolvedValueOnce(claude())
+      const html = await (await handler(makeReq('claude'))).text()
+      fetchMock.mockRestore()
+      loadPageLayout(html)
+      try {
+        expect(document.querySelector('[data-device-check]')).toBeTruthy()
+        expect(getComputedStyle(document.body).paddingBottom).toBe('120px')
+      } finally {
+        clearPageLayout()
       }
     })
 
