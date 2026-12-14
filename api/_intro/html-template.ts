@@ -658,15 +658,15 @@ ${announcementHtml}
       <div style="background:var(--bg1);border:1px solid var(--border);border-radius:8px;padding:10px 14px;margin-bottom:16px;line-height:1.5;">
         <div style="font-size:10px;font-family:var(--font-mono);letter-spacing:0.1em;text-transform:uppercase;color:var(--text2);margin-bottom:4px;"><span style="color:var(--red);font-weight:600;">//</span> Affected now <span style="text-transform:none;letter-spacing:0;">· all categories</span></div>
         <div style="font-size:13px;font-weight:500;color:var(--amber);">⚠️ Degraded 1</div>
-        <div style="font-size:11px;color:var(--text2);font-family:var(--font-mono);margin-top:4px;">
-          Suggested fallback: <span style="color:var(--text2);">API → </span><span style="color:var(--green);">OpenAI API (88)</span>, <span style="color:var(--green);">Gemini API (78)</span>
-        </div>
         <div style="background:var(--bg1);border:1px solid var(--border);border-left:3px solid var(--amber);border-radius:8px;padding:10px 12px;margin-top:10px;">
           <div style="font-size:12px;font-weight:500;color:var(--text0);">Elevated error rates on Opus 4.6 Fast Mode</div>
           <div style="font-size:10px;font-family:var(--font-mono);color:var(--text2);">Started 14:23 UTC · In Progress</div>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;">
             <span style="font-size:13px;font-weight:500;color:var(--text0);">Claude API <span style="font-family:var(--font-mono);font-size:10px;color:var(--text2);margin-left:8px;">Anthropic</span></span>
             <span class="mock-badge badge-warn">DEGRADED</span>
+          </div>
+          <div style="font-size:11px;color:var(--text2);font-family:var(--font-mono);margin-top:6px;">
+            Suggested fallback: <span style="color:var(--text2);">LLM → </span><span style="color:var(--green);">OpenAI API (88)</span>, <span style="color:var(--green);">Gemini API (78)</span>
           </div>
         </div>
       </div>

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { renderLandingPage } from '../html-template'
 import { GROUP_MEMBERS } from '../../../worker/src/service-groups'
 import en from '../../../src/locales/en.js'
+import { getGroupedFallbacks } from '../../../src/utils/constants.js'
 import ko from '../../../src/locales/ko.js'
 import { expectEveryStoreLink } from '../../_shared/__tests__/expect-store-links'
 
@@ -124,6 +125,16 @@ describe('renderLandingPage — dashboard preview wording (#2031)', () => {
   it('the banner sits above the stat cards, as in the Overview', () => {
     expect(html.indexOf(t['overview.affected.title'].toLowerCase())).toBeGreaterThan(-1)
     expect(html.indexOf(t['overview.affected.title'].toLowerCase())).toBeLessThan(html.indexOf(t['overview.stats.operational.sub'].toLowerCase()))
+  })
+
+  it('#2184 — the fallback line sits inside the banner entry, under its member, with the dashboard\'s group label', () => {
+    const claude = { id: 'claude', category: 'api', name: 'Claude API', status: 'degraded', incidents: [] }
+    const pool = ['openai', 'gemini'].map((id) => ({ id, category: 'api', name: id, status: 'operational', incidents: [] }))
+    const [group] = getGroupedFallbacks([claude], [claude, ...pool])
+    const line = `${t['overview.banner.fallback']} <span style="color:var(--text2);">${group.label} → </span>`.toLowerCase()
+    const entry = html.indexOf(`badge-warn">${t['status.degraded']}<`.toLowerCase())
+    expect(html.indexOf(line)).toBeGreaterThan(entry)
+    expect(html.indexOf(line)).toBeLessThan(html.indexOf(t['overview.stats.operational.sub'].toLowerCase()))
   })
 
   it('both degraded pills (banner entry and Claude API card) say what the dashboard says', () => {

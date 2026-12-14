@@ -520,8 +520,7 @@ describe('#1062 facet B — frontend capability routing on a secondary-component
     // Frontend mirror of worker fallback.test.ts #1129: the group key encodes the anchor's own
     // capabilityTagsOf tag, so a TAGGED ElevenLabs (tts) anchor and an UNTAGGED OpenAI-'Audio' anchor
     // render two honest groups instead of one whose contents array order decided — the tagged anchor can
-    // no longer be answered with AssemblyAI (stt). Overview passes the WHOLE affected board, so this
-    // co-anchoring is reachable with no shared incident.
+    // no longer be answered with AssemblyAI (stt).
     const oa = { id: 'openai', category: 'api', name: 'OpenAI API', status: 'degraded', aiwatchScore: 99, incidents: [], components: [{ name: 'Chat Completions', status: 'operational' }, { name: 'Audio', status: 'degraded' }] }
     const el = { id: 'elevenlabs', category: 'api', name: 'ElevenLabs', status: 'degraded', aiwatchScore: 80, incidents: [], components: [{ name: 'Text to Speech', status: 'degraded' }, { name: 'ElevenCreative', status: 'operational' }] }
     const services = [oa, el, op2('assemblyai', 'AssemblyAI', 80), op2('deepgram', 'Deepgram', 75)]
@@ -840,8 +839,7 @@ describe('#1119 — frontend mirror: a ROUTED outage crosses the category bounda
   })
 
   it('a routed anchor and a PLAIN outage of the same tier keep SEPARATE pools', () => {
-    // This surface is the one that reaches the shape: Overview passes the WHOLE affected board. Merging
-    // them by capability or by specialized tier looks tidier and saves a perGroup slot, but the pools
+    // Merging them by capability or by specialized tier looks tidier and saves a perGroup slot, but the pools
     // are not the same — facet C admits `openai` for a plain Stability outage while the routed branch
     // excludes it — so a merged group would answer the routed anchor with OpenAI, decided by array
     // order. Both orders asserted so a future "let's merge these" edit fails loudly.
