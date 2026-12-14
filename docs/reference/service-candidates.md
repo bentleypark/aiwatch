@@ -175,14 +175,15 @@ Incident counts are the last 90 days, as far back as each feed reaches.
 Two narrower gaps sit inside existing categories: avatar video (HeyGen, incident.io) in `video`, and
 voice-agent platforms (Vapi, Better Stack) in `voice`.
 
-## AI app builders — SEEDED (Lovable + v0)
+## AI app builders — SEEDED (Lovable + v0 + AI Studio)
 
-Measured 2026-12-11.
+Measured 2026-12-11; AI Studio 2026-12-13.
 
 | Candidate | Status page | Platform | Monitorable |
 |---|---|---|---|
 | ~~Lovable~~ | status.lovable.dev | incident.io ✅ | **ADDED** (#2175) — publishes no uptime |
 | ~~v0~~ | v0-status.com (`status.v0.dev` redirects here) | incident.io ✅ | **ADDED** (#2175) — publishes uptime |
+| ~~AI Studio~~ | aistudio.google.com/status (the Gemini API card's feed, component 3 = the whole Google AI Studio) | MakerSuite RPC | **ADDED** (#2179) — publishes no uptime, no representative probe |
 | Bolt | status.bolt.new | incident.io ✅ | Held — publishes no uptime, no public API found to probe, and 23 of its latest 25 incidents are titled "Features → … Degraded" |
 
 ## Declined

@@ -35,6 +35,7 @@ describe('#1679 — every service\'s uptime scope is pinned', () => {
   it('matches the snapshot', () => {
     expect(Object.fromEntries(SERVICES.map((s) => [s.id, uptimeScopeDescriptor(s)]))).toMatchInlineSnapshot(`
       {
+        "aistudio": "none",
         "assemblyai": "atlassian 50txf4qfk2kv",
         "azureopenai": "none",
         "bedrock": "none",

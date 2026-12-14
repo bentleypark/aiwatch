@@ -10,8 +10,8 @@ import { SERVICE_CATEGORIES, SERVICE_AND_APP_IDS, API_TIER } from '../utils/cons
 describe('MOCK_SERVICES order (#796)', () => {
   const cats = MOCK_SERVICES.map((s) => s.category)
 
-  it('has the full 54-service roster', () => {
-    expect(MOCK_SERVICES.length).toBe(54)
+  it('has the full 55-service roster', () => {
+    expect(MOCK_SERVICES.length).toBe(55)
   })
 
   it('is grouped in the canonical api → app → agent → builder order (matches worker SERVICES + live API)', () => {

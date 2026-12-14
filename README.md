@@ -161,6 +161,7 @@ Grouped by the dashboard's category taxonomy (sidebar filters / Overview section
 |---------|----------|
 | Lovable | Lovable |
 | v0 | Vercel |
+| AI Studio | Google |
 
 ### AI Apps
 
@@ -374,6 +375,7 @@ Every monitored service — the same ids `/api/v1/status` returns.
 | `grokbot` | Grok Bot | `speechmatics` | Speechmatics |
 | `tavily` | Tavily | `firecrawl` | Firecrawl |
 | `lovable` | Lovable | `v0` | v0 |
+| `aistudio` | AI Studio | | |
 
 ## Claude Code Statusline Integration
 

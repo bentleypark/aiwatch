@@ -404,10 +404,11 @@ export interface ServiceConfig {
   instatusUrl?: string
   gcloudProduct?: string
   gcloudProductId?: string
-  // Dual-source flag: fetch aistudio.google.com/status in parallel with
-  // the gcloud Vertex feed. Incidents from both sources are merged; IDs get
-  // 'vertex:' / 'aistudio:' prefixes to avoid collision (#310).
+  // Fetch aistudio.google.com/status. Alongside a gcloud Vertex feed its incidents are merged in;
+  // IDs get 'vertex:' / 'aistudio:' prefixes to avoid collision (#310).
   aistudioStatus?: boolean
+  // #2179 — the AI Studio feed is this service's ONLY incident source and it keeps only the component-3 incidents.
+  aistudioOnly?: boolean
   rssFeedUrl?: string
   incidentKeywords?: string[]
   incidentExclude?: string[]

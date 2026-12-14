@@ -734,6 +734,13 @@ export const MOCK_SERVICES = [
     history3m: [],
     incidents: [],
   },
+  {
+    id: 'aistudio', category: 'builder', name: 'AI Studio', provider: 'Google', status: 'operational',
+    latency: null, uptime30d: null,
+    history30d: hist([]),
+    history3m: [],
+    incidents: [],
+  },
 ]
 
 // Mock AI analysis. API returns Record<svcId, AIAnalysisResult[]> — each service may have multiple
