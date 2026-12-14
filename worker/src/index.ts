@@ -2154,11 +2154,7 @@ async function cronAlertCheck(env: Env, scheduledTimeMs: number = Date.now()): P
   }
 
   // Refresh TTL on existing AI analyses / re-analyze missing ones (max 2 per cron)
-  // A service whose only open incidents are `monitoring` is skipped here: no TTL refresh, no first analysis.
-  const activeServices = scored.filter(s =>
-    (s.incidents ?? []).some(i => i.status !== 'resolved' && i.status !== 'monitoring')
-  )
-  await refreshOrReanalyze(activeServices, env.STATUS_CACHE, env.ANTHROPIC_API_KEY, analyzeIncidentDetailed, 2, Date.now(), env.AI, heldNewIncIds)
+  await refreshOrReanalyze(scored, env.STATUS_CACHE, env.ANTHROPIC_API_KEY, analyzeIncidentDetailed, 2, Date.now(), env.AI, heldNewIncIds)
 
   // #1152 — edit the AI section into operator alerts that went out without it.
   const enrichCounts = await runEnrichment(

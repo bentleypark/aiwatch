@@ -1197,14 +1197,15 @@ export interface RefreshResult {
 }
 
 /**
- * For each active service and each of its active incidents:
+ * For each service and each of its unresolved incidents:
  * - If analysis exists in KV: refresh TTL (every ~30min)
  * - If analysis missing: re-analyze (max `cap` per call, 30min cooldown on failure)
+ * - A `monitoring` incident never reaches the model (#2188)
  *
  * KV key: ai:analysis:{svcId}:{incidentId} (per-incident)
  */
 export async function refreshOrReanalyze(
-  activeServices: ServiceStatus[],
+  services: ServiceStatus[],
   kv: KVLike,
   apiKey: string | undefined,
   // #955 — the detailed variant: `refreshOrReanalyze` needs the FAILURE KIND to decide how long
@@ -1224,7 +1225,7 @@ export async function refreshOrReanalyze(
   // Track incidentId → KV key for dedup (same incident across multiple services)
   const analyzedIncidents = new Map<string, string>()
 
-  for (const svc of activeServices) {
+  for (const svc of services) {
     // #703 — collapse xAI per-region incidents (same event, different region) to ONE, so a 2-region
     // xAI event is analyzed once (not twice) and the Analyze modal shows a single entry. No-op for
     // every non-xAI service (only xAI titles carry an `XAI_REGION_RE` region tag).
@@ -1247,10 +1248,12 @@ export async function refreshOrReanalyze(
     for (const inc of activeIncs) {
       const key = analysisKey(svc.id, inc.id)
       const raw = await kv.get(key).catch(() => null)
+      const monitoring = inc.status === 'monitoring'
 
       if (raw) {
         try {
           const parsed = JSON.parse(raw)
+          if (monitoring && parsed.resolvedAt) continue
           // #299: sticky analyses (manual operator overrides) are never re-analyzed
           // while the incident is active — only TTL-refreshed. Clears naturally on
           // incident resolution (resolvedAt write overwrites this key with 2h TTL).
@@ -1263,7 +1266,7 @@ export async function refreshOrReanalyze(
           }
           // Time-based re-analysis: if 2h+ old, attempt update without deleting old analysis first
           const analysisAge = now - new Date(parsed.analyzedAt).getTime()
-          if (analysisAge >= 7_200_000 && (apiKey || ai) && reAnalysisCount < cap) {
+          if (!monitoring && analysisAge >= 7_200_000 && (apiKey || ai) && reAnalysisCount < cap) {
             // Check if estimated recovery time has been exceeded (relative to incident start, not analysis time)
             // Fallback: if estimatedRecoveryHours not stored (pre-deployment data), parse from estimatedRecovery string
             const estHours = typeof parsed.estimatedRecoveryHours === 'number' && parsed.estimatedRecoveryHours > 0
@@ -1342,7 +1345,7 @@ export async function refreshOrReanalyze(
               result.refreshed.push(svc.id)
             }
             continue
-          } else if (analysisAge >= 7_200_000) {
+          } else if (!monitoring && analysisAge >= 7_200_000) {
             // Cap exhausted or no API key — don't refresh TTL, let it expire for next cycle
             analyzedIncidents.set(inc.id, key)
             continue
@@ -1382,7 +1385,7 @@ export async function refreshOrReanalyze(
         }
       }
 
-      if (!(apiKey || ai) || reAnalysisCount >= cap) {
+      if (monitoring || !(apiKey || ai) || reAnalysisCount >= cap) {
         result.skipped.push(svc.id)
         continue
       }
