@@ -119,6 +119,14 @@ export interface ParseAistudioOptions {
   idPrefix?: string
 }
 
+export const AISTUDIO_GEMINI_SCOPE: ParseAistudioOptions = {
+  componentFilter: [AISTUDIO_COMPONENT.API, AISTUDIO_COMPONENT.MULTIMODAL_LIVE],
+}
+
+export const AISTUDIO_SCOPE: ParseAistudioOptions = {
+  componentFilter: [AISTUDIO_COMPONENT.AI_STUDIO],
+}
+
 // aistudio has no uptime/impact RPC — UI renders its 90-day bar client-side from
 // the incident list. Mirror that here so gemini's 30-day calendar shows real
 // impact bars instead of the fallback binary ok/incident markers.

@@ -44,7 +44,7 @@ export const SERVICE_AND_APP_IDS = [
   // app
   'claudeai', 'chatgpt', 'deepseekapp', 'grok', 'kimiapp', 'grokbot',
   // AI app builders
-  'lovable', 'v0',
+  'lovable', 'v0', 'aistudio',
   // LLM API
   'claude', 'openai', 'gemini', 'xai', 'mistral', 'bedrock', 'azureopenai', 'cohere', 'groq',
   'together', 'fireworks', 'cerebras', 'perplexity', 'deepseek', 'kimi', 'openrouter',
@@ -81,7 +81,7 @@ export const SERVICE_CATEGORIES = {
   observability: { labelKey: 'filter.observability', ids: ['langsmith', 'helicone', 'langfuse'] }, // #601 — LLM observability/eval split out (LangSmith + Helicone + Langfuse recommend each other, fallback tier 6)
   video:     { labelKey: 'filter.video',     ids: ['runway', 'luma'] }, // #658 — video-gen (align membership with #601 fallback sub-tier)
   image:     { labelKey: 'filter.image',     ids: ['stability', 'bfl'] }, // #756 — image-gen split out (Stability + FLUX recommend each other, fallback tier 7); mirrors the video/observability precedent
-  builders:  { labelKey: 'filter.builders',  ids: ['lovable', 'v0'] }, // #2175 — AI app builders
+  builders:  { labelKey: 'filter.builders',  ids: ['lovable', 'v0', 'aistudio'] }, // #2175 — AI app builders
   apps:      { labelKey: 'filter.apps',      ids: ['claudeai', 'chatgpt', 'deepseekapp', 'grok', 'kimiapp', 'grokbot'] },
 }
 
@@ -147,7 +147,7 @@ export const SERVICE_SITE_URL = {
   cursor: 'https://cursor.com', copilot: 'https://github.com/features/copilot', windsurf: 'https://devin.ai/desktop',
   junie: 'https://junie.jetbrains.com', claudecode: 'https://claude.com/product/claude-code', codex: 'https://developers.openai.com/codex',
   kimicode: 'https://www.kimi.com/code',
-  lovable: 'https://lovable.dev', v0: 'https://v0.app',
+  lovable: 'https://lovable.dev', v0: 'https://v0.app', aistudio: 'https://aistudio.google.com',
   // Apps
   chatgpt: 'https://chatgpt.com', claudeai: 'https://claude.ai', deepseekapp: 'https://chat.deepseek.com', grok: 'https://grok.com', kimiapp: 'https://www.kimi.com',
 }
@@ -191,6 +191,7 @@ const FEED_SLUG_OVERRIDE = {
   deepseekapp: 'deepseek-app',
   kimiapp: 'kimi-app', // #1731
   kimicode: 'kimi-code', // #1690
+  aistudio: 'ai-studio', // #2179
   grokbot: 'grok-bot', // #1837
   bfl:         'flux', // #756 — SEO-friendly "is flux down" slug
   fishaudio:   'fish-audio', // #1549

@@ -22,7 +22,7 @@ export const GROUP_MEMBERS: Record<ServiceGroup, readonly string[]> = {
   observability: ['langsmith', 'helicone', 'langfuse'],
   video: ['runway', 'luma'],
   image: ['stability', 'bfl'],
-  builders: ['lovable', 'v0'],
+  builders: ['lovable', 'v0', 'aistudio'],
   apps: ['claudeai', 'chatgpt', 'deepseekapp', 'grok', 'kimiapp', 'grokbot'],
 }
 

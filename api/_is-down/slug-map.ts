@@ -97,6 +97,8 @@ export const SLUG_TO_SERVICE: Record<string, { id: string; name: string; provide
   // #2175 — AI app builders.
   'lovable':         { id: 'lovable',     name: 'Lovable',         provider: 'Lovable',      category: 'builder', group: 'builders' },
   'v0':              { id: 'v0',          name: 'v0',              provider: 'Vercel',       category: 'builder', group: 'builders' },
+  // #2179 — Google's builder, read from the AI Studio status feed (component 3).
+  'ai-studio':       { id: 'aistudio',    name: 'AI Studio',       provider: 'Google',       category: 'builder', group: 'builders' },
 }
 
 // Related services for cross-linking (SEO internal links)
@@ -158,6 +160,7 @@ export const RELATED_SLUGS: Record<string, string[]> = {
   // App builders (#2175)
   'lovable':        ['v0', 'cursor', 'claude-code'],
   'v0':             ['lovable', 'cursor', 'claude-code'],
+  'ai-studio': ['lovable', 'v0', 'claude-code'],
   // Apps
   'deepseek-app':   ['deepseek', 'chatgpt', 'claude-ai'],
   'grok':           ['chatgpt', 'claude-ai', 'deepseek-app'],
@@ -242,7 +245,7 @@ export const SERVICE_SITE_URL: Record<string, string> = {
   cursor: 'https://cursor.com', copilot: 'https://github.com/features/copilot', windsurf: 'https://devin.ai/desktop',
   junie: 'https://junie.jetbrains.com', claudecode: 'https://claude.com/product/claude-code', codex: 'https://developers.openai.com/codex',
   kimicode: 'https://www.kimi.com/code',
-  lovable: 'https://lovable.dev', v0: 'https://v0.app',
+  lovable: 'https://lovable.dev', v0: 'https://v0.app', aistudio: 'https://aistudio.google.com',
   // Apps
   chatgpt: 'https://chatgpt.com', claudeai: 'https://claude.ai', deepseekapp: 'https://chat.deepseek.com', grok: 'https://grok.com', kimiapp: 'https://www.kimi.com',
 }

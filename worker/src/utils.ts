@@ -294,7 +294,7 @@ export interface ServiceTrackingState {
 }
 export type TrackingStateBlob = Record<string, ServiceTrackingState>
 
-export const STATUS_SOURCE_READ_FAILURE_SOURCES = ['aws-health', 'datadog-config', 'instatus-scrape', 'rss', 'gcloud', 'betterstack', 'rootly-feed'] as const
+export const STATUS_SOURCE_READ_FAILURE_SOURCES = ['aws-health', 'datadog-config', 'instatus-scrape', 'rss', 'gcloud', 'betterstack', 'rootly-feed', 'aistudio'] as const
 const STATUS_SOURCE_READ_FAILURE_PHASES = ['transport', 'http', 'decode', 'shape', 'absent'] as const
 type StatusSourceReadFailureSource = typeof STATUS_SOURCE_READ_FAILURE_SOURCES[number]
 
@@ -642,6 +642,7 @@ function formatSourceReadFailure(failure: StatusSourceReadFailure): string {
     gcloud: 'Google Cloud incidents.json',
     betterstack: 'Better Stack index.json',
     'rootly-feed': 'Rootly scrape feed (KV, pushed by the mistral-reader Worker)',
+    aistudio: 'AI Studio status feed (aistudio.google.com/status)',
   }[failure.source]
   if (failure.phase === 'absent') return `${source} absent`
   if (failure.phase === 'transport') return `${source} transport ${failure.errorKind ?? 'unknown'}`

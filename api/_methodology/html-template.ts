@@ -27,7 +27,7 @@ export function renderMethodologyPage(nonce?: string): string {
 ${CONSENT_INIT_COMMENT}
 ${consentInitScript(nonce)}
 ${clarityInitScript(nonce)}
-<meta name="description" content="Transparent, independent measurement of AI service reliability. How AIWatch determines status, computes uptime and the AIWatch Score, and — explicitly — what we can't measure and why. 54 services, polled every 5 min.">
+<meta name="description" content="Transparent, independent measurement of AI service reliability. How AIWatch determines status, computes uptime and the AIWatch Score, and — explicitly — what we can't measure and why. 55 services, polled every 5 min.">
 <meta name="robots" content="index, follow">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://ai-watch.dev/methodology">
@@ -248,7 +248,7 @@ ${clarityInitScript(nonce)}
     <div class="hero-badge"><span data-i18n="hero.badge">METHODOLOGY</span></div>
     <h1 data-i18n="hero.title">AIWatch는 <em>어떻게</em> 동작하는가 — 측정 방법론</h1>
     <p class="tagline" data-i18n="hero.tagline">AI 서비스 신뢰도를 독립적이고 투명하게 측정합니다 — 계정도, 개인정보도 필요 없습니다.</p>
-    <p class="meta-line" data-i18n="hero.meta">54개 서비스 · 5분 간격 폴링</p>
+    <p class="meta-line" data-i18n="hero.meta">55개 서비스 · 5분 간격 폴링</p>
     <p class="principle" data-i18n="hero.principle"><strong>측정할 수 있는 것은 공개하고, 측정할 수 없는 것은 분명히 밝힙니다.</strong></p>
   </div>
 </header>
@@ -275,7 +275,7 @@ ${clarityInitScript(nonce)}
 <section class="section" id="sources">
   <p class="section-label">// 01</p>
   <h2 data-i18n="s1.title">측정 대상</h2>
-  <p class="lead" data-i18n="s1.lead">AIWatch는 LLM API 16개, 코딩 에이전트 7개, 음성 5개, 추론·인프라 9개, 검색 2개, 관측 3개, 영상 2개, 이미지 2개, 앱 빌더 2개, AI 앱 6개 — 총 54개 AI 서비스를 최대 5분 간격으로 폴링합니다. 대시보드와 “Is X Down?” 페이지의 시각은 보는 사람의 시간대로 표시합니다.</p>
+  <p class="lead" data-i18n="s1.lead">AIWatch는 LLM API 16개, 코딩 에이전트 7개, 음성 5개, 추론·인프라 9개, 검색 2개, 관측 3개, 영상 2개, 이미지 2개, 앱 빌더 3개, AI 앱 6개 — 총 55개 AI 서비스를 최대 5분 간격으로 폴링합니다. 대시보드와 “Is X Down?” 페이지의 시각은 보는 사람의 시간대로 표시합니다.</p>
   <h3 data-i18n="s1.sourcesTitle">데이터 출처</h3>
   <p data-i18n="s1.sourcesDesc">상태·인시던트·uptime 데이터는 각 서비스의 공식 상태 페이지에서 수집됩니다. 제공사가 공개한 데이터가 1차 출처이며, 없는 값을 자체 추정으로 채우지 않습니다 — 공식 uptime이 없는 경우의 처리는 아래 <a href="#uptime">Uptime 섹션</a>에서 다룹니다. 제공사 상태 출처는 이를 사용하는 모니터링 서비스 수가 많은 순서이며, AIWatch 직접 측정은 별도로 마지막에 둡니다.</p>
   <ul>
@@ -284,11 +284,11 @@ ${clarityInitScript(nonce)}
     <li><strong>Better Stack</strong> <span data-i18n="s1.src.betterstack">— 7개 서비스, 인시던트 RSS + 가동률 JSON</span></li>
     <li><strong>RSS incident feeds</strong> <span data-i18n="s1.src.rss">— 3개 서비스: Azure Status (Azure OpenAI) · SpaceXSI (status.x.ai) · Grok</span></li>
     <li><strong>Flashduty</strong> <span data-i18n="s1.src.flashduty">— 2개 서비스: DeepSeek API · DeepSeek App 상태 피드 정규화</span></li>
+    <li><strong>Google Cloud Status · AI Studio Status</strong> <span data-i18n="s1.src.gcloud">— 2개 서비스: Gemini API, AI Studio</span></li>
     <li><strong>Instatus</strong> <span data-i18n="s1.src.instatus">— 1개 서비스, 컴포넌트 상태 + 가동률</span></li>
     <li><strong>AWS Health Dashboard</strong> <span data-i18n="s1.src.awshealth">— 1개 서비스: Amazon Bedrock 공개 이벤트 JSON API</span></li>
     <li><strong>Rootly</strong> <span data-i18n="s1.src.rootly">— 1개 서비스: Mistral의 인시던트와 일별 장애 구간을 <strong>브라우저로 읽어</strong> 수집. 상태 페이지가 “Major outage”로 표시한 날만 전면 장애(1.0)로, 나머지 표시일은 0.3으로 계산. 장애 구간 차트에 표시되지 않은 인시던트는 Score에서 경미(minor)로 계산</span></li>
     <li><strong>Cloudflare Status v3</strong> <span data-i18n="s1.src.cloudflare">— 1개 서비스: Replicate의 정확한 컴포넌트 상태와 귀속된 인시던트(진행 중 + 해결됨)</span></li>
-    <li><strong>Google Cloud Status · AI Studio Status</strong> <span data-i18n="s1.src.gcloud">— 1개 서비스: Gemini API</span></li>
     <li><strong>Datadog Status Page</strong> <span data-i18n="s1.src.datadog">— 1개 서비스: OpenRouter의 컴포넌트 상태 + 인시던트</span></li>
     <li><strong>Direct RTT probes</strong> <span data-i18n="s1.src.probe">— 41개 AI 서비스의 엔드포인트 직접 측정</span></li>
   </ul>
@@ -367,10 +367,8 @@ ${clarityInitScript(nonce)}
       <table class="tbl">
         <thead><tr><th data-i18n="s3.limits.col1">서비스</th><th data-i18n="s3.limits.col2">측정 불가 사유</th></tr></thead>
         <tbody>
-          <tr><td>Amazon Bedrock · Azure OpenAI</td><td data-i18n="s3.limits.estimate">공식 롤링 uptime% 미공개 — 인시던트 피드만 존재</td></tr>
-          <tr><td>Gemini · Deepgram</td><td data-i18n="s3.limits.norolling">상태 페이지가 비교 가능한 롤링 30일 % 미노출</td></tr>
-          <tr><td>Replicate</td><td data-i18n="s3.limits.cloudflare">Cloudflare Status v3는 uptime 데이터를 전혀 제공하지 않음 — 롤링 30일 수치도, 그것을 계산할 컴포넌트별 이력도 없음</td></tr>
-          <tr><td>SpaceXSI API · Grok</td><td data-i18n="s3.limits.xai">프로브당 최근 60개 샘플 롤링 윈도우(수 분~수 시간, 재시작 누적 아님) 성공률만 노출 — 30일 수치와 비교 불가</td></tr>
+          <tr><td>Amazon Bedrock · Azure OpenAI · Gemini · AI Studio · Replicate · Lovable</td><td data-i18n="s3.limits.none">공식 롤링 30일 uptime을 공개하지 않음</td></tr>
+          <tr><td>Grok Build (Cursor) · Grok Bot · SpaceXSI API · Grok</td><td data-i18n="s3.limits.nonComparable">30일 값과 비교할 수 없는 형태로만 노출 — 하루 단위 상태 라벨뿐이고 지속 시간이 없음</td></tr>
         </tbody>
       </table>
     </div>
@@ -502,7 +500,7 @@ ${clarityInitScript(nonce)}
   <!-- No uptime data -->
   <div class="subscore">
     <h3 data-i18n="s4.noUptime.title">Uptime 미제공 서비스</h3>
-    <p data-i18n="s4.noUptime.desc">일부 서비스(Gemini·SpaceXSI·Replicate·Bedrock 등)는 공식 uptime 수치가 없습니다. 화면에 표시되는 uptime %는 추정하지 않습니다. 다만 계산 방식에는 차이가 있습니다. uptime 컴포넌트(40점)를 빼고 나머지 컴포넌트만으로 100점을 환산하는데, 이는 수학적으로 uptime 자리에 나머지 세 컴포넌트 합의 고정 비율(40/60)에 해당하는 값을 대입한 것과 동일한 결과를 냅니다 — 그래서 이렇게 산정된 점수는 공식 uptime이 있는 서비스와 같은 기준이 아닙니다. probe가 있는 서비스(Gemini·SpaceXSI·Replicate 등)는 7일 이상 유효한 probe 데이터가 있을 때만 인시던트·복구·응답성으로 점수를 산정하고, 랭킹에서는 공식 uptime 서비스와 섞지 않고 별도 표로 분리해 보여줍니다. probe도 없는 서비스(Azure OpenAI)는 측정 신호가 인시던트·복구뿐이라 신뢰할 점수를 낼 수 없어, 점수를 산출·표시하지 않고 인시던트 추적만 제공합니다.</p>
+    <p data-i18n="s4.noUptime.desc">일부 서비스(Gemini·SpaceXSI·Replicate·Bedrock 등)는 공식 uptime 수치가 없습니다. 화면에 표시되는 uptime %는 추정하지 않습니다. 다만 계산 방식에는 차이가 있습니다. uptime 컴포넌트(40점)를 빼고 나머지 컴포넌트만으로 100점을 환산하는데, 이는 수학적으로 uptime 자리에 나머지 세 컴포넌트 합의 고정 비율(40/60)에 해당하는 값을 대입한 것과 동일한 결과를 냅니다 — 그래서 이렇게 산정된 점수는 공식 uptime이 있는 서비스와 같은 기준이 아닙니다. probe가 있는 서비스(Gemini·SpaceXSI·Replicate 등)는 7일 이상 유효한 probe 데이터가 있을 때만 인시던트·복구·응답성으로 점수를 산정하고, 랭킹에서는 공식 uptime 서비스와 섞지 않고 별도 표로 분리해 보여줍니다. probe도 없는 서비스는 측정 신호가 인시던트·복구뿐이라 신뢰할 점수를 낼 수 없어, 점수를 산출·표시하지 않고 인시던트 추적만 제공합니다.</p>
     <p class="note" data-i18n="s4.replicateProbe">Replicate는 상태 페이지가 바뀌어도 기존 직접 probe 이력을 유지합니다. 이미 유효한 probe 요약이 있으면 점수를 다시 수집할 때까지 기다리지 않고 즉시 medium 신뢰도로 표시합니다.</p>
     <div class="formula"><span data-i18n="s4.noUptime.formula">Score = (가용 컴포넌트 점수 합) / (가용 컴포넌트 max 합) × 100</span> <span class="fl-sub" data-i18n="s4.noUptime.formulaSub">— uptime 40점 제외</span></div>
   </div>
@@ -569,13 +567,13 @@ const i18n = {
     'hero.badge': 'METHODOLOGY',
     'hero.title': 'AIWatch는 <em>어떻게</em> 동작하는가 — 측정 방법론',
     'hero.tagline': 'AI 서비스 신뢰도를 독립적이고 투명하게 측정합니다 — 계정도, 개인정보도 필요 없습니다.',
-    'hero.meta': '54개 서비스 · 5분 간격 폴링',
+    'hero.meta': '55개 서비스 · 5분 간격 폴링',
     'hero.principle': '<strong>측정할 수 있는 것은 공개하고, 측정할 수 없는 것은 분명히 밝힙니다.</strong>',
     's1.title': '측정 대상',
-    's1.lead': 'AIWatch는 LLM API 16개, 코딩 에이전트 7개, 음성 5개, 추론·인프라 9개, 검색 2개, 관측 3개, 영상 2개, 이미지 2개, 앱 빌더 2개, AI 앱 6개 — 총 54개 AI 서비스를 최대 5분 간격으로 폴링합니다. 대시보드와 “Is X Down?” 페이지의 시각은 보는 사람의 시간대로 표시합니다.',
+    's1.lead': 'AIWatch는 LLM API 16개, 코딩 에이전트 7개, 음성 5개, 추론·인프라 9개, 검색 2개, 관측 3개, 영상 2개, 이미지 2개, 앱 빌더 3개, AI 앱 6개 — 총 55개 AI 서비스를 최대 5분 간격으로 폴링합니다. 대시보드와 “Is X Down?” 페이지의 시각은 보는 사람의 시간대로 표시합니다.',
     's1.sourcesTitle': '데이터 출처',
     's1.sourcesDesc': '상태·인시던트·uptime 데이터는 각 서비스의 공식 상태 페이지에서 수집됩니다. 제공사가 공개한 데이터가 1차 출처이며, 없는 값을 자체 추정으로 채우지 않습니다 — 공식 uptime이 없는 경우의 처리는 아래 <a href="#uptime">Uptime 섹션</a>에서 다룹니다. 제공사 상태 출처는 이를 사용하는 모니터링 서비스 수가 많은 순서이며, AIWatch 직접 측정은 별도로 마지막에 둡니다.',
-    's1.src.atlassian': '— 21개 서비스', 's1.src.incidentio': '— 15개 서비스, 컴포넌트 단위 인시던트 + 영향도', 's1.src.betterstack': '— 7개 서비스, 인시던트 RSS + 가동률 JSON', 's1.src.instatus': '— 1개 서비스, 컴포넌트 상태 + 가동률', 's1.src.rootly': '— 1개 서비스: Mistral의 인시던트와 일별 장애 구간을 <strong>브라우저로 읽어</strong> 수집. 상태 페이지가 “Major outage”로 표시한 날만 전면 장애(1.0)로, 나머지 표시일은 0.3으로 계산. 장애 구간 차트에 표시되지 않은 인시던트는 Score에서 경미(minor)로 계산', 's1.src.cloudflare': '— 1개 서비스: Replicate의 정확한 컴포넌트 상태와 귀속된 인시던트(진행 중 + 해결됨)', 's1.src.gcloud': '— 1개 서비스: Gemini API', 's1.src.datadog': '— 1개 서비스: OpenRouter의 컴포넌트 상태 + 인시던트', 's1.src.flashduty': '— 2개 서비스: DeepSeek API · DeepSeek App 상태 피드 정규화', 's1.src.awshealth': '— 1개 서비스: Amazon Bedrock 공개 이벤트 JSON API', 's1.src.rss': '— 3개 서비스: Azure Status (Azure OpenAI) · SpaceXSI (status.x.ai) · Grok', 's1.src.probe': '— 41개 AI 서비스의 엔드포인트 직접 측정',
+    's1.src.atlassian': '— 21개 서비스', 's1.src.incidentio': '— 15개 서비스, 컴포넌트 단위 인시던트 + 영향도', 's1.src.betterstack': '— 7개 서비스, 인시던트 RSS + 가동률 JSON', 's1.src.instatus': '— 1개 서비스, 컴포넌트 상태 + 가동률', 's1.src.rootly': '— 1개 서비스: Mistral의 인시던트와 일별 장애 구간을 <strong>브라우저로 읽어</strong> 수집. 상태 페이지가 “Major outage”로 표시한 날만 전면 장애(1.0)로, 나머지 표시일은 0.3으로 계산. 장애 구간 차트에 표시되지 않은 인시던트는 Score에서 경미(minor)로 계산', 's1.src.cloudflare': '— 1개 서비스: Replicate의 정확한 컴포넌트 상태와 귀속된 인시던트(진행 중 + 해결됨)', 's1.src.gcloud': '— 2개 서비스: Gemini API, AI Studio', 's1.src.datadog': '— 1개 서비스: OpenRouter의 컴포넌트 상태 + 인시던트', 's1.src.flashduty': '— 2개 서비스: DeepSeek API · DeepSeek App 상태 피드 정규화', 's1.src.awshealth': '— 1개 서비스: Amazon Bedrock 공개 이벤트 JSON API', 's1.src.rss': '— 3개 서비스: Azure Status (Azure OpenAI) · SpaceXSI (status.x.ai) · Grok', 's1.src.probe': '— 41개 AI 서비스의 엔드포인트 직접 측정',
     's1.secTitle': '보안 이슈 모니터링',
     's1.secDesc': '상태·신뢰도 측정과는 별개로, AI 스택에 영향을 주는 보안 이슈도 함께 추적해 <strong>월간 리포트</strong>에 집계합니다. 이 데이터는 AIWatch Score나 인시던트 집계에는 반영되지 않습니다.',
     's1.sec.osv': '— SDK 취약점 (PyPI · npm 24개 추적 패키지), GitHub Advisories로 상세 보강', 's1.sec.nvd': '— 자사 제품 CVE (Claude Code · Codex · ChatGPT 앱 등)', 's1.sec.hn': '— AI 서비스 관련 보안 뉴스 (Algolia 검색 API)',
@@ -601,10 +599,8 @@ const i18n = {
     's3.limits.label': '측정 한계와 그 이유',
     's3.limits.intro': '아래 서비스는 상태 페이지가 <strong>비교 가능한 롤링 30일 uptime 근거를 공개하지 않습니다</strong>. 임의로 추측해 채우지 않고 "— Not provided"로 표시합니다. 직접 probe가 충분히 쌓인 서비스만 인시던트·복구·응답성으로 별도 점수를 산정하며, 그렇지 않으면 점수를 표시하지 않습니다.',
     's3.limits.col1': '서비스', 's3.limits.col2': '측정 불가 사유',
-    's3.limits.estimate': '공식 롤링 uptime% 미공개 — 인시던트 피드만 존재',
-    's3.limits.norolling': '상태 페이지가 비교 가능한 롤링 30일 % 미노출',
-    's3.limits.cloudflare': 'Cloudflare Status v3는 uptime 데이터를 전혀 제공하지 않음 — 롤링 30일 수치도, 그것을 계산할 컴포넌트별 이력도 없음',
-    's3.limits.xai': '프로브당 최근 60개 샘플 롤링 윈도우(수 분~수 시간, 재시작 누적 아님) 성공률만 노출 — 30일 수치와 비교 불가',
+    's3.limits.none': '공식 롤링 30일 uptime을 공개하지 않음',
+    's3.limits.nonComparable': '30일 값과 비교할 수 없는 형태로만 노출 — 하루 단위 상태 라벨뿐이고 지속 시간이 없음',
     's4.title': 'AIWatch Score',
     's4.coverage': '<strong>30일 미만 서비스:</strong> 모니터링에 추가한 지 30일이 되지 않은 서비스는 점수와 등급을 표시하지 않고 신뢰도 랭킹에서도 제외합니다. 관측 기간이 짧은 데이터만으로 순위가 매겨지는 일을 막기 위해서입니다. 30일이 지나면 이 기준으로는 더 이상 가려지지 않습니다. 그 사이에도 상태와 인시던트 기록은 그대로 볼 수 있습니다. 아래 Responsiveness의 7일 probe 기준과는 별개의 기준입니다.',
     's4.intro': 'AIWatch Score는 uptime, 인시던트 영향 일수, 복구 시간, (probe 대상 서비스의 경우) 응답성을 종합한 0~100점 신뢰도 지표입니다. 30일 데이터를 기준으로 합니다.',
@@ -626,7 +622,7 @@ const i18n = {
     's4.resp.naFormula': 'probe-less: base 80 → 100 환산',
     's4.resp.insufficient': '새로 추가된 probe 대상 서비스는 7일치 데이터가 쌓이기 전까지 5% 페널티를 적용합니다.',
     's4.noUptime.title': 'Uptime 미제공 서비스',
-    's4.noUptime.desc': '일부 서비스(Gemini·SpaceXSI·Replicate·Bedrock 등)는 공식 uptime 수치가 없습니다. 화면에 표시되는 uptime %는 추정하지 않습니다. 다만 계산 방식에는 차이가 있습니다. uptime 컴포넌트(40점)를 빼고 나머지 컴포넌트만으로 100점을 환산하는데, 이는 수학적으로 uptime 자리에 나머지 세 컴포넌트 합의 고정 비율(40/60)에 해당하는 값을 대입한 것과 동일한 결과를 냅니다 — 그래서 이렇게 산정된 점수는 공식 uptime이 있는 서비스와 같은 기준이 아닙니다. probe가 있는 서비스(Gemini·SpaceXSI·Replicate 등)는 7일 이상 유효한 probe 데이터가 있을 때만 인시던트·복구·응답성으로 점수를 산정하고, 랭킹에서는 공식 uptime 서비스와 섞지 않고 별도 표로 분리해 보여줍니다. probe도 없는 서비스(Azure OpenAI)는 측정 신호가 인시던트·복구뿐이라 신뢰할 점수를 낼 수 없어, 점수를 산출·표시하지 않고 인시던트 추적만 제공합니다.',
+    's4.noUptime.desc': '일부 서비스(Gemini·SpaceXSI·Replicate·Bedrock 등)는 공식 uptime 수치가 없습니다. 화면에 표시되는 uptime %는 추정하지 않습니다. 다만 계산 방식에는 차이가 있습니다. uptime 컴포넌트(40점)를 빼고 나머지 컴포넌트만으로 100점을 환산하는데, 이는 수학적으로 uptime 자리에 나머지 세 컴포넌트 합의 고정 비율(40/60)에 해당하는 값을 대입한 것과 동일한 결과를 냅니다 — 그래서 이렇게 산정된 점수는 공식 uptime이 있는 서비스와 같은 기준이 아닙니다. probe가 있는 서비스(Gemini·SpaceXSI·Replicate 등)는 7일 이상 유효한 probe 데이터가 있을 때만 인시던트·복구·응답성으로 점수를 산정하고, 랭킹에서는 공식 uptime 서비스와 섞지 않고 별도 표로 분리해 보여줍니다. probe도 없는 서비스는 측정 신호가 인시던트·복구뿐이라 신뢰할 점수를 낼 수 없어, 점수를 산출·표시하지 않고 인시던트 추적만 제공합니다.',
     's4.replicateProbe': 'Replicate는 상태 페이지가 바뀌어도 기존 직접 probe 이력을 유지합니다. 이미 유효한 probe 요약이 있으면 점수를 다시 수집할 때까지 기다리지 않고 즉시 medium 신뢰도로 표시합니다.',
     's4.noUptime.formula': 'Score = (가용 컴포넌트 점수 합) / (가용 컴포넌트 max 합) × 100',
     's4.noUptime.formulaSub': '— uptime 40점 제외',
@@ -665,13 +661,13 @@ const i18n = {
     'hero.badge': 'METHODOLOGY',
     'hero.title': 'How AIWatch <em>Works</em> — Methodology',
     'hero.tagline': 'Independent, transparent measurement of AI service reliability — no account, no PII.',
-    'hero.meta': '54 services · polled every 5 min',
+    'hero.meta': '55 services · polled every 5 min',
     'hero.principle': '<strong>We publish what we can measure — and are explicit about what we can\\\'t.</strong>',
     's1.title': 'What we measure',
-    's1.lead': 'AIWatch polls 54 AI services — 16 LLM APIs, 7 coding agents, 5 voice, 9 inference & infra, 2 search, 3 observability, 2 video, 2 image, 2 app builders, and 6 AI apps — up to every 5 minutes. The dashboard and the “Is X Down?” pages show times in your time zone.',
+    's1.lead': 'AIWatch polls 55 AI services — 16 LLM APIs, 7 coding agents, 5 voice, 9 inference & infra, 2 search, 3 observability, 2 video, 2 image, 3 app builders, and 6 AI apps — up to every 5 minutes. The dashboard and the “Is X Down?” pages show times in your time zone.',
     's1.sourcesTitle': 'Data sources',
     's1.sourcesDesc': 'Status, incident, and uptime data are all collected from each service\\\'s official status page. The provider\\\'s published data is the primary source, and we never fill a missing value with our own estimate — how a missing official uptime is handled is covered in the <a href="#uptime">Uptime section</a> below. Provider status sources are ordered by the number of monitored services that use them; AIWatch direct measurement is listed separately at the end.',
-    's1.src.atlassian': '— 21 services', 's1.src.incidentio': '— 15 services, per-component incidents + impact', 's1.src.betterstack': '— 7 services, incident RSS + uptime JSON', 's1.src.instatus': '— 1 service, component health + uptime', 's1.src.rootly': '— 1 service: Mistral, incidents and per-day outage segments read through a <strong>browser</strong>. Only a day the page labels “Major outage” is weighted as a full outage (1.0); other marked days are weighted 0.3. An incident the outage chart does not mark is scored as minor', 's1.src.cloudflare': '— 1 service: Replicate exact-component health and attributed incidents (active + resolved)', 's1.src.gcloud': '— 1 service: Gemini API', 's1.src.datadog': '— 1 service: OpenRouter component health + incidents', 's1.src.flashduty': '— 2 services: normalized DeepSeek API · DeepSeek App feed', 's1.src.awshealth': '— 1 service: Amazon Bedrock public events JSON API', 's1.src.rss': '— 3 services: Azure Status (Azure OpenAI) · SpaceXSI (status.x.ai) · Grok', 's1.src.probe': '— direct measurement of 41 AI service endpoints',
+    's1.src.atlassian': '— 21 services', 's1.src.incidentio': '— 15 services, per-component incidents + impact', 's1.src.betterstack': '— 7 services, incident RSS + uptime JSON', 's1.src.instatus': '— 1 service, component health + uptime', 's1.src.rootly': '— 1 service: Mistral, incidents and per-day outage segments read through a <strong>browser</strong>. Only a day the page labels “Major outage” is weighted as a full outage (1.0); other marked days are weighted 0.3. An incident the outage chart does not mark is scored as minor', 's1.src.cloudflare': '— 1 service: Replicate exact-component health and attributed incidents (active + resolved)', 's1.src.gcloud': '— 2 services: Gemini API, AI Studio', 's1.src.datadog': '— 1 service: OpenRouter component health + incidents', 's1.src.flashduty': '— 2 services: normalized DeepSeek API · DeepSeek App feed', 's1.src.awshealth': '— 1 service: Amazon Bedrock public events JSON API', 's1.src.rss': '— 3 services: Azure Status (Azure OpenAI) · SpaceXSI (status.x.ai) · Grok', 's1.src.probe': '— direct measurement of 41 AI service endpoints',
     's1.secTitle': 'Security-issue monitoring',
     's1.secDesc': 'On a track separate from status & reliability, we also track security issues affecting the AI stack, aggregated into the <strong>monthly report</strong>. This data does not feed the AIWatch Score or incident counts.',
     's1.sec.osv': '— SDK vulnerabilities (24 tracked PyPI · npm packages), enriched via GitHub Advisories', 's1.sec.nvd': '— first-party product CVEs (Claude Code, Codex, ChatGPT app, …)', 's1.sec.hn': '— security news about AI services (Algolia search API)',
@@ -697,10 +693,8 @@ const i18n = {
     's3.limits.label': 'Coverage & limits — what we can\\\'t measure and why',
     's3.limits.intro': 'These services\\\' status pages do not expose a comparable rolling 30-day uptime %. We never fill it with a guess — they show "— Not provided".',
     's3.limits.col1': 'Service', 's3.limits.col2': 'Reason',
-    's3.limits.estimate': 'No official rolling uptime — incident feed only',
-    's3.limits.norolling': 'Status page exposes no comparable rolling-30d %',
-    's3.limits.cloudflare': 'Cloudflare Status v3 exposes no uptime data at all — no rolling 30-day figure, and no per-component history to compute one from',
-    's3.limits.xai': 'Exposes a per-probe success rate over a rolling 60-sample window (minutes to a few hours, not since restart) — not comparable to a 30-day figure',
+    's3.limits.none': 'Publishes no official rolling 30-day uptime',
+    's3.limits.nonComparable': 'Exposed only in a form that cannot be compared with a 30-day figure — one status label per day, with no duration',
     's4.title': 'AIWatch Score',
     's4.coverage': '<strong>Services under 30 days:</strong> A service that has been monitored for fewer than 30 days shows no score or grade and is held out of the reliability ranking, so a short observation window cannot rank it. Once 30 days have passed, this rule no longer withholds it. Its status and incident history are shown as usual. This is separate from the 7-day probe-data rule for Responsiveness below.',
     's4.intro': 'AIWatch Score is a composite 0–100 reliability metric combining uptime, incident affected days, recovery time, and (for probed services) responsiveness. It is based on 30-day data.',
@@ -722,7 +716,7 @@ const i18n = {
     's4.resp.naFormula': 'probe-less: rescale base 80 → 100',
     's4.resp.insufficient': 'Newly added probed services receive a 5% penalty until 7 days of probe data accumulate.',
     's4.noUptime.title': 'Services without uptime data',
-    's4.noUptime.desc': 'Some services (Gemini, SpaceXSI, Replicate, Bedrock, etc.) publish no official uptime. We never estimate the displayed uptime % — but rescaling the score over the remaining available components (dropping the 40-point uptime component) is mathematically equivalent to filling that component with a fixed 40/60 of the sum of the other three — not a measured value — so a rescaled score is not on the same scale as one with real uptime measured. Services that ARE probed (Gemini, SpaceXSI, Replicate, etc.) are scored on incidents + recovery + responsiveness only after 7+ valid probe days, and shown in a separate ranking table — never mixed with services that have official uptime. Services with no probe either (Azure OpenAI) have only incidents + recovery left as signals — too thin for a trustworthy score, so we publish no score for them and provide incident tracking only.',
+    's4.noUptime.desc': 'Some services (Gemini, SpaceXSI, Replicate, Bedrock, etc.) publish no official uptime. We never estimate the displayed uptime % — but rescaling the score over the remaining available components (dropping the 40-point uptime component) is mathematically equivalent to filling that component with a fixed 40/60 of the sum of the other three — not a measured value — so a rescaled score is not on the same scale as one with real uptime measured. Services that ARE probed (Gemini, SpaceXSI, Replicate, etc.) are scored on incidents + recovery + responsiveness only after 7+ valid probe days, and shown in a separate ranking table — never mixed with services that have official uptime. Services with no probe either have only incidents + recovery left as signals — too thin for a trustworthy score, so we publish no score for them and provide incident tracking only.',
     's4.replicateProbe': 'Replicate retains its existing direct-probe history when its status-page source changes. If a valid probe summary already exists, its score is shown immediately at medium confidence; the migration does not reset that eligibility.',
     's4.noUptime.formula': 'Score = (sum of available component scores) / (sum of their maxima) × 100',
     's4.noUptime.formulaSub': '— uptime 40 points excluded',

@@ -2021,16 +2021,18 @@ describe('#392 / #2143 — Search tier (Tavily, Firecrawl)', () => {
   })
 })
 
-describe('#2175 — AI app builders', () => {
+describe('#2175 / #2179 — AI app builders', () => {
   const pool = [
     ...mockServices,
     { id: 'lovable', category: 'builder', name: 'Lovable', status: 'operational', aiwatchScore: 70 },
     { id: 'v0', category: 'builder', name: 'v0', status: 'operational', aiwatchScore: 80 },
+    { id: 'aistudio', category: 'builder', name: 'AI Studio', status: 'operational', aiwatchScore: 90 },
   ]
 
-  it('recommend each other and nothing else', () => {
-    expect(getFallbacks('lovable', 'builder', pool)).toEqual([{ name: 'v0', score: 80 }])
-    expect(getFallbacks('v0', 'builder', pool)).toEqual([{ name: 'Lovable', score: 70 }])
+  it('recommend each other, best score first, and nothing else', () => {
+    expect(getFallbacks('lovable', 'builder', pool)).toEqual([{ name: 'AI Studio', score: 90 }, { name: 'v0', score: 80 }])
+    expect(getFallbacks('v0', 'builder', pool)).toEqual([{ name: 'AI Studio', score: 90 }, { name: 'Lovable', score: 70 }])
+    expect(getFallbacks('aistudio', 'builder', pool)).toEqual([{ name: 'v0', score: 80 }, { name: 'Lovable', score: 70 }])
   })
 
   it('are never offered for another category', () => {
@@ -2038,6 +2040,7 @@ describe('#2175 — AI app builders', () => {
       const names = getFallbacks(id, category, pool).map((f) => f.name)
       expect(names).not.toContain('v0')
       expect(names).not.toContain('Lovable')
+      expect(names).not.toContain('AI Studio')
     }
   })
 })

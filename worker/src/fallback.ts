@@ -58,7 +58,7 @@ export const API_TIER: Record<string, number> = {
   // Tier 11 = Coding agents (#1027) — one tier for all of them; multi-form (CLI + IDE), Score-ordered.
   claudecode: 11, codex: 11, cursor: 11, windsurf: 11, copilot: 11, junie: 11, kimicode: 11,
   // Tier 12 = AI app builders (#2175). Their own coarse category already keeps them apart from every other service.
-  lovable: 12, v0: 12,
+  lovable: 12, v0: 12, aistudio: 12,
   // App-category services. All five share tier 21, so same-tier distance collapses to 0
   // across every pairing and ordering reduces to Score — identical to the pre-#403 `?? 99`
   // fall-through, just without the warn-once noise. Entries exist only to suppress the

@@ -160,6 +160,7 @@
 |--------|----------|
 | Lovable | Lovable |
 | v0 | Vercel |
+| AI Studio | Google |
 
 ### AI 앱
 
@@ -373,6 +374,7 @@ README, 문서, 블로그에 실시간 상태 배지를 임베드할 수 있습�
 | `grokbot` | Grok Bot | `speechmatics` | Speechmatics |
 | `tavily` | Tavily | `firecrawl` | Firecrawl |
 | `lovable` | Lovable | `v0` | v0 |
+| `aistudio` | AI Studio | | |
 
 ## Claude Code Statusline 통합
 
