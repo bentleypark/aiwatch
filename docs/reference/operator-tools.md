@@ -259,6 +259,25 @@ The cron's own list, its alerts and the accumulator keep the provider's values. 
 through a 60-second per-isolate cache; a failed read keeps the list that isolate last read, or serves the
 provider's values when it has none.
 
+**Daily propagation audit (#2176):** `runDurationAudit` checks approved values against the public
+monthly report and cached-status responses at UTC 09:00 (KST 18:00), with a UTC 10:00 catch-up.
+It discovers archived months through paginated KV listing, includes the current month and the pending
+previous month before the archive build, and checks every matching detail row. Historical incidents
+need not appear in the live feed. A missing report row is a mismatch only after a complete scan
+(`incidentListComplete: true` for partial reports);
+truncated detail lists, invalid timestamps and failed responses are unverifiable. The audit checks
+duration and derived recovery, not supplier text, original timeline entries or a fixed Score.
+
+Only `diagnostic:duration-audit` is written (90-day TTL); incidents, approvals and archives are read-only.
+An operator warning is remembered after successful Discord delivery. Continuing mismatch
+results stay quiet; verified recovery clears the marker, changed approved duration/start rearms it,
+and removed approvals are pruned. Failed sends retry in the catch-up window. Corrupt approval or
+diagnostic state is logged and left untouched. The state records the last run's per-incident outcome.
+Limits are 60 archived/current months, four listing pages, four concurrent report requests, 4 MiB per
+response and a 20-second HTTP deadline. Crossing a limit is unverifiable. KV is eventually consistent:
+concurrent invocations, a failed state write after delivery, or a 90-day gap can produce another warning.
+The public self-fetch requires `global_fetch_strictly_public` in the Worker configuration.
+
 **Caveats:**
 - **Applied on READ/BUILD, never by editing the accumulator** — `accumulateMonthlyIncidents` rewrites a stored duration whenever
   the feed's differs (`dur !== oldDur`), so it would overwrite a raw KV edit on the next cron while the incident is still in

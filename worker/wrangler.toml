@@ -1,6 +1,7 @@
 name = "aiwatch-worker"
 account_id = "11485987aa7d4639df5ba09d671b5615"
 workers_dev = true
+compatibility_flags = ["global_fetch_strictly_public"]
 main = "src/index.ts"
 compatibility_date = "2024-12-01"
 
