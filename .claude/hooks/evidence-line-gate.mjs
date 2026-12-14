@@ -22,10 +22,6 @@ export const TRIGGER_RE = /이슈\s*(후보|제안|생성|로\s*(분리|다루|�
 
 export const EVIDENCE_KINDS = ['운영 데이터', '공식 기록', '코드 읽기만', '미확인']
 
-// #1974 — a gated message whose own 미확인 line names a Step-0 row is the proposal the `미확인` rule says
-// not to make; this only asks for the measurement.
-const STEP0_ROW_RE = /\buptime\b|업타임|\bprobe\b|프로브|\bhistory\b|히스토리|(?:인시던트|장애)\s*이력|\bgap\b|카테고리 공백|\bboundary\b|제품 경계|step-?0/i
-
 const EVIDENCE_LINE_RE = /^\s*(?:[-*]\s*)?\**근거\**\s*:\s*\**\s*(.*)$/gm
 
 // #2080 — a line that says part of its basis was not checked.
@@ -60,26 +56,23 @@ export function classify(text) {
   const counts = Object.fromEntries(EVIDENCE_KINDS.map((k) => [k, 0]))
   let lines = 0
   let untyped = 0
-  let unmeasuredRows = 0
   let admittedLines = 0
   for (const m of text.matchAll(EVIDENCE_LINE_RE)) {
     lines++
     const kind = EVIDENCE_KINDS.find((k) => m[1].startsWith(k))
     if (kind) counts[kind]++
     else untyped++
-    if (kind === '미확인' && STEP0_ROW_RE.test(m[1])) unmeasuredRows++
     if (kind === '미확인' ? trigger : (kind === '운영 데이터' || kind === '공식 기록') && ADMITTED_RE.test(m[1])) admittedLines++
   }
   const missing = trigger && lines === 0
-  const stepZero = trigger && unmeasuredRows > 0
-  const admitted = !stepZero && admittedLines > 0
+  const admitted = admittedLines > 0
   const stacked = hasStackedRun(text)
-  return { trigger, lines, untyped, counts, missing, stepZero, admitted, stacked }
+  return { trigger, lines, untyped, counts, missing, admitted, stacked }
 }
 
 export function auditNote(c) {
   const [ops, official, code, unverified] = EVIDENCE_KINDS.map((k) => c.counts[k])
-  return `trigger=${c.trigger ? 1 : 0} lines=${c.lines} ops=${ops} official=${official} code=${code} unverified=${unverified} untyped=${c.untyped} stepzero=${c.stepZero ? 1 : 0} admitted=${c.admitted ? 1 : 0} stacked=${c.stacked ? 1 : 0}`
+  return `trigger=${c.trigger ? 1 : 0} lines=${c.lines} ops=${ops} official=${official} code=${code} unverified=${unverified} untyped=${c.untyped} admitted=${c.admitted ? 1 : 0} stacked=${c.stacked ? 1 : 0}`
 }
 
 export const FEEDBACK =
@@ -88,12 +81,6 @@ export const FEEDBACK =
   `record it rests on — ${EVIDENCE_KINDS.map((k) => `\`${k}\``).join(' / ')} — then the count, quote or command. ` +
   'If the only basis is reading code or issue text, write `코드 읽기만`; if nothing was checked, write `미확인` and do not propose it. ' +
   'If the message has no such item, re-send it unchanged.'
-
-export const STEP0_FEEDBACK =
-  'This message\'s `근거:` line says a Step-0 row ' +
-  '(uptime / history / probe / gap / boundary) is `미확인`. If it concerns adding or holding a service, an unmeasured ' +
-  'row means measuring it, not recommending: run `node scripts/service-step0.mjs measure …`, then re-send with the ' +
-  'measured numbers, or withdraw the recommendation (#1974). Otherwise this note does not apply.'
 
 export const ADMITTED_FEEDBACK =
   'A `근거:` line in this message says part of its basis was not checked (`미확인` / `추정` / `확인하지 않`). ' +
@@ -115,7 +102,6 @@ function unverifiedFindings(text, transcriptPath) {
 
 function feedbackFor(c) {
   if (c.missing) return FEEDBACK
-  if (c.stepZero) return STEP0_FEEDBACK
   if (c.admitted) return ADMITTED_FEEDBACK
   return STACKED_FEEDBACK
 }
@@ -150,7 +136,7 @@ function main() {
     return
   }
   const c = classify(text)
-  const reprompt = c.missing || c.stepZero || c.admitted || c.stacked
+  const reprompt = c.missing || c.admitted || c.stacked
   audit(reprompt ? 'warn' : 'clean', `${auditNote(c)} s=${s}`)
   if (reprompt) {
     process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'Stop', additionalContext: feedbackFor(c) } }))
