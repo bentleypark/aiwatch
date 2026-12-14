@@ -286,6 +286,7 @@ worker/src/          # Cloudflare Worker: status polling, KV cache, cron, alerts
   uptime-liveness.ts late-resolution.ts reissued-duplicates.ts # Alerts: uptime stopped publishing (#1389/#957); archive row left open (#1797); re-issued id banked twice (#1938)
   suppression.ts     # Operator incident-suppression layer (#904)
   overrides.ts       # Operator incident duration-override layer (#1019) — pins a paperwork-inflated duration, keeps the incident
+  duration-audit.ts  # Daily read-only audit of approved duration overrides against the public monthly/live responses (#2176)
   probe.ts probe-archival.ts degradation-count.ts # Direct RTT probing (39 targets) + daily archival + degradation count
   daily-summary.ts weekly-briefing.ts monthly-archive.ts monthly-narrative.ts  # Discord reports + archives
   api-traffic.ts outage-audience.ts history-click.ts slack-cta-click.ts x-reply-mark.ts referral.ts vitals.ts mistral-feed-observation.ts mistral-public-api.ts status-fetch-run.ts drop-log.ts csp-violation.ts # WAE/KV instrumentation

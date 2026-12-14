@@ -243,6 +243,11 @@ describe('daily read-only audit', () => {
     expect((await runDurationAudit(f.kv, f.send, now, f.request))?.results.agents.kind).toBe('unknown')
     expect(f.request.mock.calls.every(([input]) => !String(input).includes('/api/report'))).toBe(true)
   })
+  it('reads the live list without the probe series, which is most of the full response', async () => {
+    const f = fixture()
+    await runDurationAudit(f.kv, f.send, now, f.request)
+    expect(f.request.mock.calls.map(([input]) => String(input))).toContain('https://aiwatch-worker.p2c2kbf.workers.dev/api/status/cached?series=0')
+  })
   it('rejects oversized responses and corrupt diagnostic state without clearing warnings', async () => {
     const f = fixture()
     f.request.mockImplementation(async () => new Response(' '.repeat(4 * 1024 * 1024 + 1)))

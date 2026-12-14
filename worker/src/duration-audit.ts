@@ -188,7 +188,7 @@ export async function runDurationAudit(
           } catch { reportsKnown = false }
         }))
       }
-      try { liveRows = rowsFromLive(await readPublicJson('/api/status/cached', request, deadline)) } catch { liveKnown = false }
+      try { liveRows = rowsFromLive(await readPublicJson('/api/status/cached?series=0', request, deadline)) } catch { liveKnown = false }
     }
     let retry = false
     for (const approval of approvals) {
