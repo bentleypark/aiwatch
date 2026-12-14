@@ -1,7 +1,7 @@
 // URL slug ↔ Worker service ID mapping
 // Bedrock + Azure OpenAI excluded — estimate-only sources with no differentiated data (#263).
 //
-// `category` is the COARSE 3-way (api/app/agent) mirroring worker ServiceStatus.category.
+// `category` is the COARSE type (api/app/agent/builder) mirroring worker ServiceStatus.category.
 // `group` is the FINE 6-way display taxonomy (#658) mirroring the dashboard
 // SERVICE_CATEGORIES (apps/llm/voice/inference/video/agents); it drives only the footer "Also
 // check" grouping (renderFooter / FOOTER_CATEGORY_ORDER).
@@ -94,6 +94,11 @@ export const SLUG_TO_SERVICE: Record<string, { id: string; name: string; provide
   'codex':           { id: 'codex',       name: 'Codex',           provider: 'OpenAI',      category: 'agent', group: 'agents' },
   'junie':           { id: 'junie',       name: 'Junie',           provider: 'JetBrains',   category: 'agent', group: 'agents' },
   'kimi-code':       { id: 'kimicode',    name: 'Kimi Code',       provider: 'Moonshot AI', category: 'agent', group: 'agents' },
+  // #2175 — AI app builders.
+  'lovable':         { id: 'lovable',     name: 'Lovable',         provider: 'Lovable',      category: 'builder', group: 'builders' },
+  'v0':              { id: 'v0',          name: 'v0',              provider: 'Vercel',       category: 'builder', group: 'builders' },
+  // #2179 — Google's builder, read from the AI Studio status feed (component 3).
+  'ai-studio':       { id: 'aistudio',    name: 'AI Studio',       provider: 'Google',       category: 'builder', group: 'builders' },
 }
 
 // Related services for cross-linking (SEO internal links)
@@ -152,6 +157,10 @@ export const RELATED_SLUGS: Record<string, string[]> = {
   'langfuse':       ['langchain', 'helicone'],
   'runway':         ['replicate', 'stability', 'huggingface'],
   'luma':           ['runway', 'replicate', 'stability'],
+  // App builders (#2175)
+  'lovable':        ['v0', 'cursor', 'claude-code'],
+  'v0':             ['lovable', 'cursor', 'claude-code'],
+  'ai-studio': ['lovable', 'v0', 'claude-code'],
   // Apps
   'deepseek-app':   ['deepseek', 'chatgpt', 'claude-ai'],
   'grok':           ['chatgpt', 'claude-ai', 'deepseek-app'],
@@ -236,6 +245,7 @@ export const SERVICE_SITE_URL: Record<string, string> = {
   cursor: 'https://cursor.com', copilot: 'https://github.com/features/copilot', windsurf: 'https://devin.ai/desktop',
   junie: 'https://junie.jetbrains.com', claudecode: 'https://claude.com/product/claude-code', codex: 'https://developers.openai.com/codex',
   kimicode: 'https://www.kimi.com/code',
+  lovable: 'https://lovable.dev', v0: 'https://v0.app', aistudio: 'https://aistudio.google.com',
   // Apps
   chatgpt: 'https://chatgpt.com', claudeai: 'https://claude.ai', deepseekapp: 'https://chat.deepseek.com', grok: 'https://grok.com', kimiapp: 'https://www.kimi.com',
 }

@@ -250,6 +250,10 @@ export function parseIncidentIoAllComponentUptimes(html: string): { id: string; 
   return [...byId.entries()].map(([id, dataAvailableSince]) => ({ id, dataAvailableSince }))
 }
 
+export function publishesNoComponentUptimes(html: string): boolean {
+  return html.includes('\\"component_uptimes\\":[]') && parseIncidentIoAllComponentUptimes(html).length === 0
+}
+
 /** Uptime for ONE component over the service's common trailing window (`coveredDays`), from its impact
  *  records — divided by the whole common window even when the component is younger than it: before a
  *  component existed, it could not take the service down.
@@ -343,7 +347,7 @@ export function computeIncidentIoUptime(
   // Total loss is not reported via `missing` (the function returns null, no object to carry it on) —
   // deliberately: it already drives `uptime30d` to null, which #1389's checkUptimeLiveness alerts on.
   if (resolved === 0) {
-    if (ids.length > 1) {
+    if (ids.length > 1 && !publishesNoComponentUptimes(html)) {
       console.warn(
         `[computeIncidentIoUptime] 0/${ids.length} configured components resolved (upstream id rotation / page reorg?) — withholding uptime`,
       )

@@ -65,7 +65,7 @@ describe('service-count lockstep across public surfaces (#1074)', () => {
     // Guard the guard: if the source collapsed to empty, every `toBe(TOTAL)` below would still pass
     // against a bogus 0 and the whole suite would go quietly green.
     expect(TOTAL).toBeGreaterThan(30)
-    expect(Object.keys(BUCKETS).length).toBe(9)
+    expect(Object.keys(BUCKETS).length).toBe(10)
     for (const [g, n] of Object.entries(BUCKETS)) {
       expect(n, `bucket ${g} must be non-empty`).toBeGreaterThan(0)
     }
@@ -89,21 +89,21 @@ describe('service-count lockstep across public surfaces (#1074)', () => {
   })
 
   it('/methodology §1 breakdown matches GROUP_MEMBERS bucket-for-bucket, in BOTH locales', () => {
-    // The one place the 9-bucket split is spelled out. A KO-only edit (the likely half-fix) fails here.
+    // The one place the 10-bucket split is spelled out. A KO-only edit (the likely half-fix) fails here.
     const html = renderMethodologyPage()
     const ko: [keyof typeof BUCKETS, RegExp][] = [
       ['llm', /LLM API (\d+)개/], ['agents', /코딩 에이전트 (\d+)개/], ['voice', /음성 (\d+)개/],
       ['inference', /추론·인프라 (\d+)개/], ['search', /검색 (\d+)개/], ['observability', /관측 (\d+)개/], ['video', /영상 (\d+)개/],
-      ['image', /이미지 (\d+)개/], ['apps', /AI 앱 (\d+)개/],
+      ['image', /이미지 (\d+)개/], ['builders', /앱 빌더 (\d+)개/], ['apps', /AI 앱 (\d+)개/],
     ]
     const en: [keyof typeof BUCKETS, RegExp][] = [
       ['llm', /(\d+) LLM APIs/], ['agents', /(\d+) coding agents/], ['voice', /(\d+) voice\b/],
       ['inference', /(\d+) inference & infra/], ['search', /(\d+) search\b/], ['observability', /(\d+) observability/],
-      ['video', /(\d+) video\b/], ['image', /(\d+) image\b/], ['apps', /(\d+) AI apps/],
+      ['video', /(\d+) video\b/], ['image', /(\d+) image\b/], ['builders', /(\d+) app builders/], ['apps', /(\d+) AI apps/],
     ]
     // Route through expectCount rather than re-implementing the matchAll idiom: a second copy drifts
     // (this loop had no minOccurrences, so stripping the breakdown prefix from the INLINE s1.lead —
-    // deleting the only reader-facing statement of the 9-bucket split — passed silently, while the
+    // deleting the only reader-facing statement of the 10-bucket split — passed silently, while the
     // `s1.lead KO` anchor kept matching the surviving tail in both copies).
     for (const [locale, anchors, min] of [['KO', ko, 2], ['EN', en, 1]] as const) {
       for (const [bucket, re] of anchors) {
@@ -150,8 +150,8 @@ describe('service-count lockstep across public surfaces (#1074)', () => {
   it('both READMEs list each category\'s services, and only those, under its heading', () => {
     const nameOf = new Map(SERVICES.map((svc) => [svc.id, svc.name]))
     const headings: Record<string, Record<keyof typeof GROUP_MEMBERS, string>> = {
-      'README.md': { llm: 'LLM APIs', agents: 'Coding Agents', voice: 'Voice', inference: 'Inference & Infra', search: 'Search', observability: 'Observability', video: 'Video', image: 'Image', apps: 'AI Apps' },
-      'README.ko.md': { llm: 'LLM API', agents: '코딩 에이전트', voice: '음성', inference: '추론 & 인프라', search: '검색', observability: '관측', video: '영상', image: '이미지', apps: 'AI 앱' },
+      'README.md': { llm: 'LLM APIs', agents: 'Coding Agents', voice: 'Voice', inference: 'Inference & Infra', search: 'Search', observability: 'Observability', video: 'Video', image: 'Image', builders: 'App Builders', apps: 'AI Apps' },
+      'README.ko.md': { llm: 'LLM API', agents: '코딩 에이전트', voice: '음성', inference: '추론 & 인프라', search: '검색', observability: '관측', video: '영상', image: '이미지', builders: '앱 빌더', apps: 'AI 앱' },
     }
     for (const [file, byBucket] of Object.entries(headings)) {
       const tables = new Map(read(file).split(/^### /m).slice(1).map((sec) => [sec.slice(0, sec.indexOf('\n')).trim(), sec.split(/^## /m)[0]]))
@@ -168,16 +168,17 @@ describe('service-count lockstep across public surfaces (#1074)', () => {
     }
   })
 
-  it('CLAUDE.md states the total + its COARSE 3-bucket split', () => {
+  it('CLAUDE.md states the total + its COARSE 4-bucket split', () => {
     // Beyond #1074's five public surfaces, added because this file was found carrying live drift
     // during that work (it claimed 32 probe targets against PROBE_TARGETS' 33 — fixed in the same PR).
-    // It states the COARSE taxonomy (api / agent / app), which is what /api/v1/status `category`
-    // exposes, so derive those three from the same GROUP_MEMBERS: everything that is neither an agent
-    // nor an app is an API service.
+    // It states the COARSE taxonomy (api / agent / app / builder), which is what /api/v1/status `category`
+    // exposes, so derive those from the same GROUP_MEMBERS: everything that is not an agent, an app
+    // or a builder is an API service.
     const coarse = {
-      api: TOTAL - BUCKETS.agents - BUCKETS.apps,
+      api: TOTAL - BUCKETS.agents - BUCKETS.apps - BUCKETS.builders,
       apps: BUCKETS.apps,
       agents: BUCKETS.agents,
+      builders: BUCKETS.builders,
     }
     const md = read('CLAUDE.md')
     expectCount(md, 'CLAUDE.md', TOTAL, [
@@ -188,7 +189,8 @@ describe('service-count lockstep across public surfaces (#1074)', () => {
     expectCount(md, 'CLAUDE.md', coarse.api, [['API services', /\*\*(\d+) API services\*\*/]])
     expectCount(md, 'CLAUDE.md', coarse.apps, [['AI apps', /\*\*(\d+) AI apps\*\*/]])
     expectCount(md, 'CLAUDE.md', coarse.agents, [['coding agents', /\*\*(\d+) coding agents\*\*/]])
-    expect(coarse.api + coarse.apps + coarse.agents, 'the coarse split must still sum to the total').toBe(TOTAL)
+    expectCount(md, 'CLAUDE.md', coarse.builders, [['app builders', /\*\*(\d+) AI app builders\*\*/]])
+    expect(coarse.api + coarse.apps + coarse.agents + coarse.builders, 'the coarse split must still sum to the total').toBe(TOTAL)
   })
 
   it('every surface states the PROBE count, pinned to PROBE_TARGETS', () => {

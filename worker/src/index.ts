@@ -19,7 +19,7 @@ import { buildIncidentAlerts, buildWithdrawalAlerts, buildMaintenanceAlerts, sin
 import { analyzeIncidentDetailed, analyzeIncidentWithBudget, copyPriorServiceAnalysis, analyzeWithSonnetDetailed, refreshOrReanalyze, analysisKey, buildAnalysisPrompt, findSimilarIncidents, formatAnalysisEmbedSection, parseAnalysis, putAnalysis, shouldSkipInitialAnalysis, recordUsage, recordEnrichCounts, parseUsage, summarizeAiUsageTrend, type AIAnalysisResult, type AnalysisAttempt, type AnalysisFailureKind } from './ai-analysis'
 import type { AnthropicOutcome } from './anthropic'
 import { kvPut, kvDel, detectComponentMismatches, detectPartialResolves, formatPartialResolveAlert, diffPageComponents, partitionFirstSeen, placeNewComponents, formatNewComponentAlert, isCacheStale, isAllowedAlertWebhook, countsAsUptimeOk, appendUtm, parseSnapshotWindow, HISTORY_RETENTION_DAYS, fetchWithTimeout, settleWithin, omitsTimeSeries, isResolvedWithoutEnd } from './utils'
-import { parseIncidentIoAllComponentUptimes } from './parsers/incident-io'
+import { parseIncidentIoAllComponentUptimes, publishesNoComponentUptimes } from './parsers/incident-io'
 import { rosterAgedInFindings, nextRosterFindingSeen, formatRosterAuditAlert } from './roster-audit'
 import { restoreArchivedCalendar, isArchiveRestoreEligible } from './uptime-archive'
 import { recordRestoreObservations, type RestoreObservation } from './uptime-archive-trace'
@@ -3775,13 +3775,11 @@ const workerExport = {
             if (html === null) continue
             const entries = parseIncidentIoAllComponentUptimes(html)
             if (entries.length === 0) {
-              // A 200 that yields no entries is not a genuinely component-free page — every real
-              // incident.io page carries `component_uptimes` — it is the same "read succeeded, payload
-              // unusable" case. Treating it as a clean audit would WRITE an
-              // empty seen-set (below), and every standing finding would re-alert in full the next time
-              // parsing recovers — the whole-value-rewrite failure mode this codebase fails closed on
-              // elsewhere. Skip the page entirely rather than touch its KV state on an unreadable cycle.
-              console.warn(`[cron] roster audit: ${page.statusUrl} returned 200 but yielded no component_uptimes entries — treating as unreadable, skipping this page this cycle`)
+              // Treating no entries as a clean audit would WRITE an empty seen-set (below), and every
+              // standing finding would re-alert in full the next time parsing recovers — the
+              // whole-value-rewrite failure mode this codebase fails closed on elsewhere. Skip the page
+              // entirely rather than touch its KV state.
+              if (!publishesNoComponentUptimes(html)) console.warn(`[cron] roster audit: ${page.statusUrl} returned 200 but yielded no component_uptimes entries — treating as unreadable, skipping this page this cycle`)
               continue
             }
             const names = new Map<string, string>()

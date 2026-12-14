@@ -30,7 +30,7 @@ export interface IncidentHistoryRecord {
   incId: string
   title: string
   provider: string
-  category: 'api' | 'app' | 'agent'
+  category: 'api' | 'app' | 'agent' | 'builder'
   impact: 'minor' | 'major' | 'critical' | null
   startedAt: string
   resolvedAt: string
@@ -147,7 +147,7 @@ const MAX_SUMMARY = 500
  * capped so the per-service value stays honestly bounded.
  */
 export function buildHistoryRecord(
-  svc: { id: string; provider: string; category: 'api' | 'app' | 'agent' },
+  svc: { id: string; provider: string; category: 'api' | 'app' | 'agent' | 'builder' },
   inc: { id: string; title?: string; impact?: 'minor' | 'major' | 'critical' | null; status: string; startedAt?: string; resolvedAt?: string | null; derived?: string; startUnknown?: boolean; autoMonitor?: boolean },
   analysis: { estimatedRecoveryHours?: number; firstEstimatedRecoveryHours?: number; summary?: string; affectedScope?: string[]; model?: string } | null,
   now: string,

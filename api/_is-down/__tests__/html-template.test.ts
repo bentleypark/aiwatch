@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { alertCopyClientJs, renderEstimateAccuracy, RSS_ICON_SVG, buildMetaDescription, renderIncidents, renderErrors, renderFooter, renderRegionRecommendation, renderComponents, renderShareButtons, downHashtag, renderBadgeEmbed, renderPage, renderScheduledMaintenance, linkifyFaqAnswer, FOOTER_CATEGORY_ORDER, type ServiceData } from '../html-template'
+import { GROUP_MEMBERS } from '../../../worker/src/service-groups'
 import type { ServiceSEO } from '../seo-content'
 import { SLUG_TO_SERVICE, RELATED_SLUGS, outboundReferralUrl, SERVICE_SITE_URL } from '../slug-map'
 import { getSEOContent } from '../seo-content'
@@ -828,6 +829,10 @@ describe('renderFooter — Also check category grouping', () => {
     expect(html).toContain('data-ga="click_methodology" data-ga-loc="is_down_page" data-ga-source="footer"')
   })
 
+  it('FOOTER_CATEGORY_ORDER runs in the fine-group order', () => {
+    expect(FOOTER_CATEGORY_ORDER.map((g) => g.key)).toEqual(Object.keys(GROUP_MEMBERS))
+  })
+
   it('emits the group sub-labels in FOOTER_CATEGORY_ORDER order', () => {
     // Use a slug whose RELATED_SLUGS doesn't drain a whole group, so every group
     // is non-empty. `claude` (llm) relates to claude-ai, claude-code, openai,
@@ -895,15 +900,15 @@ describe('renderFooter — Also check category grouping', () => {
     for (const c of present) {
       expect(ordered.has(c), `group "${c}" present in SLUG_TO_SERVICE but missing from FOOTER_CATEGORY_ORDER`).toBe(true)
     }
-    expect([...present].sort()).toEqual(['agents', 'apps', 'image', 'inference', 'llm', 'observability', 'search', 'video', 'voice'])
+    expect([...present].sort()).toEqual(['agents', 'apps', 'builders', 'image', 'inference', 'llm', 'observability', 'search', 'video', 'voice'])
   })
 
-  it('`category` stays the COARSE worker vocabulary (api/app/agent)', () => {
+  it('`category` stays the COARSE worker vocabulary (api/app/agent/builder)', () => {
     // #658 — `category` and the fine `group` now sit side by side on every entry. `category` stays in
-    // the worker's 3-way vocabulary: api/is-down-group.ts compares it with 'api'. (The fine taxonomy is
+    // the worker's vocabulary: api/is-down-group.ts compares it with 'api'. (The fine taxonomy is
     // asserted on `group` in the test above.)
     const cats = new Set(Object.values(SLUG_TO_SERVICE).map(e => e.category))
-    expect([...cats].sort()).toEqual(['agent', 'api', 'app'])
+    expect([...cats].sort()).toEqual(['agent', 'api', 'app', 'builder'])
   })
 
   it('grouped links are category-pure — no cross-category leakage within a group', () => {

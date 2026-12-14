@@ -35,7 +35,7 @@ ones. Two outcomes, both bad: it sits in `EXCLUDE_FALLBACK` and returns nothing;
 it is fallback-eligible and gets a semantically wrong cross-category pick (Runway was offered
 `openrouter`, an LLM router). A third is latent rather than live: since #859 capped the specialized
 sub-tiers (4–10) to same-tier-only, giving a solo service its own sub-tier would make `sameTierOnly`
-return `[]` — no service is in that state today (every populated specialized tier, 4–9, has ≥2
+return `[]` — no service is in that state today (every populated specialized tier, 4–10, has ≥2
 members). Adding a sibling is the prerequisite for a category-aware sub-tier. Tracking issue: #601; tier membership: [fallback-tiers.md](fallback-tiers.md).
 
 **The one genuinely EMPTY tier is not a gap, and seeding it would create one.** `openrouter` is the
@@ -62,11 +62,10 @@ Three kinds of candidate, and they are not comparable:
    a 3rd sibling, not capability — so these compete on their own merit against unrelated work, not
    against 1 or 2.
 
-Best additive pick per category, all on parsers AIWatch already has: **MiniMax** (video) · **Qdrant**
-(vector — the earlier shortlist's pick; the table bolds Zilliz too, and nothing here separates them) ·
-**Ideogram** (image — #601 Phase 4 named it the optional 3rd) · **W&B or Comet** (observability —
-undifferentiated in the table; pick at Step-0) · **DeepInfra** (inference — a generic host; **Kimi/Moonshot** #989 is the other row, richer provenance but pulls in non-English `titleMap` infra).
-The earlier shortlist also named Langfuse and FLUX; both have since shipped.
+Best additive pick per category: **Ideogram** (image — Step-0 `add` on 2026-12-11, #601 Phase 4 named it the
+optional 3rd) · **W&B or Comet** (observability — pick at Step-0) · **DeepInfra** (inference — a generic host;
+re-run Step-0). Video and vector have no standing pick: see their tables. The earlier shortlist also named
+Langfuse, FLUX and Kimi (#989); all three have since shipped.
 
 ## Video — CLOSED (Runway + Luma)
 
@@ -74,7 +73,7 @@ The earlier shortlist also named Langfuse and FLUX; both have since shipped.
 
 | Candidate | Status page | Platform | Monitorable | Note |
 |---|---|---|---|---|
-| **MiniMax / Hailuo** | status.minimax.io | Atlassian ✅ | Yes | full components/incidents; highest traffic among add-able. Re-verified Atlassian 2026-07-17 (`x-statuspage-version` header). **2026-12-08: `/api/v2/summary.json` → 404; re-run Step-0** |
+| **MiniMax / Hailuo** | status.minimax.io | Flashduty | Needs work | 2026-12-11: the page is Flashduty and `/api/v2/summary.json` → 404; `/history.rss` answers. AIWatch's Flashduty path reads a browser-rendered KV feed (DeepSeek, #618); a direct Worker fetch has not been tried |
 | ~~Luma (Dream Machine)~~ | status.lumalabs.ai | Better Stack ✅ | **ADDED** (#602) | the Runway sibling that closed this category |
 | Genmo | genmostatus.com | Atlassian ✅ | Yes | niche / open-source (Mochi) |
 | Pollo AI | pollo.instatus.com | Instatus ✅ | Yes | lesser-known |
@@ -91,7 +90,7 @@ The earlier shortlist also named Langfuse and FLUX; both have since shipped.
 | ~~Langfuse~~ | status.langfuse.com | incident.io ✅ | **ADDED** (#753) |
 | ~~Helicone~~ | status.helicone.ai | Better Stack ✅ | **ADDED** (#753) |
 | W&B (Weave) | status.wandb.com | ~~Atlassian~~ | **2026-12-08: 301 → status.forge.coreweave.com; re-run Step-0** |
-| Comet (Opik) | status.comet.com | Atlassian ✅ | Yes |
+| Comet (Opik) | status.comet.com | Atlassian ✅ | Yes — 2026-12-11: `incidents.json` holds 0 incidents |
 | ❌ Arize/Phoenix | status.arize.com | custom SPA | **No** (not parseable) |
 
 ## Vector DB — CLOSED (Pinecone + turbopuffer)
@@ -101,8 +100,8 @@ The earlier shortlist also named Langfuse and FLUX; both have since shipped.
 | Candidate | Status page | Platform | Monitorable |
 |---|---|---|---|
 | ~~Turbopuffer~~ | status.turbopuffer.com | incident.io ✅ | **ADDED** (#857) — chosen over Qdrant/Zilliz as the cleanest 1:1 RAG-retrieval substitute |
-| **Qdrant Cloud** | status.qdrant.io | Better Stack ✅ | Yes |
-| **Zilliz / Milvus** | status.zilliz.com | Atlassian ✅ | Yes |
+| ❌ Qdrant Cloud | status.qdrant.io | Better Stack ✅ | **Declined** (#1972) |
+| **Zilliz / Milvus** | status.zilliz.com | Atlassian ✅ | Yes — 2026-12-11: 4 incidents in the feed, none in 90 days |
 | Chroma Cloud | status.trychroma.com | Instatus ✅ | Yes |
 | ❌ Weaviate Cloud | status.weaviate.cloud | empty stub | **No** (no real public page) |
 
@@ -113,10 +112,10 @@ The earlier shortlist also named Langfuse and FLUX; both have since shipped.
 | Candidate | Status page | Platform | Monitorable |
 |---|---|---|---|
 | ~~Black Forest Labs (FLUX)~~ | status.bfl.**ml** | Atlassian ✅ | **ADDED** (#756) — the code pins `status.bfl.ml` (`services.ts`); `status.bfl.ai` 302s here (`bfl.ai` is the API/product domain — `api.bfl.ai`) |
-| **Ideogram** | status.ideogram.ai | Atlassian ✅ | Yes |
+| **Ideogram** | status.ideogram.ai | Atlassian ✅ | Yes — Step-0 `add` on 2026-12-11, not added |
 | Recraft | recraft.instatus.com | Instatus ✅ | Yes |
 | Leonardo.ai | leonardo.instatus.com | Instatus ✅ | Yes (page branded "Rockgaming" — verify) |
-| ❌ Midjourney | — | Discord-only | **No** |
+| ❌ Midjourney | status.midjourney.com | own page | **No** — 2026-12-11: the page shows current state and wait times, no incident history. `midjourney.statuspage.io` (Atlassian) has one; who operates it is unverified |
 
 ## Embeddings — CLOSED (Voyage AI + Jina AI)
 
@@ -136,7 +135,7 @@ The Voice tier gates STT and TTS apart (#1062 facet A), so speech-to-text had on
 | Candidate | Status page | Platform | Monitorable |
 |---|---|---|---|
 | **Speechmatics** | status.speechmatics.com | Atlassian ✅ | Added in #1973 |
-| Gladia | status.gladia.io | incident.io ✅ | Yes — optional 3rd. 13 incidents in 90 days, newest 35 days old; probe 401 in 2.55 s |
+| Gladia | status.gladia.io | incident.io ✅ | Yes — optional. 2026-12-11: 15 incidents in 90 days |
 | Rev.ai | status.rev.ai | Atlassian ✅ | Thin — 0 incidents in 90 days, newest 182 days old |
 | Soniox | status.soniox.com | Instatus | Thin — newest RSS item 2026-09-08 |
 
@@ -156,8 +155,36 @@ coverage-additive, **not** a fallback gap. Do not let them block the gap work ab
 
 | Candidate | Status page | Platform | Monitorable | Note |
 |---|---|---|---|---|
-| **DeepInfra** | status.deepinfra.com | Better Stack ✅ (`/index.json`) | Yes | Serverless LLM inference. `api.deepinfra.com/v1/openai/models` → 200, probeable RTT (~1.1s). Existing BetterStack parser + probe; no new parser. Verified 2026-06-23. **2026-12-08: `/index.json` → 404; re-run Step-0** |
-| **Kimi (Moonshot AI)** | status.moonshot.cn | Atlassian ✅ | Yes | Step-0 verdict **RICH** (2026-07-10), fully worked in **#989**. Not a plain inference host — a Moonshot model lab (DeepSeek-class), so also a frontier-LLM add. Its incident titles are Chinese-only, so it introduces the first per-service `titleMap` (the `sanitize()` non-ASCII passthrough gap); needs `holdShortIncidents` (auto-monitor flap). `.cn` is a CNAME to Statuspage → no China-network reachability risk; model components display-only (#606). The Kimi Code plan on the same page is its own coding-agent card, `kimicode` (#1690) |
+| **DeepInfra** | status.deepinfra.com | unknown | Re-check | Serverless LLM inference. `api.deepinfra.com/v1/openai/models` → 200 (2026-12-11). 2026-12-11: no `/api/v2`, `/index.json` or RSS feed found |
+| ~~Kimi (Moonshot AI)~~ | status.moonshot.cn | Atlassian ✅ | **ADDED** (#989) | The Kimi Code plan on the same page is its own coding-agent card, `kimicode` (#1690) |
+
+## Areas with no monitored service
+
+Measured 2026-12-11, over vultyr.app's AI list plus Suno; areas outside that list were not looked at.
+Incident counts are the last 90 days, as far back as each feed reaches.
+
+| Area | Candidates (platform) | Reading |
+|---|---|---|
+| Agent sandboxes / remote browsers | E2B, Browserbase (incident.io) | E2B 11 incidents, Browserbase 0. Modal (`inference`) overlaps in part |
+| Translation | DeepL (own page + RSS) | 20 of the feed's 25 items; uptime not checked |
+| GPU cloud | Lambda (incident.io), Nebius (Atlassian) | Lambda 15, Nebius 36. Modal (`inference`) overlaps in part |
+| Document parsing / agent frameworks | LlamaParse (Atlassian), CrewAI (incident.io) | 2 each |
+| Music generation | Suno, Udio (Better Stack) | No usable source: `suno.statuspage.io` is an inactive page, Udio's newest item is 232 days old |
+| Business AI (legal, presentations) | Harvey (incident.io), Gamma (Instatus) | 3 each |
+
+Two narrower gaps sit inside existing categories: avatar video (HeyGen, incident.io) in `video`, and
+voice-agent platforms (Vapi, Better Stack) in `voice`.
+
+## AI app builders — SEEDED (Lovable + v0 + AI Studio)
+
+Measured 2026-12-11; AI Studio 2026-12-13.
+
+| Candidate | Status page | Platform | Monitorable |
+|---|---|---|---|
+| ~~Lovable~~ | status.lovable.dev | incident.io ✅ | **ADDED** (#2175) — publishes no uptime |
+| ~~v0~~ | v0-status.com (`status.v0.dev` redirects here) | incident.io ✅ | **ADDED** (#2175) — publishes uptime |
+| ~~AI Studio~~ | aistudio.google.com/status (the Gemini API card's feed, component 3 = the whole Google AI Studio) | MakerSuite RPC | **ADDED** (#2179) — publishes no uptime, no representative probe |
+| Bolt | status.bolt.new | incident.io ✅ | Held — publishes no uptime, no public API found to probe, and 23 of its latest 25 incidents are titled "Features → … Degraded" |
 
 ## Declined
 
@@ -171,3 +198,5 @@ coverage-additive, **not** a fallback gap. Do not let them block the gap work ab
 - **Google Antigravity** — no official status page exists (only crowdsourced trackers, which the
   official-source-primary methodology cannot use), and the coding-agent category is already
   saturated at 6 monitored services. Declined 2026-07-17, not queued.
+- **Qdrant Cloud** — #1972, closed not planned: the Step-0 audit failed once the reports were read rather
+  than counted.

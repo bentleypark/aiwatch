@@ -662,6 +662,47 @@ const SEO_CONTENT: Record<string, ServiceSEO> = {
       { q: 'What are alternatives to Codex?', a: 'When Codex is down, Claude Code, GitHub Copilot, Grok Build (Cursor), or Windsurf (Devin Desktop) are alternative coding agents. AIWatch shows which are currently operational.' },
     ],
   },
+  // #2175 — sources: docs.lovable.dev/introduction/welcome (product) and status.lovable.dev (components,
+  // no uptime figure), read 2026-12-11.
+  lovable: {
+    displayName: 'Lovable',
+    description: 'Lovable is a development platform for building and deploying web applications from natural-language prompts. Its status page lists the editor, published customer sites, an API, an MCP server, and desktop and mobile apps.',
+    insight: 'Lovable\'s status page publishes no uptime figure, so AIWatch shows none for it. This page\'s status follows the worst of all the components Lovable lists there.',
+    whenDown: 'When Lovable is down, building and editing apps may fail. Lovable lists published customer sites and preview links as their own components, so an editor problem does not necessarily affect a site that is already published.',
+    faqs: [
+      { q: 'Is Lovable down right now?', a: 'Check the live status indicator at the top of this page. AIWatch checks Lovable\'s official status page every 5 minutes.' },
+      { q: 'Are my published Lovable sites down too?', a: 'Not necessarily. Lovable\'s status page lists published customer sites separately from the editor, so check which component the incident names.' },
+      { q: 'What are alternatives to Lovable?', a: 'v0 and AI Studio are the other AI app builders AIWatch monitors. AIWatch shows their current availability.' },
+      { q: 'How do I check Lovable status?', a: 'You can check Lovable status on this page, on the official status page at status.lovable.dev, or on the AIWatch dashboard at ai-watch.dev.' },
+    ],
+  },
+  // #2175 — sources: v0.app/docs (product) and v0-status.com (components), read 2026-12-11.
+  v0: {
+    displayName: 'v0',
+    description: 'v0 is Vercel\'s AI agent for creating code and full-stack apps from prompts. Its status page lists the website, an iOS app, and the v0 Platform API.',
+    insight: 'AIWatch reads v0\'s own status page at v0-status.com (status.v0.dev redirects there) and counts its three components: Website, Platform API and iOS App.',
+    whenDown: 'When v0 is down, creating or editing apps in v0 may fail, and integrations that call the v0 Platform API may return errors.',
+    faqs: [
+      { q: 'Is v0 down right now?', a: 'Check the live status indicator at the top of this page. AIWatch checks v0\'s official status page every 5 minutes.' },
+      { q: 'Is a v0 outage the same as a Vercel outage?', a: 'Not necessarily. v0 has its own status page, separate from Vercel\'s, and this page follows v0\'s.' },
+      { q: 'What are alternatives to v0?', a: 'Lovable and AI Studio are the other AI app builders AIWatch monitors. AIWatch shows their current availability.' },
+      { q: 'How do I check v0 status?', a: 'You can check v0 status on this page, on the official status page at v0-status.com, or on the AIWatch dashboard at ai-watch.dev.' },
+    ],
+  },
+  // #2179 — sources: ai.google.dev/gemini-api/docs/aistudio-build-mode (product) and the AI Studio status
+  // feed behind aistudio.google.com/status (incidents), read 2026-12-14.
+  'ai-studio': {
+    displayName: 'AI Studio',
+    description: 'Google AI Studio is Google\'s web app for working with Gemini models. Its Build mode creates web apps and native Android apps from natural-language prompts.',
+    insight: 'AIWatch reads the AI Studio status feed at aistudio.google.com/status and lists the incidents Google files under its Google AI Studio component, such as Build, billing and API keys. The feed publishes no uptime figure, so AIWatch shows none for it.',
+    whenDown: 'When AI Studio is down, the web app, its Build mode, or its billing and API key pages may fail. Gemini API incidents have their own page; an incident Google files for both appears on both.',
+    faqs: [
+      { q: 'Is AI Studio down right now?', a: 'Check the live status indicator at the top of this page. AIWatch checks the AI Studio status feed every 5 minutes.' },
+      { q: 'Does this page cover the Gemini API?', a: 'Only incidents Google also files under AI Studio. Gemini API incidents are on the Gemini API page.' },
+      { q: 'What are alternatives to AI Studio?', a: 'Lovable and v0 are the other AI app builders AIWatch monitors. AIWatch shows their current availability.' },
+      { q: 'How do I check AI Studio status?', a: 'You can check it on this page, on the official status page at aistudio.google.com/status, or on the AIWatch dashboard at ai-watch.dev.' },
+    ],
+  },
   twelvelabs: {
     displayName: 'Twelve Labs',
     description: 'Twelve Labs is a video understanding AI platform that provides search, embed, and analyze capabilities over video using the Marengo and Pegasus foundation models. It enables developers to build applications that can search within videos, generate embeddings, and analyze video content.',

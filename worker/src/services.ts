@@ -25,8 +25,10 @@ import {
   AISTUDIO_ENDPOINT,
   AISTUDIO_HEADERS,
   AISTUDIO_BODY,
-  AISTUDIO_COMPONENT,
+  AISTUDIO_SCOPE,
+  AISTUDIO_GEMINI_SCOPE,
   parseAistudioIncidents,
+  type ParseAistudioOptions,
   aistudioHistoryStart,
   computeDailyImpactFromIncidents,
   synthesizeAistudioComponents,
@@ -122,6 +124,11 @@ const KIMI_APP_COMPONENTS = ['Website', 'Sign In / Sign Up', 'File uploads', 'Se
 const KIMI_APP_COMPONENT_IDS = ['sttxgsd2bps7', 'ckrtmmv96r2z', 'x3z9ydzr6ywk', 'smbb3z35s0jl', 'rf64wcbxt3r2', 'x0zsqgy57b75', '8rkd3yj051gl', 'lk7q3z0fcylp', 'p1j9ttb7jwhp', 'wmn9wzv84k1v', 'z2zfp65lvb2z']
 const KIMICODE_COMPONENT_IDS = ['t1ffjsrj7j9d', 'qhrvl9ccfvp6', '1l34rxbvx0gt', 'bs3h7057mc6g', 'qrqn4ss6d252', 'dyw7p8553q3z']
 const KIMI_TITLE_MAP: Record<string, string> = { 'Agentic 模型错误报警': 'Agentic model error alert', 'agentic模型错误报警': 'Agentic model error alert', '搜索请求出现大量报错': 'Elevated search request error rate', '短信登录异常': 'SMS login failure', 'deep research workflow错误率异常': 'Deep Research workflow error rate anomaly', '开放平台 API 服务异常': 'Open Platform API service disruption', 'kimi fs服务异常': 'Kimi file service disruption', '二维码登录异常': 'QR code login failure', 'API 服务可用性低': 'API service availability low', 'google登录异常': 'Google login failure', 'Kimi Code K3 TTFT 响应延迟升高': 'Kimi Code K3: elevated time to first token', 'Kimi Code K2.8 Preview TTFT 响应延迟升高': 'Kimi Code K2.8 Preview: elevated time to first token', 'Kimi Code K2.7 Code Highspeed TTFT 响应延迟严重升高': 'Kimi Code K2.7 Code Highspeed: severely elevated time to first token', 'Kimi Code K3 OTPS 响应生成速度下降': 'Kimi Code K3: reduced output speed', 'Kimi Code K3 OTPS 响应生成速度严重下降': 'Kimi Code K3: severely reduced output speed', 'Kimi Code K3 模型服务出现错误': 'Kimi Code K3: model service errors', 'Kimi Code K3 模型服务持续波动': 'Kimi Code K3: model service unstable', 'Kimi Code K3 请求处理严重异常': 'Kimi Code K3: severe request-processing errors', 'Kimi Code K3.1 Pro 请求处理严重异常': 'Kimi Code K3.1 Pro: severe request-processing errors', 'Kimi Code K3.1 Pro Highspeed 请求处理严重异常': 'Kimi Code K3.1 Pro Highspeed: severe request-processing errors', 'Kimi Code K2.8 Preview 请求处理严重异常': 'Kimi Code K2.8 Preview: severe request-processing errors' }
+
+// #2175 — Website, Login, Editor, Published customer sites, Preview links, Cloud, API, MCP, Desktop, Mobile.
+const LOVABLE_COMPONENT_IDS = ['01JQBEWCXM1Y6NFC4WWRX24Y9E', '01K4A0QXD8ABAV9VK0KE23N18T', '01JQBEWCXMKCZ3CN39AHT6CCMB', '01JQBEWCXMKPX59YG9EHYW13QW', '01JQBFBXXERB2YG7A1XT5XC4NA', '01K2KVNKRDJZ1G7TPHRQ8YX01E', '01KXZXYVW1VK32Q6WWXNC4HF5R', '01KWMEZQXNYSW3MR0PERJRZF4K', '01M2866WD7ASFDP7E7ERPXZMM6', '01M2866WD7FJSMBYD7A8TGXQQW']
+// Website, Platform API, iOS App.
+const V0_COMPONENT_IDS = ['01J5EED92VTMVYNWYKYS9B1G1F', '01KHYYTCKK0NS8FN857PCJB63W', '01KY2RVQ0BGS74B1YFCPT778YX']
 
 export const SERVICES: ServiceConfig[] = [
   // AI API Services
@@ -650,13 +657,17 @@ export const SERVICES: ServiceConfig[] = [
   // averages them, which dilutes one member's outage to a sixth. A member the page adds ages into the roster audit shared with
   // `kimiapp`. Incidents are scoped by the title prefix, which every incident tagged on the group carries.
   { id: 'kimicode', name: 'Kimi Code', provider: 'Moonshot AI', category: 'agent', statusUrl: 'https://status.moonshot.cn', apiUrl: 'https://status.moonshot.cn/api/v2/summary.json', statusComponentId: KIMICODE_COMPONENT_IDS[0], statusComponentIds: KIMICODE_COMPONENT_IDS, incidentKeywords: ['kimi code'], autoMonitorTitles: [/^kimi\s*code\s+.+?\s+ttft\s*响应延迟(严重)?升高$/i, /^kimi\s*code\s+.+?\s+otps\s*响应生成速度(严重)?下降$/i, /^kimi\s*code\s+.+?\s+模型服务(出现错误|持续波动)$/i, /^kimi\s*code\s+.+?\s+请求处理严重异常$/i], titleMap: KIMI_TITLE_MAP, addedAt: '2026-11-20' },
+  // #2175 — Lovable and v0 are single-owner pages, so every component is counted and no incident is title-scoped.
+  // Lovable's page publishes no uptime (`display_uptime_mode` "nothing"). status.v0.dev redirects to v0-status.com.
+  { id: 'lovable', name: 'Lovable', provider: 'Lovable', category: 'builder', statusUrl: 'https://status.lovable.dev', apiUrl: 'https://status.lovable.dev/api/v2/summary.json', incidentIoBaseUrl: 'https://status.lovable.dev/incidents', incidentIoComponentId: LOVABLE_COMPONENT_IDS[0], statusComponentId: LOVABLE_COMPONENT_IDS[0], statusComponentIds: LOVABLE_COMPONENT_IDS, displayComponentIds: LOVABLE_COMPONENT_IDS, addedAt: '2026-12-11' },
+  { id: 'v0', name: 'v0', provider: 'Vercel', category: 'builder', statusUrl: 'https://v0-status.com', apiUrl: 'https://v0-status.com/api/v2/summary.json', incidentIoBaseUrl: 'https://v0-status.com/incidents', incidentIoComponentId: '01J5EED92VTMVYNWYKYS9B1G1F', statusComponentId: '01J5EED92VTMVYNWYKYS9B1G1F', statusComponentIds: V0_COMPONENT_IDS, displayComponentIds: V0_COMPONENT_IDS, addedAt: '2026-12-11' },
+  { id: 'aistudio', name: 'AI Studio', provider: 'Google', category: 'builder', statusUrl: 'https://aistudio.google.com/status', apiUrl: null, aistudioStatus: true, aistudioOnly: true, addedAt: '2026-12-14' },
 ]
 
 /**
- * Merge aistudio incidents into the primary (vertex) list for gemini (#310).
- * Never throws: HTTP errors, invalid JSON, and parser exceptions all fall
- * back silently to the primary list and increment `parseErrors` so the
- * fetch-failure counter can degrade the service after repeated failures.
+ * Merge aistudio incidents into the primary list (#310).
+ * Never throws: HTTP errors, invalid JSON, and parser exceptions are returned as `failure` (#2179),
+ * with the primary list and any held incidents.
  * Response body is cancelled on every non-consumed path.
  */
 // #717 — how long a held aistudio incident may be carried over across failed fetches before it's
@@ -820,7 +831,7 @@ export function compareIncidentsOngoingFirst(a: Incident, b: Incident): number {
 
 export async function mergeAistudioIncidents(
   primary: Incident[],
-  // #717 — null when the aistudio fetch THREW upstream (caught → null). All three failure modes
+  // #717 — null when the aistudio fetch THREW upstream (caught → null). These three failure modes
   // (threw / non-OK / unparseable) funnel through the single `holdAndReturn` path so they share
   // one tested code path instead of a duplicated inline hold at the call site.
   aistudioRes: Response | null,
@@ -828,13 +839,14 @@ export async function mergeAistudioIncidents(
   // #717 — invoked ONLY on a failed aistudio read to recover the last-known active aistudio
   // incidents instead of silently returning vertex-only. Lazy so the happy path pays no KV read.
   getCarryOver?: () => Promise<Incident[]>,
-): Promise<{ incidents: Incident[]; merged: number; parseErrors: number; held: number; historyStart?: string }> {
+  scope: ParseAistudioOptions = AISTUDIO_GEMINI_SCOPE,
+): Promise<{ incidents: Incident[]; merged: number; parseErrors: number; held: number; historyStart?: string; failure?: StatusSourceReadFailure }> {
   const cancelBody = () => {
     aistudioRes?.body?.cancel().catch((e) =>
       console.warn(`[fetchService] ${serviceId} aistudio body cancel failed:`, e),
     )
   }
-  const holdAndReturn = async (parseErrors: number, reason: string) => {
+  const holdAndReturn = async (parseErrors: number, reason: string, failure: StatusSourceReadFailure) => {
     // Defense-in-depth: carry-over is resilience code — it must never throw into the primary fetch
     // path it exists to protect. getCarryOver already defends internally; this is a belt-and-braces
     // guard so a future change there can't take down an otherwise-successful service result.
@@ -847,38 +859,42 @@ export async function mergeAistudioIncidents(
     if (held.length > 0) {
       console.info(`[${serviceId}] aistudio read failed (${reason}) — held ${held.length} last-known incident(s)`)
     }
-    return { incidents: [...primary, ...held].sort(compareIncidentsOngoingFirst), merged: 0, parseErrors, held: held.length }
+    return { incidents: [...primary, ...held].sort(compareIncidentsOngoingFirst), merged: 0, parseErrors, held: held.length, failure }
   }
   if (!aistudioRes) {
-    return holdAndReturn(0, 'fetch threw')
+    return holdAndReturn(0, 'fetch threw', { source: 'aistudio', phase: 'transport' })
   }
   if (!aistudioRes.ok) {
     console.warn(`[fetchService] ${serviceId} aistudio HTTP ${aistudioRes.status}`)
     cancelBody()
-    return holdAndReturn(0, `HTTP ${aistudioRes.status}`)
+    return holdAndReturn(0, `HTTP ${aistudioRes.status}`, { source: 'aistudio', phase: 'http', httpStatus: aistudioRes.status })
   }
   try {
     const raw = await aistudioRes.json()
     // #1012 — Multimodal Live API (enum 2) is a Gemini API surface (bidirectional streaming),
     // distinct from the plain API component; widened from [API]-only so a pure Live API outage
     // (tagged [2,3], no 1) is no longer silently dropped. AI Studio (enum 3, the web IDE) stays
-    // excluded — it is not an API surface (see #1012 scope).
-    const extras = parseAistudioIncidents(raw, {
-      componentFilter: [AISTUDIO_COMPONENT.API, AISTUDIO_COMPONENT.MULTIMODAL_LIVE],
-    })
+    // out of Gemini's scope — it is not an API surface (see #1012 scope).
+    const extras = parseAistudioIncidents(raw, scope)
     // Cross-source audit trail (helps diagnose divergence / shape drift in tail logs)
     if (primary.length > 0 || extras.length > 0) {
       console.info(`[${serviceId}] merged vertex=${primary.length} aistudio=${extras.length}`)
     }
     const historyStart = aistudioHistoryStart(raw)
-    return { incidents: [...primary, ...extras].sort(compareIncidentsOngoingFirst), merged: extras.length, parseErrors: 0, held: 0, ...(historyStart ? { historyStart } : {}) }
+    return {
+      incidents: [...primary, ...extras].sort(compareIncidentsOngoingFirst),
+      merged: extras.length,
+      parseErrors: 0,
+      held: 0,
+      ...(historyStart ? { historyStart } : { failure: { source: 'aistudio', phase: 'shape' } as StatusSourceReadFailure }),
+    }
   } catch (err) {
     console.warn(
       `[fetchService] ${serviceId} aistudio parse failed:`,
       err instanceof Error ? err.message : err,
     )
     cancelBody()
-    return holdAndReturn(1, 'parse failed')
+    return holdAndReturn(1, 'parse failed', { source: 'aistudio', phase: 'decode' })
   }
 }
 
@@ -1664,7 +1680,7 @@ export function filterIncidents(incidents: Incident[], config: ServiceConfig): I
       if (incidentTagsOwnBadge(inc, config)) return true
       return false
     }
-    // aistudio incidents are component-filtered at the parser (components: [API])
+    // aistudio incidents are component-filtered at the parser
     // so the keyword filter — designed to disambiguate the shared gcloud Vertex
     // feed — doesn't apply and would drop legitimate Gemini events whose titles
     // don't mention "gemini" (e.g. "Batch API outage", "File API document
@@ -2693,11 +2709,12 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
   // #1089 — set when the Instatus incident parse failed STRUCTURALLY (payload shape moved), as
   // opposed to a page that genuinely lists no incidents. Only the former may not derive a status.
   let instatusParseFailure: InstatusParseFailure | null = null
-  // #1234 — the same distinction for the generic path's two independent legs: the scrape (ONE fetch,
-  // whose URL is the RSS feed or gcloud's incidents.json) and BetterStack's index.json. Two legs,
-  // three reasons. Unlike the two above, these do NOT early-return — see the accounting block near
+  // #1234 — the same distinction for the generic path's independent legs: the scrape (ONE fetch,
+  // whose URL is the RSS feed or gcloud's incidents.json), BetterStack's index.json, and the AI Studio
+  // read of a service whose only source is the AI Studio feed. Unlike the two above, these do NOT early-return — see the accounting block near
   // the end of that path for why.
   let scrapeLegFailure: ScrapeLegParseFailure | null = null
+  let aistudioReadFailure: StatusSourceReadFailure | undefined
   let betterStackLegFailure: ScrapeLegParseFailure | null = null
   const base: ServiceStatus = {
     id: config.id,
@@ -3636,6 +3653,7 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
       const start = Date.now()
       const scrapeUrl = config.instatusUrl || config.rssFeedUrl || (config.gcloudProduct ? 'https://status.cloud.google.com/incidents.json' : null)
       let scrapeTransportError: unknown
+      let aistudioTransportError: unknown
       let betterStackTransportError: unknown
       const [res, scrapeRes, betterStackRes, aistudioRes] = await Promise.all([
         fetchTracked(config.statusUrl, undefined, undefined, tracker),
@@ -3655,8 +3673,8 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
               return null
             })
           : Promise.resolve(null),
-        // aistudio.google.com/status is a secondary source for the gemini service (#310).
-        // Failure is silent — never break the primary gcloud Vertex feed if Google
+        // aistudio.google.com/status is a secondary source for the gemini service (#310) and the only source of aistudio (#2179).
+        // For gemini failure is silent — never break the primary gcloud Vertex feed if Google
         // rotates the public API key or tightens referer enforcement.
         config.aistudioStatus
           ? fetchTracked(AISTUDIO_ENDPOINT, 5000, {
@@ -3664,6 +3682,7 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
               headers: AISTUDIO_HEADERS,
               body: AISTUDIO_BODY,
             }, tracker).catch((err) => {
+              aistudioTransportError = err
               console.warn(`[fetchService] ${config.id} aistudio fetch failed:`, err instanceof Error ? err.message : err)
               return null
             })
@@ -3831,10 +3850,16 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
         // per refresh). All three failure modes funnel through mergeAistudioIncidents; the KV read is
         // lazy (only on a failed read).
         const getCarryOver = () => readLastKnownAistudioIncidents(kv, config.id, Date.now())
-        const merge = await mergeAistudioIncidents(incidents, aistudioRes, config.id, getCarryOver)
+        const merge = await mergeAistudioIncidents(incidents, aistudioRes, config.id, getCarryOver, config.aistudioOnly ? AISTUDIO_SCOPE : undefined)
         incidents = merge.incidents
         incidentHistoryStart = merge.historyStart
         parseErrors += merge.parseErrors
+        if (config.aistudioOnly && merge.failure) {
+          scrapeLegFailure = 'aistudio-unreadable'
+          aistudioReadFailure = merge.failure.phase === 'transport'
+            ? { ...merge.failure, errorKind: statusSourceTransportErrorKind(aistudioTransportError) }
+            : merge.failure
+        }
       }
 
       // Better Stack uptime + status: parse /index.json for aggregate_state and availability
@@ -4101,7 +4126,7 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
         }
       }
 
-      // #1234 — ONE accounting site for this path's two legs. The scrape and `index.json` are
+      // #1234 — ONE accounting site for this path's legs. The scrape and `index.json` are
       // independent fetches, so both can fail in a cycle, and the coalesce picks which reason is
       // ATTRIBUTED. Ordered scrape-first because the scrape is the incident source — the thing whose
       // absence makes an empty list read as health. The losing reason is not booked separately: two
@@ -4109,9 +4134,9 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
       // climb the ramp at a different rate than a one-leg service for the same outage.
       const legFailure = scrapeLegFailure ?? betterStackLegFailure
       const sourceReadFailure: StatusSourceReadFailure | undefined = legFailure === scrapeLegFailure && scrapeLegFailure
-        ? scrapeRes
+        ? aistudioReadFailure ?? (scrapeRes
           ? { source: config.rssFeedUrl ? 'rss' : 'gcloud', phase: 'http', httpStatus: scrapeRes.status }
-          : { source: config.rssFeedUrl ? 'rss' : 'gcloud', phase: 'transport', errorKind: statusSourceTransportErrorKind(scrapeTransportError) }
+          : { source: config.rssFeedUrl ? 'rss' : 'gcloud', phase: 'transport', errorKind: statusSourceTransportErrorKind(scrapeTransportError) })
         : legFailure === betterStackLegFailure && betterStackLegFailure
           ? betterStackRes
             ? { source: 'betterstack', phase: 'http', httpStatus: betterStackRes.status }
@@ -4157,7 +4182,7 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
       // (`cacheWrite` unconditionally re-caches gemini every cycle regardless of aistudio's own outcome,
       // so "was gemini ever cached" proves nothing here) — out of this issue's scope; tracked as a
       // follow-up rather than layering another heuristic.
-      const aistudioComponents = config.aistudioStatus
+      const aistudioComponents = config.aistudioStatus && !config.aistudioOnly
         ? synthesizeAistudioComponents(filtered)
         : []
 

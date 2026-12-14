@@ -10,7 +10,7 @@
 // `all` is a UI-only filter (ids:null) and is intentionally absent here.
 
 export type ServiceGroup =
-  | 'llm' | 'agents' | 'voice' | 'inference' | 'search' | 'observability' | 'video' | 'image' | 'apps'
+  | 'llm' | 'agents' | 'voice' | 'inference' | 'search' | 'observability' | 'video' | 'image' | 'builders' | 'apps'
 
 /** group → member service ids. Same shape + order as SERVICE_CATEGORIES for a clean cross-check. */
 export const GROUP_MEMBERS: Record<ServiceGroup, readonly string[]> = {
@@ -22,6 +22,7 @@ export const GROUP_MEMBERS: Record<ServiceGroup, readonly string[]> = {
   observability: ['langsmith', 'helicone', 'langfuse'],
   video: ['runway', 'luma'],
   image: ['stability', 'bfl'],
+  builders: ['lovable', 'v0', 'aistudio'],
   apps: ['claudeai', 'chatgpt', 'deepseekapp', 'grok', 'kimiapp', 'grokbot'],
 }
 
@@ -35,6 +36,7 @@ export const GROUP_LABEL: Record<ServiceGroup, string> = {
   observability: 'Observability',
   video: 'Video',
   image: 'Image',
+  builders: 'App Builders',
   apps: 'AI Apps',
 }
 

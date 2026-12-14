@@ -20,7 +20,7 @@ Real-time monitoring dashboard for **AI services** — track status, latency, up
 
 | Desktop | Mobile |
 |---------|--------|
-| ![AIWatch Dashboard](docs/screenshot.png?v=5) | ![AIWatch Mobile](docs/screenshot-mobile.png?v=3) |
+| ![AIWatch Dashboard](docs/screenshot.png?v=6) | ![AIWatch Mobile](docs/screenshot-mobile.png?v=4) |
 
 **Share**
 [![Share on X](https://img.shields.io/badge/Share-X-000000?logo=x&logoColor=white)](https://twitter.com/intent/tweet?text=AIWatch%20%E2%80%94%20Real-time%20monitoring%20for%20AI%20services%20%28Claude%2C%20ChatGPT%2C%20Gemini%2C%20and%20more%29&url=https%3A%2F%2Fgithub.com%2Fbentleypark%2Faiwatch)
@@ -154,6 +154,14 @@ Grouped by the dashboard's category taxonomy (sidebar filters / Overview section
 |---------|----------|---------------|
 | Stability AI | Stability AI | incident.io (Atlassian compat) |
 | Black Forest Labs (FLUX) | Black Forest Labs | Atlassian Statuspage |
+
+### App Builders
+
+| Service | Provider |
+|---------|----------|
+| Lovable | Lovable |
+| v0 | Vercel |
+| AI Studio | Google |
 
 ### AI Apps
 
@@ -366,6 +374,8 @@ Every monitored service — the same ids `/api/v1/status` returns.
 | `jina` | Jina AI | `kimiapp` | Kimi App |
 | `grokbot` | Grok Bot | `speechmatics` | Speechmatics |
 | `tavily` | Tavily | `firecrawl` | Firecrawl |
+| `lovable` | Lovable | `v0` | v0 |
+| `aistudio` | AI Studio | | |
 
 ## Claude Code Statusline Integration
 

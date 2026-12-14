@@ -115,9 +115,12 @@ describe('renderMethodologyPage', () => {
     // the no-uptime-records services must be named with the honest "Not provided" treatment.
     // Mistral + Perplexity were removed once their Instatus pages were read (#1006); OpenRouter followed
     // once AIWatch computed its uptime from openrouter's own incident records (#1006).
-    for (const svc of ['Bedrock', 'Azure', 'Gemini', 'SpaceXSI', 'Deepgram', 'Replicate']) {
-      expect(html, `limits table should name ${svc}`).toContain(svc)
+    const limits = /<div class="limits">[\s\S]*?<\/table>/.exec(html)?.[0] ?? ''
+    expect(limits.length).toBeGreaterThan(0)
+    for (const svc of ['Bedrock', 'Azure', 'Gemini', 'AI Studio', 'Lovable', 'SpaceXSI', 'Cursor', 'Grok Bot', 'Replicate']) {
+      expect(limits, `limits table should name ${svc}`).toContain(svc)
     }
+    expect(limits).not.toContain('Deepgram')
     expect(html).toMatch(/Not provided|not provided|미제공|제공.*않/)
     expect(html).toMatch(/Replicate.*(existing direct-probe|기존 직접 probe)/s)
   })
@@ -149,9 +152,9 @@ describe('renderMethodologyPage', () => {
     // each gained an incidentIoComponentId (we now COMPUTE their uptime from incident.io
     // component_impacts → uptimeSource 'official') but kept sitting in the table.
     //
-    // Sound static invariant: a service with an incidentIoComponentId ALWAYS produces official
-    // uptime, so it must never appear in the limits table. This is the one direction config can
-    // pin. LIMIT: the statusComponentId / Atlassian path (deepgram vs openrouter) depends on
+    // Sound static invariant: a service with an incidentIoComponentId produces official uptime unless
+    // its page publishes no component_uptimes (Lovable), so it must never appear in the limits table.
+    // This is the one direction config can pin. LIMIT: the statusComponentId / Atlassian path (deepgram vs openrouter) depends on
     // whether the provider's HTML actually carries window.uptimeData — runtime-only, not statically
     // derivable here — so that direction is verified against live /api/status via the issue's
     // Tier-A verify-after assert, not this test.
@@ -169,7 +172,8 @@ describe('renderMethodologyPage', () => {
     // table cell uses the service's config `.name` verbatim; a few no-uptime services are listed under
     // a shortened display name (config "Gemini API"→table "Gemini", "xAI (Grok)"→"xAI"), but none of
     // those carry an incidentIoComponentId, so the exact-name guard covers the whole incident.io set.
-    const ioNames = SERVICES.filter((s) => s.incidentIoComponentId).map((s) => s.name)
+    const PUBLISHES_NO_COMPONENT_UPTIMES = new Set(['lovable'])
+    const ioNames = SERVICES.filter((s) => s.incidentIoComponentId && !PUBLISHES_NO_COMPONENT_UPTIMES.has(s.id)).map((s) => s.name)
     expect(ioNames.length).toBeGreaterThan(0)
     for (const name of ioNames) {
       expect(namedNoUptime.has(name), `${name} has an incidentIoComponentId (we compute its official uptime) — it must not be listed as "no uptime source"`).toBe(false)

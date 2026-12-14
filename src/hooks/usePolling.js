@@ -719,6 +719,28 @@ export const MOCK_SERVICES = [
     history3m: [],
     incidents: [],
   },
+  // ── AI App Builders ──
+  {
+    id: 'lovable', category: 'builder', name: 'Lovable', provider: 'Lovable', status: 'operational',
+    latency: 210, uptime30d: null,
+    history30d: hist([]),
+    history3m: [],
+    incidents: [],
+  },
+  {
+    id: 'v0', category: 'builder', name: 'v0', provider: 'Vercel', status: 'operational',
+    latency: 180, uptime30d: 99.90,
+    history30d: hist([]),
+    history3m: [],
+    incidents: [],
+  },
+  {
+    id: 'aistudio', category: 'builder', name: 'AI Studio', provider: 'Google', status: 'operational',
+    latency: null, uptime30d: null,
+    history30d: hist([]),
+    history3m: [],
+    incidents: [],
+  },
 ]
 
 // Mock AI analysis. API returns Record<svcId, AIAnalysisResult[]> — each service may have multiple

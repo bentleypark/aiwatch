@@ -58,4 +58,7 @@ export const STATUS_URL = {
   junie:       'https://status.jetbrains.cloud', // #1004 — moved off status.jetbrains.ai (Atlassian → incident.io)
   codex:       'https://status.openai.com',
   kimicode:    'https://status.moonshot.cn', // #1690
+  lovable:     'https://status.lovable.dev',
+  v0:          'https://v0-status.com',
+  aistudio: 'https://aistudio.google.com/status',
 }

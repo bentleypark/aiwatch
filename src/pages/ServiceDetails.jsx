@@ -20,7 +20,7 @@ import { SCORE_TEXT_CLASS, feedUrlOf, NO_SERVICES } from '../utils/constants'
 import { computeRecoveryStats, formatRecoveryMinShown } from '../utils/recovery'
 import { groupRangeText, groupBadgeText, hidesEntryStatus } from '../utils/groupLabels'
 import { isUnreliableUptime, noOfficialUptime, showsScoreCard, showsScoreBreakdown } from '../utils/serviceReliability'
-import { latencyCardState, latencyCardSub, latestProbeData } from '../utils/latencyCard'
+import { latencyCardState, latencyCardSub, latestProbeData, showsLatencyTrend } from '../utils/latencyCard'
 import { measuredRtt } from '../../worker/src/probe'
 import { filterSecurityAlertsForService, securitySourceLabel } from '../utils/securityAlerts'
 import { regionStatusOf, SERVICE_REGIONS } from '../utils/regionStatus'
@@ -1144,7 +1144,7 @@ export default function ServiceDetails({ serviceId }) {
       )}
 
       {/* ── 24h Latency Trend — shows chart when hourly KV data exists ── */}
-      {service.category === 'api' && probeServiceIds.includes(service.id) && <ServiceLatencyTrend service={service} t={t} hourlyData={filterLast24h(probe24h)} />}
+      {showsLatencyTrend(service, probeServiceIds) && <ServiceLatencyTrend service={service} t={t} hourlyData={filterLast24h(probe24h)} />}
 
       {/* ── Regional Availability (only for services with defined regions) ── */}
       {SERVICE_REGIONS[service.id] && <RegionalAvailability service={service} t={t} />}
