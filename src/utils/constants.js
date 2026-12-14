@@ -351,8 +351,7 @@ export function getGroupedFallbacks(affected, allServices) {
     // produce two identical groups, collapsing perGroup 2→1) ONLY when their tags also match. A routed
     // and a NON-routed anchor at the same tier stay separate on purpose: their pools differ (facet C
     // admits openai for a plain Stability outage, the routed branch does not), so merging them would
-    // answer one anchor with the other's candidates, decided by array order. This surface reaches that
-    // shape — Overview passes the WHOLE affected board, not one incident's surfaces.
+    // answer one anchor with the other's candidates, decided by array order.
     // `tierLabelFor` is called only on the non-routed branch, matching the worker's early return — it
     // warns once per unlabelled tier, and a one-sided warn is the kind of drift #402/#403 guards against.
     const routed = routingTier(svc)
