@@ -7,6 +7,7 @@ import { getSEOContent } from '../_is-down/seo-content'
 import { SLUG_TO_SERVICE } from '../_is-down/slug-map'
 import { expectEveryStoreLink } from '../_shared/__tests__/expect-store-links'
 import { noJs } from './local-time-helpers'
+import { loadPageLayout, clearPageLayout } from '../_shared/__tests__/page-layout'
 
 // Guard for #842-B: the audience beacon + click delegation live inside ONE `<script>` template
 // literal. A stray backtick in a comment there once truncated the literal → the Edge SSR built a
@@ -80,6 +81,24 @@ describe('per-service structured data', () => {
     const html = renderPage('claude-api', null as never, getSEOContent('claude-api')!, [], null)
     expect(html).toContain('"@type":"WebSite"')
     expect(html).not.toMatch(/"(Software|Web|Mobile)Application"/)
+  })
+})
+
+describe('bottom clearance for the floating buttons (#2190)', () => {
+  afterEach(clearPageLayout)
+
+  it('a page with the Check connection pill leaves room below its last footer line', () => {
+    const html = renderPage('claude-api', null as never, getSEOContent('claude-api')!, [], null)
+    expect(html).toContain('data-device-check ')
+    loadPageLayout(html)
+    expect(getComputedStyle(document.body).paddingBottom).toBe('120px')
+  })
+
+  it('a page without the pill keeps its own bottom padding', () => {
+    const html = renderPage('claude-ai', null as never, getSEOContent('claude-ai')!, [], null)
+    expect(html).not.toContain('data-device-check ')
+    loadPageLayout(html)
+    expect(getComputedStyle(document.body).paddingBottom).toBe('0px')
   })
 })
 

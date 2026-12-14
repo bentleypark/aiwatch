@@ -98,7 +98,8 @@ const DEVICE_CHECK_LISTENER_JS = `document.addEventListener('click', function (e
 
 // Floats bottom-right directly above the page's "Report an issue" button, so it is on screen wherever
 // the visitor has scrolled. The answer card only takes up space once it has text.
-export const DEVICE_CHECK_CSS = `.device-check{position:fixed;right:20px;bottom:68px;z-index:40;display:flex;flex-direction:column-reverse;align-items:flex-end;margin:0}
+export const DEVICE_CHECK_CSS = `body:has(.device-check){padding-bottom:120px}
+.device-check{position:fixed;right:20px;bottom:68px;z-index:40;display:flex;flex-direction:column-reverse;align-items:flex-end;margin:0}
 .dc-pill{display:inline-flex;align-items:center;gap:6px;padding:10px 16px;border-radius:999px;font-size:13px;font-weight:500;font-family:inherit;background:#161b22;color:#e6edf3;border:1px solid rgba(255,255,255,0.18);box-shadow:0 4px 12px rgba(0,0,0,0.4);cursor:pointer}
 .dc-pill:hover{filter:brightness(1.15)}
 .dc-pill[aria-disabled="true"]{opacity:0.6;cursor:default}
