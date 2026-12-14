@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, writeFileSync, existsSync, symlinkSync } fro
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { classify, auditNote, hasStackedRun, STACKED_MIN_PROSE, STACKED_FEEDBACK, STEP0_FEEDBACK } from '../.claude/hooks/evidence-line-gate.mjs'
+import { classify, auditNote, hasStackedRun, STACKED_MIN_PROSE, STACKED_FEEDBACK, ADMITTED_FEEDBACK } from '../.claude/hooks/evidence-line-gate.mjs'
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..')
 const HOOK = join(REPO, '.claude', 'hooks', 'evidence-line-gate.mjs')
@@ -55,7 +55,7 @@ test('each 근거: line is counted by the kind it starts with', () => {
   assert.deepEqual(c.counts, { '운영 데이터': 1, '공식 기록': 1, '코드 읽기만': 1, '미확인': 1 })
   assert.equal(c.lines, 5)
   assert.equal(c.untyped, 1)
-  assert.equal(auditNote(c), 'trigger=1 lines=5 ops=1 official=1 code=1 unverified=1 untyped=1 stepzero=0 admitted=1 stacked=0')
+  assert.equal(auditNote(c), 'trigger=1 lines=5 ops=1 official=1 code=1 unverified=1 untyped=1 admitted=1 stacked=0')
 })
 
 test('the hook re-prompts through Stop additionalContext, never decision:block', () => {
@@ -124,43 +124,11 @@ test('npm run hook-audit sums the evidence-line notes', () => {
   assert.match(out, /근거: lines=3 — 운영 데이터 1 · 공식 기록 0 · 코드 읽기만 1 · 미확인 1 · untyped 0/)
 })
 
-const ADD_UNMEASURED = '서비스 추가를 권합니다. 카테고리 공백이 없어도 카드는 만들 수 있습니다.\n근거: 미확인 — probe 측정 안 함, 이슈 본문에만 있음'
-
-test('a gated message whose 미확인 line names a Step-0 row is flagged, however it is worded (#1974)', () => {
-  for (const text of [
-    ADD_UNMEASURED,
-    'Qdrant Cloud 추가를 권합니다.\n근거: 미확인 — probe 측정 안 함',
-    '보류를 권합니다.\n근거: 미확인 — 업타임 필드를 못 읽음',
-    'Vercel AI Gateway — decline for now 권장.\n근거: 미확인 — history window not measured',
-    'Luma 카드 추가를 권장합니다.\n근거: 미확인 — Step-0 audit not run',
-  ]) assert.equal(classify(text).stepZero, true, text)
-})
-
-test('every Step-0 row is recognised in the 미확인 clause, in English and in Korean (#1974)', () => {
-  for (const row of ['uptime', '업타임', 'probe', '프로브', 'history', '히스토리', '인시던트 이력', '장애 이력', 'gap', '카테고리 공백', 'boundary', '제품 경계', 'Step-0']) {
-    assert.equal(classify(`이 방식을 권합니다.\n근거: 미확인 — ${row} 측정 안 함`).stepZero, true, row)
-  }
-})
-
-test('nothing is flagged without a gate trigger, a 미확인 kind, or a named row (#1974)', () => {
-  for (const text of [
-    '서비스 추가는 끝났습니다.\n근거: 미확인 — probe 간격',
-    '빌드가 통과했습니다. probe 확인은 아직입니다.\n근거: 미확인 — probe',
-    '서비스 추가를 권합니다.\n근거: 코드 읽기만 — probe row is recorded unmeasured in the issue',
-    '서비스 추가를 권합니다.\n근거: 운영 데이터 — probe 5회, control과 다름',
-    '서비스 추가를 권합니다.\n근거: 미확인 — 가격 정책',
-    '카드 추가 문구 정리를 권합니다.\n근거: 미확인 — 이력 미확인',
-  ]) assert.equal(classify(text).stepZero, false, text)
-})
-
-test('the hook re-prompts once with the Step-0 text, and the audit note counts it', () => {
-  const r = runHook({ last_assistant_message: ADD_UNMEASURED })
-  const out = JSON.parse(r.stdout)
-  assert.match(out.hookSpecificOutput.additionalContext, /service-step0\.mjs measure/)
-  assert.doesNotMatch(out.hookSpecificOutput.additionalContext, /carries no `근거:` line/)
-  assert.deepEqual(r.audit.map((e) => e.decision), ['warn'])
-  assert.match(r.audit[0].note, /stepzero=1/)
-  assert.equal(runHook({ stop_hook_active: true, last_assistant_message: ADD_UNMEASURED }).stdout, '')
+test('a 미확인 line naming a Step-0 row gets the admitted re-prompt, not a Step-0 text (#1974 trial rule)', () => {
+  const text = '서비스 추가를 권합니다.\n근거: 미확인 — probe 측정 안 함'
+  const r = runHook({ last_assistant_message: text })
+  assert.equal(JSON.parse(r.stdout).hookSpecificOutput.additionalContext, ADMITTED_FEEDBACK)
+  assert.doesNotMatch(r.audit[0].note, /stepzero/)
 })
 
 test('a gated message resting on a measured row passes clean', () => {
@@ -194,13 +162,6 @@ test('a clean strong line and a 코드 읽기만 line are not flagged, whatever 
     '근거: 코드 읽기만 — alerts.ts:689, 런타임은 미확인',
     '근거: KV 기록 18건, 나머지는 추정',
   ]) assert.equal(classify(`${PROPOSAL}\n${line}`).admitted, false, line)
-})
-
-test('a missing line and a Step-0 row keep their own re-prompt over the admitted one (#2080)', () => {
-  assert.equal(classify(PROPOSAL).admitted, false)
-  const c = classify(`${ADD_UNMEASURED}\n${STRONG_ADMITS[0]}`)
-  assert.equal(c.stepZero, true)
-  assert.equal(c.admitted, false)
 })
 
 test('the hook re-prompts once with the admitted-gap text, and the re-fire logs whether the line is still there (#2080)', () => {
@@ -326,16 +287,6 @@ test('an admitted gap keeps its own text when the same message is also stacked (
   assert.match(out.hookSpecificOutput.additionalContext, /check it now/)
   assert.notEqual(out.hookSpecificOutput.additionalContext, STACKED_FEEDBACK)
   assert.match(r.audit[0].note, /admitted=1 stacked=1/)
-})
-
-test('a Step-0 gap keeps its own text when the same message is also stacked (#2102)', () => {
-  const text = `이 서비스 추가를 권합니다.\n${prose(6)}\n근거: 미확인 — uptime 소스 확인 안 함\n${EV[1]}`
-  const c = classify(text)
-  assert.equal(c.stacked, true)
-  assert.equal(c.stepZero, true)
-  const r = runHook({ last_assistant_message: text })
-  assert.equal(JSON.parse(r.stdout).hookSpecificOutput.additionalContext, STEP0_FEEDBACK)
-  assert.match(r.audit[0].note, /stepzero=1 admitted=0 stacked=1/)
 })
 
 test('npm run hook-audit counts a stacked re-prompt on its own line, not as a missing 근거: line (#2102)', () => {
