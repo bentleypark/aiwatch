@@ -164,7 +164,11 @@ Heed both; they exist precisely because a prose rule gets only probabilistic com
      「분해」 (use 「지표별 변화 / 내역」); *N-month window* → **not** 「N개월 창」 (use 「최근 N개월간」);
      *read X as Y* → 「Y로 **해석하다**」 not 「Y로 읽다」; *binary up/down status page* → 「단순 가동/중단만
      표시하는」 not 「이진(up/down)」; an *unnecessary* loanword where an established Korean term exists —
-     e.g. 「스택」 **when it means a product family** (not a genuine tech-stack reference) → 「제품군」. Do NOT
+     e.g. 「스택」 **when it means a product family** (not a genuine tech-stack reference) → 「제품군」;
+     two actions chained with a connective ending the way the EN chains them — 「내려 2위이고」 → two
+     sentences, 「내려갔습니다. 2위입니다」; 「~에 대한」 — 「모델 하나에 대한 항목」 → 「모델 하나를 다룬 항목」;
+     one verb stem twice in a sentence — 「이어진 … 이어지면서」; official-document register —
+     「참고하시기 바랍니다」 → 「참고하세요」. Do NOT
      nativize deliberate technical terms (MTTR, p75, granularity) — those stay. Match the register/tone of
      prior months' KO `<details>` blocks — but the calque-avoidance above wins if a prior month itself reads translated.
      **Run the drift check rather than recalling the established wording** (aiwatch-reports#115).
@@ -182,8 +186,9 @@ Heed both; they exist precisely because a prose rule gets only probabilistic com
      count.** Spawn a `general-purpose` subagent (NOT `review-findings-only` — it is barred from
      supplying the `수정안` column), give it ONLY the text of every KO `<details>` block this report carries
      (markup stripped) plus the calque rules above, and ask for a numbered list of `구절 — 문제 — 수정안`.
-     YOU triage which to apply; the reviewer never edits the file. Re-run it when a later step changes
-     the KO.
+     Tell it that metric names, grade names, service names and section names are deliberate and are not
+     calques. YOU triage which to apply; the reviewer never edits the file.
+   - **Run that reviewer again after ANY later edit to a KO block.**
    - **Claims discipline — hedge, and don't re-teach a standing caveat every month.** (1) *Don't overclaim
      causation.* A reporting artifact doesn't disprove a real problem — say a high per-model count
      **overstates the disruption**, NOT that it is *"not instability" / "not availability loss"* (correlation
