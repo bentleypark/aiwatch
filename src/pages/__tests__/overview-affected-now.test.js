@@ -91,10 +91,41 @@ describe('#1959 the banner and the list are one block', () => {
     expect(summaryOf(await rootOf(['claude'], down))).toBe('🔴 Down 1')
   })
 
-  it('holds the fallback line and every entry in one container', async () => {
+  it('holds every entry in one container', async () => {
     const root = await rootOf(ALL)
-    expect(root.textContent).toContain('Suggested fallback:')
     expect(root.querySelectorAll('[data-testid="affected-entry"]').length).toBe(3)
+  })
+
+  it('#2184 — puts each fallback inside the card of the service it replaces', async () => {
+    const root = await rootOf(ALL)
+    const cards = [...root.querySelectorAll('[data-testid="affected-entry"]')]
+    const fallbackOf = (title) => cards.find((c) => c.textContent.includes(title)).querySelector('[data-testid="affected-fallback"]')
+    expect(fallbackOf('OpenAI latency').textContent.startsWith(en['overview.banner.fallback'])).toBe(true)
+    expect(fallbackOf('OpenAI latency').textContent).toContain('Cohere API')
+    expect(fallbackOf('Anthropic outage').textContent).toContain('Cohere API')
+    expect(fallbackOf('ChatGPT image errors')).toBeNull()
+    const lines = [...root.querySelectorAll('[data-testid="affected-fallback"]')]
+    expect(lines.length).toBe(2)
+    for (const line of lines) expect(line.closest('[data-testid="affected-entry"]')).not.toBeNull()
+  })
+
+  it('#2184 — states the outbound note once, after the cards', async () => {
+    const root = await rootOf(ALL)
+    const text = root.textContent
+    const note = en['overview.banner.outboundNote']
+    expect(text.split(note).length - 1).toBe(1)
+    expect(text.indexOf(note)).toBeGreaterThan(text.lastIndexOf('Cohere API'))
+  })
+
+  it('#2184 — states no outbound note when no card has a fallback', async () => {
+    const root = await rootOf(['chatgpt'], [SERVICES[1]])
+    expect(root.querySelector('[data-testid="affected-fallback"]')).toBeNull()
+    expect(root.textContent).not.toContain(en['overview.banner.outboundNote'])
+  })
+
+  it('#2184 — gives the open-incident section no fallback', async () => {
+    const open = (await rootOf(ALL_WITH_QUIET, WITH_QUIET)).querySelector('[data-testid="affected-open"]')
+    expect(open.querySelector('[data-testid="affected-fallback"]')).toBeNull()
   })
 
   it('keeps the subscribe row and the open-incident section inside it', async () => {
@@ -108,7 +139,7 @@ describe('#1959 the banner and the list are one block', () => {
     const root = await rootOf(ALL_WITH_QUIET, WITH_QUIET)
     const text = root.textContent
     const order = ['Affected now', '🔴 Down 1',
-      en['slack.install.cta'], en['rss.copy.subscribe'], en['overview.banner.regionSwitch'], 'Suggested fallback:', root.querySelector('[data-testid="affected-entry"]').textContent.slice(0, 20),
+      en['slack.install.cta'], en['rss.copy.subscribe'], en['overview.banner.regionSwitch'], root.querySelector('[data-testid="affected-entry"]').textContent.slice(0, 20),
       en['overview.affected.open']]
     const at = order.map((needle) => text.indexOf(needle))
     order.forEach((needle, i) => expect(at[i], `${needle} is missing`).toBeGreaterThan(-1))
@@ -144,6 +175,22 @@ describe('#1959 clicking a member', () => {
     await act(async () => { member.click() })
     expect(trackEvent).toHaveBeenCalledWith('select_service', { service_id: 'chatgpt', location: 'affected_now' })
     expect(setPage).toHaveBeenCalledWith({ name: 'service', serviceId: 'chatgpt' })
+    await act(async () => { root.unmount() })
+    container.remove()
+  })
+})
+
+describe('#2184 clicking a card fallback', () => {
+  it('fires fallback_click and opens the alternative', async () => {
+    const Overview = await setup(ALL, SERVICES, 'en')
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    await act(async () => { root.render(createElement(Overview)) })
+    const name = [...container.querySelectorAll('[data-testid="affected-fallback"] span.cursor-pointer')].find((s) => s.textContent.startsWith('Cohere API'))
+    await act(async () => { name.click() })
+    expect(trackEvent).toHaveBeenCalledWith('fallback_click', { from_service: 'banner', to_service: 'cohere', location: 'action_banner' })
+    expect(setPage).toHaveBeenCalledWith({ name: 'service', serviceId: 'cohere' })
     await act(async () => { root.unmount() })
     container.remove()
   })

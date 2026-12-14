@@ -1,6 +1,7 @@
 // #1959 — the Overview "Affected now" block: affected services ordered by incident start, grouped
 // by shared incident id.
 import { displayStatusOf, isDisplayAffected, groupWorstStatus } from './statusDisplay.js'
+import { getGroupedFallbacksExcludingRegionSwitchable } from './constants.js'
 
 const STATUS_PRIORITY = { down: 0, degraded: 1, partial: 2, operational: 3, unknown: 4 }
 
@@ -57,6 +58,11 @@ export function hasPopoverApi(proto = globalThis.HTMLElement?.prototype) {
  */
 export function buildAffectedEntries(services) {
   return groupIntoEntries((services ?? []).filter(isDisplayAffected))
+}
+
+/** #2184 — the fallback groups for one entry, from its own members. */
+export function entryFallbackGroups(entry, services) {
+  return getGroupedFallbacksExcludingRegionSwitchable(entry.members, services)
 }
 
 /** #2082 — the operational services that still carry a dated open incident, in the same entry shape. */

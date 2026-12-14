@@ -286,7 +286,7 @@ test.describe('Overview page', () => {
     const mkDegraded = (id, name, provider) => ({
       id, category: 'api', name, provider, status: 'degraded', latency: 150, uptime30d: 99.5,
       calendarDays: 30,
-      incidents: [{ id: `${id}-inc`, title: `${name} elevated errors`, status: 'investigating',
+      incidents: [{ id: 'shared-inc', title: 'Elevated errors', status: 'investigating',
         impact: 'major', startedAt: new Date(Date.now() - 60_000).toISOString(), duration: null, timeline: [] }],
     })
     const multiTierMock = { json: {
@@ -311,7 +311,7 @@ test.describe('Overview page', () => {
     // `api` and are precisely what produced the pre-fix `key='api'` collision. Two groups in
     // *different* categories wouldn't trigger the bug, so a generic " · " separator count isn't
     // strong enough. If the fixture or tier mapping changes so only one group renders, these fail.
-    const banner = page.locator('main .rounded-lg').filter({ hasText: /Suggested fallback|대체 추천/ }).first()
+    const banner = page.locator('[data-testid="affected-fallback"]').first()
     await expect(banner).toBeVisible({ timeout: 5000 })
     const bannerText = (await banner.textContent()) ?? ''
     expect(bannerText, 'fixture no longer renders LLM-tier fallback group; bug path not exercised').toMatch(/LLM →/)

@@ -12,7 +12,7 @@ import { useSettings } from '../hooks/useSettings'
 import { trackEvent } from '../utils/analytics'
 import { isUnreliableUptime, noOfficialUptime } from '../utils/serviceReliability'
 import { buildRecoveredRows, recoveredDetailText } from '../utils/recoveredGrouping'
-import { SCORE_BG_CLASS, SCORE_BADGE_CLASS, SERVICE_CATEGORIES, RANKABLE_CATEGORY_KEYS, getGroupedFallbacksExcludingRegionSwitchable, ALL_SERVICES_FEED_URL, outboundReferralUrl, sendReferralBeacon } from '../utils/constants'
+import { SCORE_BG_CLASS, SCORE_BADGE_CLASS, SERVICE_CATEGORIES, RANKABLE_CATEGORY_KEYS, ALL_SERVICES_FEED_URL, outboundReferralUrl, sendReferralBeacon } from '../utils/constants'
 import RssCopyIcon from '../components/RssCopyIcon'
 import SlackInstallLink from '../components/SlackInstallLink'
 import { regionStatusOf } from '../utils/regionStatus'
@@ -30,7 +30,7 @@ import { showRecoveredChip } from '../utils/liveIncident'
 import { rankedByLatency } from '../utils/latencyRanking'
 import { latencyCardState, overviewLatencyCell, latestProbeData } from '../utils/latencyCard'
 import { mergeReferenceRows, openReferenceRows } from '../utils/referenceIncidents'
-import { buildAffectedEntries, buildOpenIncidentEntries, hasPopoverApi, isEntryExpandable, issueSort, otherOpenIncidentsOf } from '../utils/affectedServices'
+import { buildAffectedEntries, buildOpenIncidentEntries, entryFallbackGroups, hasPopoverApi, isEntryExpandable, issueSort, otherOpenIncidentsOf } from '../utils/affectedServices'
 import { sharedUpstreamGroups } from '../../worker/src/shared-upstream'
 import { rowHighlight } from '../utils/rowHighlight'
 import { formatMaintenanceRange, maintenancePhaseKey, maintenanceWindowsOf } from '../utils/maintenance'
@@ -524,9 +524,55 @@ export function IncidentItem({ incident, lang, t, hideStatus = false, onInset = 
   )
 }
 
+// #2184 — one entry's fallback row, inside its card. #842 — each alternative's name is followed by a
+// compact "Open ↗" pill: name → ServiceDetails (internal); pill → provider site (outbound).
+function FallbackLine({ groups, setPage, t }) {
+  if (groups.length === 0) return null
+  return (
+    <div className="mono text-[11px] text-[var(--text2)]" data-testid="affected-fallback" style={{ marginTop: '6px' }}>
+      <span>{t('overview.banner.fallback')}</span>
+      {groups.map((grp, gi) => (
+        <span key={`${grp.category}:${grp.label}`}>
+          {gi > 0 && ' · '}
+          {' '}<span className="text-[var(--text2)]">{grp.label} → </span>
+          {grp.items.map((f, fi) => {
+            const outUrl = outboundReferralUrl(f.id)
+            return (
+              // #903 — the ', ' separator lives OUTSIDE the nowrap item span so a line
+              // break can occur BETWEEN alternatives (else two glued items overflow the
+              // banner on mobile, clipping the trailing "Open ↗" pill). Intra-item nowrap
+              // still keeps each name+pill together.
+              <Fragment key={f.id}>
+                {fi > 0 && ', '}
+                <span style={{ whiteSpace: 'nowrap' }}>
+                  <span
+                    className="text-[var(--green)] hover:underline cursor-pointer"
+                    onClick={() => { trackEvent('fallback_click', { from_service: 'banner', to_service: f.id, location: 'action_banner' }); setPage({ name: 'service', serviceId: f.id }) }}
+                  >
+                    {f.name}{f.aiwatchScore != null ? ` (${f.aiwatchScore})` : ''}
+                  </span>
+                  {outUrl && (
+                    <a
+                      href={outUrl} target="_blank" rel="nofollow noopener noreferrer"
+                      className="text-[9px] rounded-sm border border-[var(--green)] text-[var(--green)] hover:bg-[var(--green)] hover:text-[var(--on-accent)] no-underline"
+                      style={{ marginLeft: '4px', padding: '0 4px', verticalAlign: 'middle', lineHeight: '1.4' }}
+                      onClick={() => { trackEvent('outbound_fallback_click', { from_service: 'banner', to_service: f.id, location: 'action_banner' }); sendReferralBeacon('', f.id) }}
+                      aria-label={`Open ${f.name} (opens provider site)`}
+                    >{t('overview.banner.openAlt')}</a>
+                  )}
+                </span>
+              </Fragment>
+            )
+          })}
+        </span>
+      ))}
+    </div>
+  )
+}
+
 // #1959 — the services affected right now, across every category: one entry per shared live incident,
 // newest start first. The category grid below it is unchanged.
-function AffectedEntry({ entry, lang, t, onSelect }) {
+function AffectedEntry({ entry, lang, t, onSelect, fallbackGroups = [], setPage }) {
   const { incident, members } = entry
   const stateLabel = incident?.status === 'monitoring' ? t('overview.incidents.monitoring') : t('incidents.status.ongoing')
   const expandable = isEntryExpandable(entry)
@@ -599,6 +645,7 @@ function AffectedEntry({ entry, lang, t, onSelect }) {
           )
         })}
       </ul>
+      <FallbackLine groups={fallbackGroups} setPage={setPage} t={t} />
     </li>
   )
 }
@@ -752,11 +799,8 @@ export function ActionBanner({ services, setPage, t, lang }) {
     })
   }
 
-  // Per-category fallback groups (#445), EXCLUDING services that already have a region-switch
-  // recommendation (#641 — a region-specific outage is solved by the cheaper same-provider region
-  // switch shown above, so a cross-provider fallback alongside it is redundant noise). Per-service:
-  // an affected service without a region switch keeps its cross-service fallback. Helper is unit-tested.
-  const categoryGroups = getGroupedFallbacksExcludingRegionSwitchable(affected, services)
+  const fallbacksOf = new Map(entries.map((e) => [e.key, entryFallbackGroups(e, services)]))
+  const anyOutbound = [...fallbacksOf.values()].some((gs) => gs.some((g) => g.items.some((f) => outboundReferralUrl(f.id))))
   const sharedCauses = sharedUpstreamGroups(services)
 
   return (
@@ -837,61 +881,15 @@ export function ActionBanner({ services, setPage, t, lang }) {
           ))}
         </div>
       )}
-      {categoryGroups.length > 0 ? (
-        // #842 — inline fallback line (natural with the banner), but each alternative's name is
-        // followed by a compact "Open ↗" PILL button placed right after it (no wasted space-between
-        // gap, no heavy boxed area). Name → ServiceDetails (internal); pill → provider site (outbound).
-        <div className="mono text-[11px] text-[var(--text2)]" style={{ marginTop: '4px' }}>
-          <span>{t('overview.banner.fallback')}</span>
-          {categoryGroups.map((grp, gi) => (
-            <span key={`${grp.category}:${grp.label}`}>
-              {gi > 0 && ' · '}
-              {' '}<span className="text-[var(--text2)]">{grp.label} → </span>
-              {grp.items.map((f, fi) => {
-                const outUrl = outboundReferralUrl(f.id)
-                return (
-                  // #903 — the ', ' separator lives OUTSIDE the nowrap item span so a line
-                  // break can occur BETWEEN alternatives (else two glued items overflow the
-                  // banner on mobile, clipping the trailing "Open ↗" pill). Intra-item nowrap
-                  // still keeps each name+pill together.
-                  <Fragment key={f.id}>
-                    {fi > 0 && ', '}
-                    <span style={{ whiteSpace: 'nowrap' }}>
-                      <span
-                        className="text-[var(--green)] hover:underline cursor-pointer"
-                        onClick={() => { trackEvent('fallback_click', { from_service: 'banner', to_service: f.id, location: 'action_banner' }); setPage({ name: 'service', serviceId: f.id }) }}
-                      >
-                        {f.name}{f.aiwatchScore != null ? ` (${f.aiwatchScore})` : ''}
-                      </span>
-                      {outUrl && (
-                        <a
-                          href={outUrl} target="_blank" rel="nofollow noopener noreferrer"
-                          className="text-[9px] rounded-sm border border-[var(--green)] text-[var(--green)] hover:bg-[var(--green)] hover:text-[var(--on-accent)] no-underline"
-                          style={{ marginLeft: '4px', padding: '0 4px', verticalAlign: 'middle', lineHeight: '1.4' }}
-                          onClick={() => { trackEvent('outbound_fallback_click', { from_service: 'banner', to_service: f.id, location: 'action_banner' }); sendReferralBeacon('', f.id) }}
-                          aria-label={`Open ${f.name} (opens provider site)`}
-                        >{t('overview.banner.openAlt')}</a>
-                      )}
-                    </span>
-                  </Fragment>
-                )
-              })}
-            </span>
-          ))}
-          {categoryGroups.some(g => g.items.some(f => outboundReferralUrl(f.id))) && (
-            <div className="text-[10px] text-[var(--text2)]" style={{ marginTop: '3px', opacity: 0.8 }}>
-              {t('overview.banner.outboundNote')}
-            </div>
-          )}
-        </div>
-      ) : null}
-      {/* #641 — when there's no fallback recommendation we render nothing here (no
-          "No direct fallback available" claim — that's a subjective statement from our
-          own incomplete coverage). Region-switch above stays; it's a real alternative. */}
       {entries.length > 0 && (
         <ul role="list" className="grid grid-cols-1 lg:grid-cols-2" style={{ gap: '8px', marginTop: '10px' }}>
-          {entries.map((entry) => <AffectedEntry key={entry.key} entry={entry} lang={lang} t={t} onSelect={selectService} />)}
+          {entries.map((entry) => <AffectedEntry key={entry.key} entry={entry} lang={lang} t={t} onSelect={selectService} fallbackGroups={fallbacksOf.get(entry.key)} setPage={setPage} />)}
         </ul>
+      )}
+      {anyOutbound && (
+        <div className="mono text-[10px] text-[var(--text2)]" style={{ marginTop: '6px', opacity: 0.8 }}>
+          {t('overview.banner.outboundNote')}
+        </div>
       )}
       {openEntries.length > 0 && (
         <div data-testid="affected-open" style={{ marginTop: '10px' }}>

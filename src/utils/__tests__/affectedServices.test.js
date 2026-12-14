@@ -3,7 +3,7 @@
 // The fixtures run category order against start order, and include a pair that shares an incident id
 // outside any family (deepseek + deepseekapp) and a family pair with different ids (openai + chatgpt).
 import { describe, it, expect } from 'vitest'
-import { buildAffectedEntries, anchorIncidentOf, hasPopoverApi, isEntryExpandable, issueSort, otherOpenIncidentsOf } from '../affectedServices'
+import { buildAffectedEntries, entryFallbackGroups, anchorIncidentOf, hasPopoverApi, isEntryExpandable, issueSort, otherOpenIncidentsOf } from '../affectedServices'
 
 const H = 3_600_000
 const NOW = Date.parse('2026-11-11T12:00:00Z')
@@ -257,5 +257,39 @@ describe('hasPopoverApi (#2013)', () => {
     ['no prototype (server render)', undefined, false],
   ])('%s → %s', (_label, proto, expected) => {
     expect(hasPopoverApi(proto ?? null)).toBe(expected)
+  })
+})
+
+// #2184 — each Affected-now card recommends alternatives for its own members only.
+describe('entryFallbackGroups', () => {
+  const pool = [
+    svc('cohere', 'Cohere API', 'operational'),
+    svc('fishaudio', 'Fish Audio', 'operational'),
+    svc('turbopuffer', 'turbopuffer', 'operational'),
+  ]
+  const idsOf = (groups) => groups.flatMap((g) => g.items.map((f) => f.id))
+  const entryOf = (...members) => ({ key: 'k', incident: null, status: 'degraded', members })
+
+  it('answers each entry with its own members\' alternatives, not another entry\'s', () => {
+    const openai = svc('openai', 'OpenAI API', 'degraded', [inc('o', ago(H))])
+    const deepgram = svc('deepgram', 'Deepgram', 'degraded', [inc('d', ago(H))])
+    const services = [openai, deepgram, ...pool]
+    expect(idsOf(entryFallbackGroups(entryOf(openai), services))).toEqual(['cohere'])
+    expect(idsOf(entryFallbackGroups(entryOf(deepgram), services))).toEqual(['fishaudio'])
+  })
+
+  it('covers every affected member of a shared-incident entry', () => {
+    const openai = svc('openai', 'OpenAI API', 'degraded', [inc('shared', ago(H))])
+    const deepgram = svc('deepgram', 'Deepgram', 'degraded', [inc('shared', ago(H))])
+    const ids = idsOf(entryFallbackGroups(entryOf(openai, deepgram), [openai, deepgram, ...pool]))
+    expect(ids).toContain('cohere')
+    expect(ids).toContain('fishaudio')
+  })
+
+  it('leaves out a member that has a region switch', () => {
+    const regional = svc('pinecone', 'Pinecone', 'degraded', [{ ...inc('p', ago(H), 'investigating', '[AWS][us-east-1] 5xx errors on read'), componentNames: ['AWS us-east-1'] }])
+    const global = svc('pinecone', 'Pinecone', 'degraded', [inc('p', ago(H), 'investigating', 'Elevated errors')])
+    expect(entryFallbackGroups(entryOf(regional), [regional, ...pool])).toEqual([])
+    expect(idsOf(entryFallbackGroups(entryOf(global), [global, ...pool]))).toEqual(['turbopuffer'])
   })
 })
