@@ -128,6 +128,18 @@ describe('incidentsBeyondFeedDepth', () => {
     expect(incidentsBeyondFeedDepth(daysAgo(21), [repaired], [rec('oldest', 22)], CUTOFF)).toEqual([])
   })
 
+  it('keeps a record that started before the window but resolved inside it, without moving the Score (#2194)', () => {
+    const long = rec('long', 35, { resolvedAt: daysAgo(20) })
+    expect(incidentsBeyondFeedDepth(daysAgo(21), [], [long, rec('ended-before', 40, { resolvedAt: daysAgo(31) })], CUTOFF).map((i) => i.id)).toEqual(['long'])
+    vi.useFakeTimers({ now: NOW })
+    try {
+      const beyond = incidentsBeyondFeedDepth(daysAgo(21), [], [long], CUTOFF)
+      expect(scoreFor(svc([], { incidentsBeyondFeed: beyond }), undefined)).toEqual(scoreFor(svc([]), undefined))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('adds nothing without evidence that the feed is capped', () => {
     expect(incidentsBeyondFeedDepth(undefined, [], [rec('x', 25)], CUTOFF)).toEqual([])
   })
@@ -165,6 +177,16 @@ describe('attachRecordedIncidentHistory', () => {
     const services = [svc([live('a', 1)], { feedDepthStart: daysAgo(21), feedRowsBeforeDepth: ['sep-23'] })]
     await attachRecordedIncidentHistory(services, kvWith({ chatgpt: [rec('sep-25', 25), rec('sep-23', 27)] }, {}), NOW)
     expect(services[0].incidentsBeyondFeed?.map((i) => i.id)).toEqual(['sep-25'])
+  })
+
+  it('reads the archive of the month before the previous one, where a record that resolved inside the window started (#2194)', async () => {
+    const aug = rec('aug-31', 35, { resolvedAt: daysAgo(25) })
+    const kv = { get: vi.fn(async (key: string) => key === 'archive:monthly:2026-08'
+      ? JSON.stringify({ period: '2026-08', services: { chatgpt: { incidentList: [aug] } } })
+      : null) } as unknown as KVNamespace
+    const services = [svc([live('a', 1)], { feedDepthStart: daysAgo(21) })]
+    await attachRecordedIncidentHistory(services, kv, NOW)
+    expect(services[0].incidentsBeyondFeed?.map((i) => i.id)).toEqual(['aug-31'])
   })
 
   it('leaves a service whose feed is not capped without the field', async () => {

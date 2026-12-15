@@ -4683,7 +4683,7 @@ export function incidentsBeyondFeedDepth(feedDepthStart: string | undefined, liv
   const byId = new Map<string, Incident>()
   for (const entry of normalizeIncidentTimes(recorded)) {
     const startMs = Date.parse(entry.startedAt)
-    if (entry.resolvedAt == null || !(startMs >= cutoffMs && startMs < depthMs)) continue
+    if (entry.resolvedAt == null || !(Date.parse(entry.resolvedAt) >= cutoffMs && startMs < depthMs)) continue
     if (liveIds.has(entry.id)) continue
     byId.set(entry.id, recordedEntryToIncident(entry))
   }
@@ -4698,22 +4698,26 @@ function parseRetainedJson<T>(raw: string | null, key: string): T | null {
   }
 }
 
-/** The previous month's permanent archive and accumulator + the current month's accumulator — AIWatch's
- *  own incident record across the trailing 30 days. The previous accumulator (60d TTL) covers the hours
+/** The permanent archives of the two previous months, the previous month's accumulator and the current
+ *  month's accumulator — AIWatch's own incident record across the trailing 30 days, plus the month before
+ *  it (#2194 — a record sits in its start month). The previous accumulator (60d TTL) covers the hours
  *  after a rollover before that month's archive is built. */
-async function readRecordedIncidents(kv: KVNamespace, now: Date): Promise<{ previous: MonthlyArchive | null; previousAcc: MonthlyIncidents | null; current: MonthlyIncidents | null }> {
+async function readRecordedIncidents(kv: KVNamespace, now: Date): Promise<{ earlier: MonthlyArchive | null; previous: MonthlyArchive | null; previousAcc: MonthlyIncidents | null; current: MonthlyIncidents | null }> {
   const currentMonth = now.toISOString().slice(0, 7)
   const previousMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)).toISOString().slice(0, 7)
+  const earlierMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 2, 1)).toISOString().slice(0, 7)
   const read = (key: string) => kv.get(key).catch((err) => {
     console.warn(`[fetchAllServices] retained incident history read failed for ${key}:`, err instanceof Error ? err.message : err)
     return null
   })
-  const [previousRaw, previousAccRaw, currentRaw] = await Promise.all([
+  const [earlierRaw, previousRaw, previousAccRaw, currentRaw] = await Promise.all([
+    read(`archive:monthly:${earlierMonth}`),
     read(`archive:monthly:${previousMonth}`),
     read(`incidents:monthly:${previousMonth}`),
     read(`incidents:monthly:${currentMonth}`),
   ])
   return {
+    earlier: parseRetainedJson<MonthlyArchive>(earlierRaw, `archive:monthly:${earlierMonth}`),
     previous: parseRetainedJson<MonthlyArchive>(previousRaw, `archive:monthly:${previousMonth}`),
     previousAcc: parseRetainedJson<MonthlyIncidents>(previousAccRaw, `incidents:monthly:${previousMonth}`),
     current: parseRetainedJson<MonthlyIncidents>(currentRaw, `incidents:monthly:${currentMonth}`),
@@ -4722,6 +4726,7 @@ async function readRecordedIncidents(kv: KVNamespace, now: Date): Promise<{ prev
 
 function recordedFor(record: Awaited<ReturnType<typeof readRecordedIncidents>>, id: string): MonthlyIncidentEntry[] {
   return [
+    ...(record.earlier?.services[id]?.incidentList ?? []),
     ...(record.previous?.services[id]?.incidentList ?? []),
     ...(record.previousAcc?.services[id]?.incidents ?? []),
     ...(record.current?.services[id]?.incidents ?? []),

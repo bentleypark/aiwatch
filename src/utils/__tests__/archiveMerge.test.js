@@ -16,8 +16,16 @@ import {
 describe('archiveMonthsForPeriod', () => {
   it('fetches the window-spanning months for 7d/30d too (#587 — short-window services need backfill)', () => {
     const now = new Date('2026-05-09T12:00:00Z')
-    expect(archiveMonthsForPeriod(7, now)).toEqual(['2026-05'])             // current month only
-    expect(archiveMonthsForPeriod(30, now)).toEqual(['2026-04', '2026-05']) // prev + current
+    expect(archiveMonthsForPeriod(7, now)).toEqual(['2026-04', '2026-05'])
+    expect(archiveMonthsForPeriod(30, now)).toEqual(['2026-03', '2026-04', '2026-05'])
+  })
+
+  it('also fetches the month before the window, where an incident that resolved inside it started (#2194)', () => {
+    // 7d on 2026-12-08: the window starts 12-01; a record started 11-30 and resolved 12-01 sits in November.
+    const now = new Date('2026-12-08T12:00:00Z')
+    const inc = { status: 'resolved', startedAt: '2026-11-30T15:12:35Z', resolvedAt: '2026-12-01T16:29:05Z' }
+    expect(isWithinPeriod(inc, now.getTime() - 7 * 86_400_000)).toBe(true)
+    expect(archiveMonthsForPeriod(7, now)).toContain('2026-11')
   })
 
   it('returns empty only when there is no period (0/null = live-only, no fetch)', () => {
@@ -26,14 +34,20 @@ describe('archiveMonthsForPeriod', () => {
     expect(archiveMonthsForPeriod(null, now)).toEqual([])
   })
 
-  it('returns prev 3 months + current for 90d on 2026-05-09 (#587)', () => {
+  it('returns prev 4 months + current for 90d on 2026-05-09 (#587, #2194)', () => {
     const now = new Date('2026-05-09T12:00:00Z')
-    expect(archiveMonthsForPeriod(90, now)).toEqual(['2026-02', '2026-03', '2026-04', '2026-05'])
+    expect(archiveMonthsForPeriod(90, now)).toEqual(['2026-01', '2026-02', '2026-03', '2026-04', '2026-05'])
   })
 
-  it('crosses year boundary correctly (90d on 2026-02-15 → Nov/Dec/Jan/Feb)', () => {
+  it('crosses year boundary correctly (90d on 2026-02-15 → Oct/Nov/Dec/Jan/Feb)', () => {
     const now = new Date('2026-02-15T12:00:00Z')
-    expect(archiveMonthsForPeriod(90, now)).toEqual(['2025-11', '2025-12', '2026-01', '2026-02'])
+    expect(archiveMonthsForPeriod(90, now)).toEqual(['2025-10', '2025-11', '2025-12', '2026-01', '2026-02'])
+  })
+
+  it('keeps the current month at the cap: 90d on 2026-05-01 spans exactly MAX_ARCHIVE_MONTHS', () => {
+    const months = archiveMonthsForPeriod(90, new Date('2026-05-01T12:00:00Z'))
+    expect(months).toEqual(['2025-12', '2026-01', '2026-02', '2026-03', '2026-04', '2026-05'])
+    expect(months).toHaveLength(MAX_ARCHIVE_MONTHS)
   })
 
   it('INCLUDES the current month (#587 — partial archive backfills rolled-out incidents)', () => {
