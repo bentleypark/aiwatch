@@ -5,6 +5,7 @@
 // that window; this module is the client-side consumer.
 
 import { formatRecoveryMin } from './recovery'
+import { getLatestActivity } from './incidentSort'
 
 const DAY_MS = 86_400_000
 
@@ -63,7 +64,8 @@ export function archiveMonthsForPeriod(days, now = new Date()) {
  * Period-filter predicate for the Incidents list (#587). A genuinely LIVE ongoing incident is
  * always shown (the always-show exemption); a resolved incident — OR an archive-sourced
  * non-resolved entry whose accumulator `finalStatus` is frozen at 'investigating' (an RSS incident
- * that rolled out of the live feed before a resolved update was seen) — ages out by `startedAt`.
+ * that rolled out of the live feed before a resolved update was seen) — ages out by its latest
+ * activity (#2193).
  * Without the `!fromArchive` guard a stale archived 'ongoing' would pin to the TOP of the 90d list
  * (compareIncidents lifts ongoing first) for the 60-day accumulator TTL.
  *
@@ -74,7 +76,8 @@ export function archiveMonthsForPeriod(days, now = new Date()) {
 export function isWithinPeriod(inc, cutoff) {
   if (!cutoff) return true
   if (inc.status !== 'resolved' && !inc.fromArchive) return true // live ongoing — always shown
-  return new Date(inc.startedAt).getTime() >= cutoff
+  const at = inc.derived === 'status_history' ? new Date(inc.startedAt).getTime() : getLatestActivity(inc)
+  return at >= cutoff
 }
 
 /**

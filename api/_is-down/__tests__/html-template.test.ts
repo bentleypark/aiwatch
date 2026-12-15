@@ -2162,7 +2162,7 @@ describe('renderErrors — #887 error-message section', () => {
 })
 
 // #1614 — the live feed can stop short of 30 days (a capped incidents.json); the 30-day figures read
-// the same window the Score does: the live array plus `incidentsBeyondFeed`.
+// the live array plus `incidentsBeyondFeed`.
 describe('30-day figures include the records past the feed depth (#1614)', () => {
   const svc = mkService({
     incidents: [mkInc({ id: 'live', startedAt: daysAgo(2), status: 'resolved', duration: '30m' })],

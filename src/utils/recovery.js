@@ -1,4 +1,4 @@
-import { displayDuration } from './incidentSort'
+import { displayDuration, getLatestActivity } from './incidentSort'
 // #557 — recovery-time stats for the ServiceDetails "Recovery" card.
 //
 // The card used to show a plain MEAN of every resolved incident's duration over 7 days. On status
@@ -46,7 +46,7 @@ export function computeRecoveryStats(incidents, now = Date.now(), windowDays = 7
     // showed "—": three surfaces, three answers, one field. Mirrors `carriesRecoveryTime` in
     // `worker/src/score.ts`, which is the same question asked by the third consumer.
     .filter((i) => i.derived !== 'status_history')
-    .filter((i) => i.status === 'resolved' && i.duration && i.duration !== '0m' && new Date(i.startedAt).getTime() >= cutoff)
+    .filter((i) => i.status === 'resolved' && i.duration && i.duration !== '0m' && getLatestActivity(i) >= cutoff)
     .map((i) => parseDurationToMin(i.duration))
     .filter((m) => m > 0)
     .sort((a, b) => a - b)

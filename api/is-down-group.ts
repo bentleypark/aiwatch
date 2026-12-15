@@ -22,6 +22,7 @@ import { CONSENT_INIT_COMMENT, consentInitScript } from './_shared/consent-init'
 import { clarityInitScript } from './_shared/clarity'
 import { cookieBannerHtml } from './_shared/cookie-banner'
 import { getSEOContent } from './_is-down/seo-content'
+import { periodActivityMs, inRecencyWindow } from './_is-down/incident-grouping'
 import { ALERT_CTA_CSS, ERRORS_CSS, renderScheduledMaintenance, type ServiceData, INCIDENT_TIMELINE_CSS, RSS_ICON_SVG, REPORT_GUARD_CLIENT_JS, alertCopyClientJs, alertCtaTitle, averageRecoveryMinutes, displayDuration, formatRecoveryMinutes, renderErrorList, LAST_CHECKED_CLIENT_JS, LOCAL_TIME_CLIENT_JS, lastCheckedTime, localTimeTag, renderIncidentTimeline } from './_is-down/html-template'
 
 export const config = { runtime: 'edge' }
@@ -137,7 +138,7 @@ function safeJsonLd(data: unknown): string {
 
 function recentFamilySummary(incidents: FamilyIncident[]): FamilySummary {
   const cutoff = Date.now() - 30 * 86_400_000
-  const recent = incidents.filter((inc) => new Date(inc.startedAt).getTime() >= cutoff)
+  const recent = incidents.filter((inc) => inRecencyWindow(inc, cutoff))
   return { incidents: recent.length, averageRecoveryMinutes: averageRecoveryMinutes(recent) }
 }
 
@@ -382,8 +383,10 @@ function renderGroupPage(
   const historyMembers = members.filter((m) => !m.incidentSourceStale)
   const historyLinks = historyMembers.length === 0 ? '' : `
 <p class="ih-history">30-day history: ${historyMembers.map((m) => `<a ${historyLinkAttrs(esc(m.id), 'is_down_group_page')}>${esc(m.name)}</a>`).join(' &middot; ')}</p>`
+  const windowCutoff = Date.now() - RECENT_INCIDENTS_DAYS * 86_400_000
+  const hasOlderOpen = incidents.some((inc) => inc.status !== 'resolved' && inc.status !== 'monitoring' && !(periodActivityMs(inc) >= windowCutoff))
   const incidentSection = incidents.length > 0
-    ? `<h2>Recent Incidents <span class="incidents-window">(last ${RECENT_INCIDENTS_DAYS} days)</span></h2>
+    ? `<h2>Recent Incidents <span class="incidents-window">(last ${RECENT_INCIDENTS_DAYS} days${hasOlderOpen ? ' + still open' : ''})</span></h2>
 <ul class="incident-list">${incidents.map((inc) => `
     <li class="incident-row">
       <div class="incident-header">
@@ -933,13 +936,11 @@ export default async function handler(req: Request) {
             })
           }
           for (const inc of s?.incidents ?? []) {
-            // #1243 — the share card's `&i=` identity token: NEWEST unresolved, taken before the
-            // display filters below so a long-running outage still gets one. Ranking by date rather
+            // #1243 — the share card's `&i=` identity token: NEWEST unresolved. Ranking by date rather
             // than by encounter order matters because this loop runs in `family.members` declaration
             // order while `filterByComponentStatus` keeps a `monitoring` incident after that member's
             // badge recovers (worker/src/services.ts), so "first" would pick a `monitoring` tail.
-            // An unparseable date never wins, so the token can only name an incident the page could
-            // also display — same fail-closed posture as the filter below.
+            // An unparseable date never wins.
             if (inc.status !== 'resolved') {
               const ms = new Date(inc.startedAt).getTime()
               if (!Number.isNaN(ms) && ms > shareIncidentStartedMs) {
@@ -954,15 +955,10 @@ export default async function handler(req: Request) {
               allIncidentsById.set(inc.id, {
                 members: [{ name: memberName, slug }], title: inc.title, status: inc.status,
                 startedAt: inc.startedAt, resolvedAt: inc.resolvedAt, duration: inc.duration,
-                derived: inc.derived, derivedDay: inc.derivedDay,
+                derived: inc.derived, derivedDay: inc.derivedDay, timeline: inc.timeline,
               })
             }
-            // #1164 round-3 review (silent-failure-hunter) — `new Date(inc.startedAt).getTime()` is
-            // NaN for a missing/malformed date, and `NaN < cutoff` is always false — the old bare
-            // inequality let a garbage-dated incident fail OPEN (never filtered, kept forever) instead
-            // of failing safe. Reject NaN explicitly, same posture as the resolved-analysis window below.
-            const startedMs = new Date(inc.startedAt).getTime()
-            if (Number.isNaN(startedMs) || startedMs < cutoff) continue
+            if (!inRecencyWindow(inc, cutoff)) continue
             const existing = byIncidentId.get(inc.id)
             if (existing) {
               existing.members.push({ name: memberName, slug })
@@ -994,8 +990,7 @@ export default async function handler(req: Request) {
           const s = byId.get(id)
           if (s?.incidentSourceStale) continue
           for (const inc of s?.referenceIncidents ?? []) {
-            const startedMs = new Date(inc.startedAt).getTime()
-            if (Number.isNaN(startedMs) || startedMs < cutoff) continue
+            if (!inRecencyWindow(inc, cutoff)) continue
             if (byIncidentId.has(inc.id)) continue
             byIncidentId.set(inc.id, {
               component: (inc.componentNames ?? []).join(', '), members: [], title: inc.title, status: inc.status,
@@ -1015,7 +1010,7 @@ export default async function handler(req: Request) {
             const aOngoing = a.status === 'resolved' ? 0 : 1
             const bOngoing = b.status === 'resolved' ? 0 : 1
             if (aOngoing !== bOngoing) return bOngoing - aOngoing
-            return new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime()
+            return periodActivityMs(b) - periodActivityMs(a)
           })
           .slice(0, RECENT_INCIDENTS_MAX)
         summary = members.every((member) => !member.incidentSourceStale && member.status !== 'unknown')

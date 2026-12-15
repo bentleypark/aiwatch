@@ -378,9 +378,29 @@ describe('isWithinPeriod (#587 — age out stale archive ongoing)', () => {
     expect(isWithinPeriod({ status: 'ongoing', startedAt: fresh, fromArchive: true }, cutoff)).toBe(true)
   })
 
-  it('ages out resolved incidents by startedAt regardless of source (unchanged)', () => {
-    expect(isWithinPeriod({ status: 'resolved', startedAt: old, fromArchive: true }, cutoff)).toBe(false)
-    expect(isWithinPeriod({ status: 'resolved', startedAt: old, fromArchive: undefined }, cutoff)).toBe(false)
-    expect(isWithinPeriod({ status: 'resolved', startedAt: fresh, fromArchive: false }, cutoff)).toBe(true)
+  it('ages out resolved incidents whose resolution is before the cutoff, regardless of source', () => {
+    const oldResolved = '2026-03-02T00:00:00Z'
+    expect(isWithinPeriod({ status: 'resolved', startedAt: old, resolvedAt: oldResolved, fromArchive: true }, cutoff)).toBe(false)
+    expect(isWithinPeriod({ status: 'resolved', startedAt: old, resolvedAt: oldResolved, fromArchive: undefined }, cutoff)).toBe(false)
+    expect(isWithinPeriod({ status: 'resolved', startedAt: fresh, resolvedAt: fresh, fromArchive: false }, cutoff)).toBe(true)
+  })
+
+  it('keeps a long incident that started before the cutoff but resolved inside the window (#2193)', () => {
+    // Only resolvedAt differs between the two: the period axis is the latest activity, as the row shows.
+    expect(isWithinPeriod({ status: 'resolved', startedAt: old, resolvedAt: fresh }, cutoff)).toBe(true)
+    expect(isWithinPeriod({ status: 'resolved', startedAt: old, resolvedAt: '2026-06-09T00:00:00Z' }, cutoff)).toBe(false)
+    expect(isWithinPeriod({ status: 'resolved', startedAt: old, resolvedAt: fresh, fromArchive: true }, cutoff)).toBe(true)
+  })
+
+  it('judges a status_history day row by its day anchor, not its synthesized resolvedAt (#2193)', () => {
+    const dayRow = { status: 'resolved', derived: 'status_history', derivedDay: '2026-06-09', startedAt: '2026-06-09T12:00:00Z' }
+    expect(isWithinPeriod({ ...dayRow, resolvedAt: '2026-06-10T11:00:00Z' }, cutoff)).toBe(false)
+    expect(isWithinPeriod({ ...dayRow, resolvedAt: '2026-06-09T13:00:00Z' }, cutoff)).toBe(false)
+    expect(isWithinPeriod({ ...dayRow, derivedDay: '2026-06-11', startedAt: '2026-06-11T12:00:00Z', resolvedAt: '2026-06-11T13:00:00Z' }, cutoff)).toBe(true)
+  })
+
+  it('keeps a resolved live incident with no resolvedAt by its resolved timeline entry', () => {
+    const timeline = [{ stage: 'investigating', at: old }, { stage: 'resolved', at: fresh }]
+    expect(isWithinPeriod({ status: 'resolved', startedAt: old, timeline }, cutoff)).toBe(true)
   })
 })

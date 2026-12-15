@@ -1047,3 +1047,42 @@ describe('is-down handler — which live sections say they could not load (#1742
   })
 })
 
+
+describe('Recent Incidents window (#2193)', () => {
+  const base = { id: 'perplexity', name: 'Perplexity', provider: 'Perplexity', category: 'api', status: 'operational', latency: null, uptime30d: 99, lastChecked: new Date().toISOString(), components: [] }
+  const day = 86_400_000
+  const longOutage = (resolvedAgo: number) => ({
+    id: 'long', title: 'Third-party connectors unavailable', status: 'resolved', impact: 'minor',
+    startedAt: new Date(Date.now() - 10 * day).toISOString(), resolvedAt: new Date(Date.now() - resolvedAgo).toISOString(), duration: '240h', timeline: [],
+  })
+  const render = (incidents: unknown[]) => renderPage('perplexity', { ...base, incidents } as never, getSEOContent('perplexity')!, [], null)
+
+  it('lists an outage that started before the 7 days but resolved inside them', () => {
+    const html = render([longOutage(3_600_000)])
+    expect(html).toContain('Third-party connectors unavailable')
+    expect(html).not.toContain('No incidents in the last 7 days')
+  })
+
+  it('drops the same outage once its resolution is older than 7 days', () => {
+    expect(render([longOutage(8 * day)])).toContain('No incidents in the last 7 days')
+  })
+
+  it('counts in the 30-day summary what the 7-day list shows: started 35 days ago, resolved inside the window', () => {
+    const old = { ...longOutage(3_600_000), startedAt: new Date(Date.now() - 35 * day).toISOString() }
+    const html = render([old])
+    expect(html).toContain('Third-party connectors unavailable')
+    expect(html).toContain('it experienced 1 incident')
+    expect(html).not.toContain('zero incidents')
+    expect(html).toContain('1 incidents tracked (30d)')
+  })
+
+  it('counts an open incident that started before the 30 days', () => {
+    const open = { id: 'open30', title: 'Month-long degradation', status: 'investigating', impact: 'minor', duration: null, timeline: [], startedAt: new Date(Date.now() - 35 * day).toISOString() }
+    expect(render([open])).toContain('it experienced 1 incident')
+  })
+
+  it('CONTROL — a resolution older than 30 days is not counted', () => {
+    const old = { ...longOutage(31 * day), startedAt: new Date(Date.now() - 40 * day).toISOString() }
+    expect(render([old])).toContain('zero incidents')
+  })
+})
