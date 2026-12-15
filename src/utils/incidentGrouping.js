@@ -319,20 +319,21 @@ export function groupIncidents(incidents, options = {}) {
   }
 
   // Newest first by sortKey (ms epoch); tiebreak by original input index for stable ordering.
-  //
-  // #1292 — EXCEPT for two derived rows on the same day, which is decided before sortKey because
-  // sortKey is exactly what has no meaning there: they share one anchor, so it reduces to their
-  // sub-second downtime floats. This is the sort every page actually renders (`compareIncidents` runs
-  // before it, when it runs at all, and is overwritten here), so the rule has to live at this call or
-  // nowhere. See `compareDerivedSameDay`.
   rows.sort((a, b) => {
-    if (a.row.kind === 'single' && b.row.kind === 'single') {
-      const derivedOrder = compareDerivedSameDay(a.row.incident, b.row.incident)
-      if (derivedOrder !== null) return derivedOrder
-    }
     if (a.sortKey !== b.sortKey) return b.sortKey - a.sortKey
     return a.idx - b.idx
   })
+
+  // #1292 — a day's derived rows trade places among the slots they hold, by `compareDerivedSameDay`.
+  const daySlots = new Map()
+  rows.forEach(({ row }, slot) => {
+    if (row.kind !== 'single' || row.incident.derived !== 'status_history' || row.incident.derivedDay === undefined) return
+    daySlots.set(row.incident.derivedDay, [...(daySlots.get(row.incident.derivedDay) ?? []), slot])
+  })
+  for (const slots of daySlots.values()) {
+    const ordered = slots.map(slot => rows[slot]).sort((a, b) => compareDerivedSameDay(a.row.incident, b.row.incident))
+    slots.forEach((slot, i) => { rows[slot] = ordered[i] })
+  }
 
   return rows.map(r => r.row)
 }

@@ -152,7 +152,6 @@ describe('#2062 — the incident list is regrouped by the viewer\'s day', () => 
     }
   })
 
-  // The two records order by length and the flap by time: the three comparisons form a cycle.
   it.each(ZONES)('places a flap that ends between two same-day records as the dashboard does in %s', (zone) => {
     const day = iso(24).slice(0, 10)
     const record = (name: string, from: number, until: number) => incident(from, {
@@ -179,7 +178,6 @@ describe('#2062 — the incident list is regrouped by the viewer\'s day', () => 
     }
   })
 
-  // A record still down has no end, so it compares by name and the other two by length: a cycle.
   it.each(ZONES)('orders same-day records as the dashboard does when one has no end, in %s', (zone) => {
     const day = iso(24).slice(0, 10)
     const record = (name: string, minutes: number | null) => incident(36, {

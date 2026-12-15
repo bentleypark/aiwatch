@@ -70,25 +70,21 @@ export function derivedSpanMinutes(i: GroupingIncident): number | null {
 }
 
 /**
- * #1292 — two `status_history`-derived incidents on the SAME day: longest first, then resource name.
- *
- * They share one anchor (page-local noon), so `getLatestActivityMs` reduces to their sub-second
- * `downtime_duration` floats — an order nothing states and the reader cannot see. Returns `null` when
- * the rule does not apply, so the caller keeps its own axis.
+ * #1292 — `status_history`-derived incidents on the SAME day: a record with no end first, then longest
+ * first, then resource name.
  *
  * MIRROR of `compareDerivedSameDay` in `src/utils/incidentSort.js`; the Edge bundle cannot import from
  * `src/`. Pinned against the SPA copy by `src/utils/__tests__/derived-same-day-order.test.js`, which
  * drives BOTH through their real grouping pipelines.
  */
-function compareDerivedSameDay(
-  a: GroupingIncident,
-  b: GroupingIncident,
-): number | null {
-  if (a.derived !== 'status_history' || b.derived !== 'status_history') return null
-  if (a.derivedDay === undefined || a.derivedDay !== b.derivedDay) return null
+function compareDerivedSameDay(a: GroupingIncident, b: GroupingIncident): number {
   const aMin = derivedSpanMinutes(a)
   const bMin = derivedSpanMinutes(b)
-  if (aMin !== null && bMin !== null && aMin !== bMin) return bMin - aMin
+  if (aMin !== bMin) {
+    if (aMin === null) return -1
+    if (bMin === null) return 1
+    return bMin - aMin
+  }
   return (a.title ?? '').localeCompare(b.title ?? '')
 }
 
@@ -336,13 +332,19 @@ export function groupIncidents(
   }
 
   rows.sort((a, b) => {
-    if (a.row.kind === 'single' && b.row.kind === 'single') {
-      const derivedOrder = compareDerivedSameDay(a.row.incident, b.row.incident)
-      if (derivedOrder !== null) return derivedOrder
-    }
     if (a.sortKey !== b.sortKey) return b.sortKey - a.sortKey
     return a.idx - b.idx
   })
+
+  const daySlots = new Map<string, number[]>()
+  rows.forEach(({ row }, slot) => {
+    if (row.kind !== 'single' || row.incident.derived !== 'status_history' || row.incident.derivedDay === undefined) return
+    daySlots.set(row.incident.derivedDay, [...(daySlots.get(row.incident.derivedDay) ?? []), slot])
+  })
+  for (const slots of daySlots.values()) {
+    const ordered = slots.map((slot) => rows[slot]).sort((a, b) => compareDerivedSameDay((a.row as SingleRow).incident, (b.row as SingleRow).incident))
+    slots.forEach((slot, i) => { rows[slot] = ordered[i] })
+  }
 
   return rows.map((r) => r.row)
 }

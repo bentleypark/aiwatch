@@ -438,10 +438,15 @@ function pick(k){return b.units.map(function(u){return u[k]})}
 rows.push({title:b.title,index:b.units[0].index,active:Math.max.apply(null,pick('active')),tier:Math.min.apply(null,pick('tier')),day:null,items:pick('el')})});
 var units=rows.concat(plain,runs);
 function name(u){return u.el.querySelector('.incident-title').textContent}
-units.sort(function(a,b){
-if(a.day===null||a.day!==b.day)return b.active-a.active||a.index-b.index;
-if(a.span!==null&&b.span!==null&&a.span!==b.span)return b.span-a.span;
+units.sort(function(a,b){return b.active-a.active||a.index-b.index});
+var days={};
+units.forEach(function(u,i){if(u.day!==null)(days[u.day]=days[u.day]||[]).push(i)});
+Object.keys(days).forEach(function(d){
+var slots=days[d],own=slots.map(function(i){return units[i]});
+own.sort(function(a,b){
+if(a.span!==b.span){if(a.span===null)return -1;if(b.span===null)return 1;return b.span-a.span}
 return name(a).localeCompare(name(b))});
+slots.forEach(function(i,k){units[i]=own[k]})});
 units.sort(function(a,b){return a.tier-b.tier});
 var nodes=units.map(function(u){
 if(!u.items)return u.el;

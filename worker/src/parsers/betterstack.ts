@@ -1116,13 +1116,6 @@ export function parseBetterStackDowntimeIncidents(
   // Truncate by DAY, newest-first — never by row. See `MAX_SYNTHESIZED_INCIDENTS` for the measurement
   // that made this necessary. A whole day is kept or dropped together, so `affectedDays` can never be
   // halved by a page that simply has more resources than another.
-  //
-  // WITHIN a day every row shares one anchor, so `startedAt` ties and a bare date sort leaves the order
-  // to however the resources happened to appear in `included`. The is-down card renders this array's
-  // order directly, so that order is published: state it — longest first, then resource name, the same
-  // rule `compareIncidents` applies on the SPA (pinned by `derived-same-day-order.test.js`). Compared
-  // at the MINUTE each row displays, so two rows reading "11h 36m" fall to the name instead of being
-  // split by the sub-second float in `downtime_duration`.
   const spanMin = (i: Incident) =>
     displayedMinutes(Date.parse(i.resolvedAt ?? '') - Date.parse(i.startedAt))
   out.sort((a, b) =>
