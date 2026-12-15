@@ -343,7 +343,7 @@ export default function Incidents({ filters } = {}) {
   // Archive merge — see src/utils/archiveMerge.js + src/hooks/useMonthlyArchives.js.
   // Live /api/status only carries the upstream's last-N incidents (~5d for high-frequency
   // services like Mistral/Together), so the 90d filter without archive supplement
-  // overpromises by 4-18×. Months: prev 1-3 + the current month (#587 — its partial archive
+  // overpromises by 4-18×. Months include the current one (#587 — its partial archive
   // backfills current-month incidents that rolled out of the live feed before the 1st-of-month build).
   const archiveMonths = useMemo(() => archiveMonthsForPeriod(period), [period])
   const { archives } = useMonthlyArchives(archiveMonths)
