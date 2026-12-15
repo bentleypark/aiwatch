@@ -2,7 +2,7 @@
 
 import type { ServiceSEO } from './seo-content'
 import { SERVICE_ID_TO_SLUG, SLUG_TO_SERVICE, RELATED_SLUGS, outboundReferralUrl } from './slug-map'
-import { groupIncidents, getLatestActivityMs, derivedSpanMinutes, bucketKey, autoMonitorState, AUTO_MONITOR_STATES, GROUP_THRESHOLD, type GroupingIncident, type GroupRow, type SingleRow } from './incident-grouping'
+import { groupIncidents, getLatestActivityMs, inRecencyWindow, derivedSpanMinutes, bucketKey, autoMonitorState, AUTO_MONITOR_STATES, GROUP_THRESHOLD, type GroupingIncident, type GroupRow, type SingleRow } from './incident-grouping'
 import { compareGroupedRows, rowTier } from './incident-sort'
 import { buildShareUrl } from './share-url'
 // #482 — is-down uses HASH-based CSP (not nonce): it stays edge-cached (s-maxage=60), and the
@@ -1840,19 +1840,18 @@ export function renderIncidents(service: ServiceData | null): string {
   const cutoff = Date.now() - 7 * 86_400_000
   // MEMBERSHIP and the QUALIFIER use different cuts, deliberately.
   //
-  // Membership matches the dashboard's ServiceDetails filter exactly (`status !== 'resolved' ||
-  // inWindow`), because an unresolved incident is unresolved on both surfaces and the standing rule is
-  // that the dashboard and this page never answer differently about one incident. Narrowing it to
-  // `isLive` dropped an out-of-window `monitoring` incident here while ServiceDetails kept listing it
-  // — and this page's own header still cited it as "Last incident … (ongoing)" directly above "No
-  // incidents in the last 7 days".
+  // Membership matches the dashboard's ServiceDetails filter, because an unresolved incident is
+  // unresolved on both surfaces and the standing rule is that the dashboard and this page never
+  // answer differently about one incident. Narrowing it to `isLive` dropped an out-of-window
+  // `monitoring` incident here while ServiceDetails kept listing it — and this page's own header
+  // still cited it as "Last incident … (ongoing)" directly above "No incidents in the last 7 days".
   //
   // The QUALIFIER uses `isLive`, the cut `hasLiveIncident` and the AI card share: calling a `monitoring`
   // incident "still open" in the heading would contradict the card above, which heads that same
   // incident "Post-Incident Analysis".
   const isLive = (inc: { status?: string }) => inc.status !== 'resolved' && inc.status !== 'monitoring'
   const inWindow = (inc: { startedAt: string }) => new Date(inc.startedAt).getTime() >= cutoff
-  const recent = incidents.filter((inc) => inc.status !== 'resolved' || inWindow(inc)) as GroupingIncident[]
+  const recent = incidents.filter((inc) => inRecencyWindow(inc, cutoff)) as GroupingIncident[]
   const hasOlderOpen = recent.some((inc) => isLive(inc) && !inWindow(inc))
   const headingWith = (qualifier: string) => `<h2>Recent Incidents <span class="mono" style="font-size:12px;color:#8b949e;font-weight:400;margin-left:8px">&middot; Last 7 days${qualifier}</span></h2>`
   const heading = headingWith(hasOlderOpen ? ' + still open' : '')
@@ -1904,12 +1903,12 @@ ${historyLink}`
 ${historyLink}`
 }
 
-/** #1614 — the trailing 30 days the live Score reads: the live array plus the records older than the
- *  capped feed reaches. */
+/** #1614 — the trailing 30 days: the live array plus the records older than the capped feed reaches.
+ *  #2193 — membership is `inRecencyWindow`, the rule the 7-day list on the same page uses. */
 export function incidentsWithin30d(service: ServiceData): ServiceData['incidents'] {
   const cutoff = Date.now() - 30 * 86_400_000
   const all = [...(Array.isArray(service.incidents) ? service.incidents : []), ...(service.incidentsBeyondFeed ?? [])]
-  return all.filter((i) => new Date(i.startedAt).getTime() >= cutoff)
+  return all.filter((i) => inRecencyWindow(i, cutoff))
 }
 
 function buildDataSummary(service: ServiceData | null, displayName: string): string {

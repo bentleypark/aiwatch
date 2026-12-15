@@ -16,6 +16,7 @@ import { buildCalendarFromIncidents, calendarDaysOf, incidentsOnOperationalDays 
 import { groupIncidents } from '../utils/incidentGrouping'
 import { buildBadgeMarkdown } from '../utils/badge'
 import { compareGroupedRows, dominantGroupStatus, incidentDurationText, incidentDisplayStatus } from '../utils/incidentSort'
+import { isWithinPeriod } from '../utils/archiveMerge'
 import { SCORE_TEXT_CLASS, feedUrlOf, NO_SERVICES } from '../utils/constants'
 import { computeRecoveryStats, formatRecoveryMinShown } from '../utils/recovery'
 import { groupRangeText, groupBadgeText, hidesEntryStatus } from '../utils/groupLabels'
@@ -822,9 +823,7 @@ export default function ServiceDetails({ serviceId }) {
   const latestProbe = latestProbeData(probe24h)
   const latencyCard = latencyCardState(service, probeServiceIds, latestProbe, services)
   const cutoff7d = Date.now() - 7 * 86_400_000
-  const recentIncidents = (service.incidents ?? []).filter(
-    (inc) => inc.status !== 'resolved' || new Date(inc.startedAt).getTime() >= cutoff7d
-  )
+  const recentIncidents = (service.incidents ?? []).filter((inc) => isWithinPeriod(inc, cutoff7d))
   // #581 — an unresolved incident has no recovery time yet (computeRecoveryStats counts only
   // resolved ones), so the Recovery card's value is '—'. Distinguish that from "no incidents":
   // when an incident is ongoing, the sub must say so, not falsely claim "No incidents in 7 days"

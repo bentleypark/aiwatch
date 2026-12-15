@@ -1402,8 +1402,6 @@ describe('is-down-group.ts — public share bar carries the OG pin + UTM (#1243)
     expect(html).not.toContain(encodeURIComponent('&i='))
   })
 
-  // The token is taken from the RAW worker payload, before the 7-day display window prunes the
-  // incident list — deriving it from the rendered list would drop the token for a long-running outage.
   it('still emits &i= for an ongoing incident older than the 7-day display window', async () => {
     const ancient: MockIncident = {
       id: 'long-running', title: 'Sustained degradation', status: 'monitoring',
@@ -1412,8 +1410,8 @@ describe('is-down-group.ts — public share bar carries the OG pin + UTM (#1243)
     fetchMock = spyFetchAsWorker().mockResolvedValueOnce(degradedFamily([ancient]))
     const html = await (await handler(makeReq('claude'))).text()
     expect(html).toContain(encodeURIComponent('&i=long-running'))
-    // The incident itself is correctly absent from the rendered list — only the token outlives the window.
-    expect(html).toContain('No incidents reported')
+    // #2193 — an open incident is listed whatever its start date, as on the single-service page.
+    expect(html).toContain('Sustained degradation')
   })
 
   // The INBOUND `?e=`/`?i=` a visitor arrived on pins THIS page's card; it must never leak into the
@@ -1834,9 +1832,6 @@ describe('is-down-group.ts — which incident becomes the card identity (#1243)'
     expect(html).not.toContain(encodeURIComponent('&i=garbage-date'))
   })
 
-  // The case above always supplies a well-dated sibling, so it cannot see the FIRST-candidate path: a
-  // seed that accepts anything lets a NaN-dated incident become the token, and the display filter then
-  // drops that same incident — a card identity naming something the page refuses to show.
   it('emits NO &i= when the only unresolved incident has an unparseable date', async () => {
     fetchMock = spyFetchAsWorker().mockResolvedValueOnce(statusResponse([
       { id: 'claude', name: 'Claude API', status: 'degraded', incidents: [
@@ -1848,8 +1843,8 @@ describe('is-down-group.ts — which incident becomes the card identity (#1243)'
     const html = await (await handler(makeReq('claude'))).text()
     expect(html).toContain(encodeURIComponent('?e=degraded'))
     expect(html).not.toContain(encodeURIComponent('&i='))
-    // Confirms the two paths agree: the incident the token declined is also absent from the page.
-    expect(html).toContain('No incidents reported')
+    // #2193 — still listed while open, as on the single-service page; only the share token declines it.
+    expect(html).toContain('<span class="incident-title">Malformed</span>')
   })
 
   // The inbound-pin case in the block above uses an OPERATIONAL family, where buildShareUrl early-returns
@@ -2272,7 +2267,6 @@ describe('is-down-group.ts — 30-day history links (#1612)', () => {
   })
 })
 
-// #1614 — the family 30-day summary reads the same window the members' Scores do.
 describe('is-down-group.ts — 30-day summary includes records past the feed depth (#1614)', () => {
   it('counts a member incident that only incidentsBeyondFeed carries', async () => {
     const ago = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString()
@@ -2336,6 +2330,24 @@ describe('is-down-group.ts — reference components (#1669)', () => {
     spyFetchAsWorker().mockResolvedValueOnce(statusResponse(svcs as never))
     const html = await (await handler(makeReq('claude'))).text()
     expect(html).not.toContain('Old console outage')
+  })
+
+  it('keeps a reference incident that started before the 7 days but resolved inside them (#2193)', async () => {
+    const long = { ...consoleIncident, id: 'long-1', title: 'Long console outage', status: 'resolved', startedAt: hoursAgo(24 * 9), resolvedAt: hoursAgo(1) }
+    const svcs = services()
+    svcs[0].referenceIncidents = [long]
+    spyFetchAsWorker().mockResolvedValueOnce(statusResponse(svcs as never))
+    const html = await (await handler(makeReq('claude'))).text()
+    expect(html).toContain('Long console outage')
+  })
+
+  it('keeps an open reference incident that started before the 7 days (#2193)', async () => {
+    const open = { ...consoleIncident, id: 'open-1', title: 'Old open console incident', status: 'monitoring', startedAt: hoursAgo(24 * 9) }
+    const svcs = services()
+    svcs[0].referenceIncidents = [open]
+    spyFetchAsWorker().mockResolvedValueOnce(statusResponse(svcs as never))
+    const html = await (await handler(makeReq('claude'))).text()
+    expect(html).toContain('Old open console incident')
   })
 
   it('lists none for a member whose source is unreadable', async () => {
@@ -2471,5 +2483,95 @@ describe('is-down-group.ts — what it records when it degrades (#1250)', () => 
     const res = await handler(makeReq('claude'))
     expect(res.status).toBe(200)
     expect(alerts).toEqual([{ surface: 'is-down-group', slug: 'claude', reason: 'worker_http_502_served_copy' }])
+  })
+})
+
+describe('#2193 — group Recent Incidents window', () => {
+  const DAY = 86_400_000
+  const outage = (resolvedAgoMs: number): MockIncident => ({
+    id: 'long', title: 'Long connector outage', status: 'resolved', duration: '240h', timeline: [],
+    startedAt: new Date(Date.now() - 10 * DAY).toISOString(), resolvedAt: new Date(Date.now() - resolvedAgoMs).toISOString(),
+  })
+  const render = async (inc: MockIncident) => {
+    const fetchMock = spyFetchAsWorker().mockResolvedValueOnce(statusResponse([{ id: 'claude', name: 'Claude API', status: 'operational', incidents: [inc] }]))
+    try {
+      const html = await (await handler(makeReq('claude'))).text()
+      return html.slice(html.indexOf('<h2>Recent Incidents'))
+    } finally {
+      fetchMock.mockRestore()
+    }
+  }
+
+  it('lists an outage that started before the 7 days but resolved inside them', async () => {
+    expect(await render(outage(3_600_000))).toContain('Long connector outage')
+  })
+
+  it('CONTROL — drops it once the resolution is older than 7 days', async () => {
+    expect(await render(outage(8 * DAY))).not.toContain('Long connector outage')
+  })
+
+  it('counts it in the 30-day family summary even when it started 35 days ago', async () => {
+    const fetchMock = spyFetchAsWorker().mockResolvedValueOnce(statusResponse([
+      { id: 'claude', name: 'Claude API', status: 'operational', incidents: [{ ...outage(3_600_000), startedAt: new Date(Date.now() - 35 * DAY).toISOString() }] },
+      { id: 'claudeai', name: 'claude.ai', status: 'operational', incidents: [] },
+      { id: 'claudecode', name: 'Claude Code', status: 'operational', incidents: [] },
+    ]))
+    try {
+      const full = await (await handler(makeReq('claude'))).text()
+      expect(full).toContain('1 incident across monitored services')
+    } finally {
+      fetchMock.mockRestore()
+    }
+  })
+
+  const family = (incidents: MockIncident[]) => statusResponse([
+    { id: 'claude', name: 'Claude API', status: 'operational', incidents },
+    { id: 'claudeai', name: 'claude.ai', status: 'operational', incidents: [] },
+    { id: 'claudecode', name: 'Claude Code', status: 'operational', incidents: [] },
+  ])
+  const page = async (incidents: MockIncident[]) => {
+    const fetchMock = spyFetchAsWorker().mockResolvedValueOnce(family(incidents))
+    try { return await (await handler(makeReq('claude'))).text() } finally { fetchMock.mockRestore() }
+  }
+
+  it('counts in the 30-day summary an outage whose resolution is only in its timeline', async () => {
+    const html = await page([{
+      id: 'tl', title: 'Timeline-resolved outage', status: 'resolved', duration: null, resolvedAt: null,
+      startedAt: new Date(Date.now() - 35 * DAY).toISOString(),
+      timeline: [{ stage: 'resolved', text: null, at: new Date(Date.now() - DAY).toISOString() }],
+    }])
+    expect(html).toContain('Timeline-resolved outage')
+    expect(html).toContain('1 incident across monitored services')
+  })
+
+  it('heads the list "+ still open" when an open incident started before the 7 days, as the single page does', async () => {
+    const open = (status: MockIncident['status']): MockIncident => ({
+      id: 'o', title: 'Old open', status, duration: null, startedAt: new Date(Date.now() - 12 * DAY).toISOString(),
+      timeline: [{ stage: status, text: null, at: new Date(Date.now() - 3_600_000).toISOString() }],
+    })
+    expect(await page([open('investigating')])).toContain('(last 7 days + still open)')
+    expect(await page([open('monitoring')])).not.toContain('+ still open')
+    expect(await page([{ ...open('investigating'), startedAt: new Date(Date.now() - DAY).toISOString() }])).not.toContain('+ still open')
+  })
+
+  it('counts an open incident that started before the 30 days in the family summary', async () => {
+    const html = await page([{ id: 'o30', title: 'Month-long degradation', status: 'investigating', duration: null, startedAt: new Date(Date.now() - 35 * DAY).toISOString() }])
+    expect(html).toContain('1 incident across monitored services')
+  })
+
+  it('keeps it among the five newest by activity when five shorter incidents started after it', async () => {
+    const short = (i: number): MockIncident => ({
+      id: `s${i}`, title: `Short blip ${i}`, status: 'resolved', duration: '10m', timeline: [],
+      startedAt: new Date(Date.now() - (2 + i * 0.5) * DAY).toISOString(), resolvedAt: new Date(Date.now() - (2 + i * 0.5) * DAY + 600_000).toISOString(),
+    })
+    const fetchMock = spyFetchAsWorker().mockResolvedValueOnce(statusResponse([{ id: 'claude', name: 'Claude API', status: 'operational', incidents: [outage(3_600_000), ...[0, 1, 2, 3, 4].map(short)] }]))
+    try {
+      const html = await (await handler(makeReq('claude'))).text()
+      const list = html.slice(html.indexOf('<h2>Recent Incidents'))
+      expect(list).toContain('Long connector outage')
+      expect(list).not.toContain('Short blip 4')
+    } finally {
+      fetchMock.mockRestore()
+    }
   })
 })

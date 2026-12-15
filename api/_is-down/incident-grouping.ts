@@ -55,6 +55,22 @@ export function getLatestActivityMs(inc: { status: string; startedAt: string; re
   return new Date(inc.startedAt).getTime()
 }
 
+/** #2193 — the instant a closed incident is placed in a recency window by. Mirrors `isWithinPeriod`
+ *  (`src/utils/archiveMerge.js`) for a resolved incident (`period-window-parity.test.js`); a day row's
+ *  `resolvedAt` is synthesized, so it stays on its day. */
+export function periodActivityMs(inc: { status: string; startedAt: string; resolvedAt?: string | null; derived?: string; timeline?: Array<{ stage: string; at: string }> }): number {
+  if (inc.derived === 'status_history' || inc.status !== 'resolved') return new Date(inc.startedAt).getTime()
+  const tl = inc.timeline ?? []
+  const at = inc.resolvedAt ?? [...tl].reverse().find((t) => t.stage === 'resolved')?.at ?? tl[tl.length - 1]?.at ?? inc.startedAt
+  return new Date(at).getTime()
+}
+
+/** #2193 — whether an incident belongs to a trailing window: an open one always does, a closed one by
+ *  `periodActivityMs`. */
+export function inRecencyWindow(inc: Parameters<typeof periodActivityMs>[0], cutoff: number): boolean {
+  return inc.status !== 'resolved' || periodActivityMs(inc) >= cutoff
+}
+
 /** Whole minutes as DISPLAYED. Mirrors `formatDuration` (`worker/src/utils.ts`) and
  *  `displayedMinutes` (`src/utils/incidentSort.js`) — a comparator on a different rounding splits two
  *  rows that read identically and ties two that do not. */

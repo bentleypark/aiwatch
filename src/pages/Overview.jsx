@@ -19,6 +19,7 @@ import { regionStatusOf } from '../utils/regionStatus'
 import { buildCalendarFromIncidents, calendarDaysOf } from '../utils/calendar'
 import { groupBadgeText, hidesEntryStatus } from '../utils/groupLabels'
 import { compareIncidents, compareGroupedRows, getContextualTime, dominantGroupStatus, sumGroupDuration, formatDurationMs, incidentDurationText, incidentDisplayStatus } from '../utils/incidentSort'
+import { isWithinPeriod } from '../utils/archiveMerge'
 import { groupIncidents } from '../utils/incidentGrouping'
 import { incidentNote } from '../utils/incidentNote'
 import { formatTime, formatDate } from '../utils/time'
@@ -1037,7 +1038,7 @@ export default function Overview() {
   // incidents on the same local day into one group row, preventing them from filling the panel.
   const recentIncidents = groupIncidents(
     [...incMap.values()]
-      .filter((inc) => inc.status !== 'resolved' || new Date(inc.startedAt).getTime() >= sevenDaysAgo)
+      .filter((inc) => isWithinPeriod(inc, sevenDaysAgo))
       .sort(compareIncidents)
   ).sort(compareGroupedRows).slice(0, 5)
 
