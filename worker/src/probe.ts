@@ -25,6 +25,9 @@ export const PROBE_TARGETS: ProbeTarget[] = [
   { id: 'deepseek', url: 'https://api.deepseek.com/v1/models' },
   { id: 'kimi', url: 'https://api.moonshot.ai/v1/models' },                          // #989 — 401 (auth not required for RTT), TTFB ~0.14s
   { id: 'openrouter', url: 'https://openrouter.ai/api/v1/models' },
+  // #2197 — the gateway's own model list (no auth). From Workers 200 in 156-761 ms, where a garbage path and a GET on
+  // /chat/completions answer 405 in ~50 ms and the root 404 in ~20 ms.
+  { id: 'kilogateway', url: 'https://ai-gateway.kilo.ai/api/v1/models' },
   { id: 'stability', url: 'https://api.stability.ai/v1/engines/list' },
   { id: 'bfl', url: 'https://api.bfl.ai/v1/get_result' },                            // #756 — real API handler, 422 (missing id), no auth for RTT
   { id: 'assemblyai', url: 'https://api.assemblyai.com/v2/transcript' },

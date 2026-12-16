@@ -33,9 +33,18 @@ export const SUBSTITUTES: Record<string, readonly SubstituteGroup[]> = {
     { use: 'another LLM API', label: 'LLM', ids: GENERAL_LLM },
   ],
   openrouter: [
+    { use: 'the same models through another router', label: 'LLM Router', ids: ['kilogateway'],
+      evidence: [{ url: 'https://kilo.ai/docs/gateway', checked: '2026-12-16' }] },
     { use: 'closed models at their provider', label: 'LLM', ids: GENERAL_LLM },
     { use: 'open models at a host', label: 'LLM Hosting', ids: OPEN_MODEL_HOSTS,
       evidence: [{ url: 'https://openrouter.ai/api/v1/providers', checked: '2026-09-15' }] },
+  ],
+  kilogateway: [
+    { use: 'the same models through another router', label: 'LLM Router', ids: ['openrouter'],
+      evidence: [{ url: 'https://openrouter.ai/docs/quickstart', checked: '2026-12-16' }] },
+    { use: 'closed models at their provider', label: 'LLM', ids: GENERAL_LLM },
+    { use: 'open models at a host', label: 'LLM Hosting', ids: OPEN_MODEL_HOSTS,
+      evidence: [{ url: 'https://ai-gateway.kilo.ai/api/v1/models', checked: '2026-12-16' }] },
   ],
 }
 

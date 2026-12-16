@@ -1765,6 +1765,7 @@ describe('#1753 — listed services recommend their substitute lists', () => {
     svc('claude', 'Claude API', 90), svc('openai', 'OpenAI API', 85), svc('kimi', 'Kimi API', 97), svc('perplexity', 'Perplexity', 96),
     svc('voyageai', 'Voyage AI', 80), svc('jina', 'Jina AI', 75), svc('fishaudio', 'Fish Audio', 100),
   ]
+  const routers = { openrouter: svc('openrouter', 'OpenRouter', 66), kilogateway: svc('kilogateway', 'Kilo AI Gateway', 65) }
   const withDown = (...ids: string[]) => board.map((s) => (ids.includes(s.id) ? { ...s, status: 'down' } : s))
 
   it('DeepSeek recommends a host serving its models and a general LLM API, not the higher-scored hosts or vendors', () => {
@@ -1780,7 +1781,7 @@ describe('#1753 — listed services recommend their substitute lists', () => {
   })
 
   it('OpenRouter\'s flat list keeps one candidate from each use', () => {
-    expect(getFallbacks('openrouter', 'api', [down('openrouter', 'OpenRouter'), ...board]).map((f) => f.name)).toEqual(['Claude API', 'GroqCloud'])
+    expect(getFallbacks('openrouter', 'api', [down('openrouter', 'OpenRouter'), routers.kilogateway, ...board]).map((f) => f.name)).toEqual(['Kilo AI Gateway', 'Claude API', 'GroqCloud'])
   })
 
   it('a listed candidate with an active incident or a stale source is never recommended', () => {
@@ -1871,9 +1872,21 @@ describe('#1753 — listed services recommend their substitute lists', () => {
     expect(getGroupedFallbacks(['cohere'], [cohere, ...board])).toEqual([])
   })
 
-  it('OpenRouter recommends closed models at their provider and open models at a host, never a specialized tier', () => {
-    const groups = getGroupedFallbacks(['openrouter'], [down('openrouter', 'OpenRouter'), ...board])
-    expect(groups.map((g) => [g.label, g.fallbacks.map((f) => f.name)])).toEqual([['LLM', ['Claude API']], ['LLM Hosting', ['GroqCloud']]])
+  it('OpenRouter recommends another router, closed models at their provider and open models at a host, never a specialized tier', () => {
+    const groups = getGroupedFallbacks(['openrouter'], [down('openrouter', 'OpenRouter'), routers.kilogateway, ...board])
+    expect(groups.map((g) => [g.label, g.fallbacks.map((f) => f.name)])).toEqual([['LLM Router', ['Kilo AI Gateway']], ['LLM', ['Claude API']], ['LLM Hosting', ['GroqCloud']]])
+  })
+
+  it('#2197 Kilo AI Gateway recommends OpenRouter, closed models at their provider and open models at a host', () => {
+    const groups = getGroupedFallbacks(['kilogateway'], [down('kilogateway', 'Kilo AI Gateway'), routers.openrouter, ...board])
+    expect(groups.map((g) => [g.label, g.fallbacks.map((f) => f.name)])).toEqual([['LLM Router', ['OpenRouter']], ['LLM', ['Claude API']], ['LLM Hosting', ['GroqCloud']]])
+  })
+
+  it('#2197 with both routers down, neither is recommended for the other', () => {
+    const services = [down('openrouter', 'OpenRouter'), down('kilogateway', 'Kilo AI Gateway'), ...board]
+    const names = getGroupedFallbacks(['openrouter', 'kilogateway'], services).flatMap((g) => g.fallbacks.map((f) => f.name))
+    expect(names).not.toContain('OpenRouter')
+    expect(names).not.toContain('Kilo AI Gateway')
   })
 
   it('Together and OpenRouter down together share one LLM Hosting group, whichever comes first', () => {

@@ -317,6 +317,13 @@ export const MOCK_SERVICES = [
     history3m: [{ month: '2026-01', uptime: 99.85 }, { month: '2026-02', uptime: 99.70 }, { month: '2026-03', uptime: 99.89 }],
     incidents: [],
   },
+  {
+    id: 'kilogateway', category: 'api', name: 'Kilo AI Gateway', provider: 'Kilo', status: 'operational',
+    latency: null, uptime30d: null,
+    history30d: hist([]),
+    history3m: [],
+    incidents: [],
+  },
   // ── Inference / Infrastructure ──
   {
     id: 'huggingface', category: 'api', name: 'Hugging Face', provider: 'Hugging Face', status: 'degraded',

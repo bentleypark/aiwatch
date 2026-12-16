@@ -19,7 +19,7 @@
 
 | 데스크탑 | 모바일 |
 |---------|--------|
-| ![AIWatch 대시보드](docs/screenshot.png?v=7) | ![AIWatch 모바일](docs/screenshot-mobile.png?v=5) |
+| ![AIWatch 대시보드](docs/screenshot.png?v=8) | ![AIWatch 모바일](docs/screenshot-mobile.png?v=6) |
 
 **공유**
 [![X에 공유](https://img.shields.io/badge/Share-X-000000?logo=x&logoColor=white)](https://twitter.com/intent/tweet?text=AIWatch%20%E2%80%94%20AI%20%EC%84%9C%EB%B9%84%EC%8A%A4%20%EC%8B%A4%EC%8B%9C%EA%B0%84%20%EC%9E%A5%EC%95%A0%20%EB%AA%A8%EB%8B%88%ED%84%B0%EB%A7%81%20%28Claude%2C%20ChatGPT%2C%20Gemini%20%EC%99%B8%29&url=https%3A%2F%2Fgithub.com%2Fbentleypark%2Faiwatch)
@@ -86,6 +86,7 @@
 | DeepSeek API | DeepSeek | Flashduty (브라우저 렌더 피드) |
 | Kimi API | Moonshot AI | Atlassian Statuspage (중국어 제목 → 영어) |
 | OpenRouter | OpenRouter | Datadog Status Page (`config.json`) |
+| Kilo AI Gateway | Kilo | Atlassian Statuspage |
 | Amazon Bedrock | AWS | AWS Health Dashboard |
 | Azure OpenAI | Microsoft | Azure Status RSS |
 
@@ -374,7 +375,7 @@ README, 문서, 블로그에 실시간 상태 배지를 임베드할 수 있습�
 | `grokbot` | Grok Bot | `speechmatics` | Speechmatics |
 | `tavily` | Tavily | `firecrawl` | Firecrawl |
 | `lovable` | Lovable | `v0` | v0 |
-| `aistudio` | AI Studio | | |
+| `aistudio` | AI Studio | `kilogateway` | Kilo AI Gateway |
 
 ## Claude Code Statusline 통합
 

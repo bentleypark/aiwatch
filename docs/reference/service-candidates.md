@@ -38,16 +38,17 @@ sub-tiers (4–10) to same-tier-only, giving a solo service its own sub-tier wou
 return `[]` — no service is in that state today (every populated specialized tier, 4–10, has ≥2
 members). Adding a sibling is the prerequisite for a category-aware sub-tier. Tracking issue: #601; tier membership: [fallback-tiers.md](fallback-tiers.md).
 
-**The one genuinely EMPTY tier is not a gap, and seeding it would create one.** `openrouter` is the
-only monitored service with ZERO same-tier candidates — tier 3 also holds `bedrock` and
-`azureopenai`, and both sit in `EXCLUDE_FALLBACK`.
-It still needs no sibling: its substitutes are listed by use (#1753, [fallback-tiers.md](fallback-tiers.md)).
+**Tier 3 was not a gap.** Before #2197 `openrouter` was the only monitored service with ZERO same-tier
+candidates — tier 3 also holds `bedrock` and `azureopenai`, and both sit in `EXCLUDE_FALLBACK`.
+It needed no sibling: its substitutes are listed by use (#1753, [fallback-tiers.md](fallback-tiers.md)).
+#2197 added `kilogateway` as an additive router, which both lists name first.
 What makes its open-model group defensible is a fact about this service: several LLM-tier members are OpenRouter's own upstream
 providers (Groq, Cerebras, Together, Fireworks and DeepSeek all appear in its public
 `/api/v1/providers` list, 106 providers, checked 2026-09-15), so "the gateway is down, go direct to
 the backend it was already calling" is sound advice for whoever was routing to one of them.
 Router/gateway candidates (Portkey, Requesty,
-LiteLLM, Vercel AI Gateway) are therefore **additive at best** — do not file them as a #601-style gap (open question: #1755).
+LiteLLM, Vercel AI Gateway) are therefore **additive at best** — do not file them as a #601-style gap. #1755 declined
+Vercel AI Gateway, Requesty and Cloudflare AI Gateway on Step-0; #2197 added Kilo AI Gateway.
 
 ## Pick order
 
