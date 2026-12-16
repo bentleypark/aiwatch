@@ -20,7 +20,7 @@ Real-time monitoring dashboard for **AI services** — track status, latency, up
 
 | Desktop | Mobile |
 |---------|--------|
-| ![AIWatch Dashboard](docs/screenshot.png?v=7) | ![AIWatch Mobile](docs/screenshot-mobile.png?v=5) |
+| ![AIWatch Dashboard](docs/screenshot.png?v=8) | ![AIWatch Mobile](docs/screenshot-mobile.png?v=6) |
 
 **Share**
 [![Share on X](https://img.shields.io/badge/Share-X-000000?logo=x&logoColor=white)](https://twitter.com/intent/tweet?text=AIWatch%20%E2%80%94%20Real-time%20monitoring%20for%20AI%20services%20%28Claude%2C%20ChatGPT%2C%20Gemini%2C%20and%20more%29&url=https%3A%2F%2Fgithub.com%2Fbentleypark%2Faiwatch)
@@ -87,6 +87,7 @@ Grouped by the dashboard's category taxonomy (sidebar filters / Overview section
 | DeepSeek API | DeepSeek | Flashduty (browser-rendered feed) |
 | Kimi API | Moonshot AI | Atlassian Statuspage (Chinese titles → English) |
 | OpenRouter | OpenRouter | Datadog Status Page (`config.json`) |
+| Kilo AI Gateway | Kilo | Atlassian Statuspage |
 | Amazon Bedrock | AWS | AWS Health Dashboard |
 | Azure OpenAI | Microsoft | Azure Status RSS |
 
@@ -375,7 +376,7 @@ Every monitored service — the same ids `/api/v1/status` returns.
 | `grokbot` | Grok Bot | `speechmatics` | Speechmatics |
 | `tavily` | Tavily | `firecrawl` | Firecrawl |
 | `lovable` | Lovable | `v0` | v0 |
-| `aistudio` | AI Studio | | |
+| `aistudio` | AI Studio | `kilogateway` | Kilo AI Gateway |
 
 ## Claude Code Statusline Integration
 

@@ -353,6 +353,18 @@ const SEO_CONTENT: Record<string, ServiceSEO> = {
       { q: 'How do I check OpenRouter status?', a: 'You can check OpenRouter status on this page, on the official OpenRouter status page at status.openrouter.ai, or on the AIWatch dashboard at ai-watch.dev.' },
     ],
   },
+  'kilo-gateway': {
+    displayName: 'Kilo AI Gateway',
+    description: 'Kilo AI Gateway is Kilo\'s hosted model router: one OpenAI-compatible API at ai-gateway.kilo.ai and one API key for hundreds of models from providers such as Anthropic, OpenAI, Google and Mistral. It also accepts your own provider keys (BYOK).',
+    insight: 'Kilo\'s status page also covers the Kilo website, Kilo Cloud Platform (app.kilo.ai), KiloClaw and Kilo Bot. AIWatch follows the page\'s Kilo AI Gateway component and the incidents filed on the gateway; an incident tagged only to Kilo Cloud Platform is shown for reference and not counted.',
+    whenDown: 'When Kilo AI Gateway is down, applications that call models through ai-gateway.kilo.ai may get errors or slow responses. Kilo has also filed incidents where a single model or a single upstream provider was unavailable.',
+    faqs: [
+      { q: 'Is Kilo AI Gateway down right now?', a: 'Check the live status indicator at the top of this page. AIWatch monitors Kilo AI Gateway every 5 minutes via the Kilo status page and shows real-time operational status.' },
+      { q: 'What can I use instead of Kilo AI Gateway?', a: substitutesAnswer('kilogateway', 'Kilo AI Gateway') },
+      { q: 'Is Kilo AI Gateway the same as Kilo Code?', a: 'No. Kilo Code is Kilo\'s coding agent; Kilo AI Gateway is a model API any OpenAI-compatible client can call.' },
+      { q: 'How do I check Kilo AI Gateway status?', a: 'You can check Kilo AI Gateway status on this page, on the official Kilo status page at status.kilo.ai, or on the AIWatch dashboard at ai-watch.dev.' },
+    ],
+  },
   // Voice & Speech AI (#263)
   elevenlabs: {
     displayName: 'ElevenLabs',

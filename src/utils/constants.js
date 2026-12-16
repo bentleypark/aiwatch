@@ -29,7 +29,7 @@ export const VALID_PERIODS = ['7d', '30d', '90d']
 export const API_SERVICE_IDS = [
   'claude', 'openai', 'gemini', 'mistral', 'cohere', 'groq',
   'together', 'fireworks', 'cerebras', 'perplexity', 'huggingface', 'replicate', 'fal',
-  'elevenlabs', 'xai', 'deepseek', 'kimi', 'openrouter', 'bedrock', 'azureopenai',
+  'elevenlabs', 'xai', 'deepseek', 'kimi', 'openrouter', 'kilogateway', 'bedrock', 'azureopenai',
   'pinecone', 'turbopuffer', 'stability', 'bfl', 'voyageai', 'jina', 'modal', 'twelvelabs', 'langsmith', 'helicone', 'langfuse', 'runway', 'luma', 'assemblyai', 'deepgram', 'fishaudio', 'speechmatics', 'tavily', 'firecrawl',
 ]
 
@@ -47,7 +47,7 @@ export const SERVICE_AND_APP_IDS = [
   'lovable', 'v0', 'aistudio',
   // LLM API
   'claude', 'openai', 'gemini', 'xai', 'mistral', 'bedrock', 'azureopenai', 'cohere', 'groq',
-  'together', 'fireworks', 'cerebras', 'perplexity', 'deepseek', 'kimi', 'openrouter',
+  'together', 'fireworks', 'cerebras', 'perplexity', 'deepseek', 'kimi', 'openrouter', 'kilogateway',
   // voice & speech AI
   'elevenlabs', 'assemblyai', 'deepgram', 'fishaudio', 'speechmatics',
   // inference / infrastructure
@@ -73,7 +73,7 @@ export const NO_SERVICES = Object.freeze([])
 // order drives BOTH the Sidebar filter chips and the Overview per-category sections.
 export const SERVICE_CATEGORIES = {
   all:       { labelKey: 'filter.all',       ids: null }, // null = show all
-  llm:       { labelKey: 'filter.llm',       ids: ['claude', 'openai', 'gemini', 'xai', 'mistral', 'bedrock', 'azureopenai', 'cohere', 'groq', 'together', 'fireworks', 'cerebras', 'perplexity', 'deepseek', 'kimi', 'openrouter'] },
+  llm:       { labelKey: 'filter.llm',       ids: ['claude', 'openai', 'gemini', 'xai', 'mistral', 'bedrock', 'azureopenai', 'cohere', 'groq', 'together', 'fireworks', 'cerebras', 'perplexity', 'deepseek', 'kimi', 'openrouter', 'kilogateway'] },
   agents:    { labelKey: 'filter.agents',    ids: ['claudecode', 'codex', 'cursor', 'copilot', 'windsurf', 'junie', 'kimicode'] },
   voice:     { labelKey: 'filter.voice',     ids: ['elevenlabs', 'assemblyai', 'deepgram', 'fishaudio', 'speechmatics'] }, // #658 — STT/TTS
   inference: { labelKey: 'filter.inference', ids: ['huggingface', 'replicate', 'fal', 'modal', 'voyageai', 'jina', 'pinecone', 'turbopuffer', 'twelvelabs'] }, // catch-all for non-LLM API infra: model-hosting (hf/replicate/fal/modal) + embeddings (voyageai) + vector (pinecone/turbopuffer, #857). Observability (#601) and image (#756) split out to their own categories; vector stays here as a sidebar group (its ≥2-member split is a fallback tier only, #857) — remaining single-service sub-domains stay until they gain siblings
@@ -123,7 +123,7 @@ export const SERVICE_SITE_URL = {
   mistral: 'https://mistral.ai', cohere: 'https://cohere.com', groq: 'https://groq.com',
   together: 'https://together.ai', fireworks: 'https://fireworks.ai', cerebras: 'https://cerebras.ai',
   deepseek: 'https://www.deepseek.com', kimi: 'https://www.moonshot.ai', xai: 'https://x.ai', perplexity: 'https://www.perplexity.ai',
-  openrouter: 'https://openrouter.ai',
+  openrouter: 'https://openrouter.ai', kilogateway: 'https://kilo.ai/gateway',
   // Voice & speech
   elevenlabs: 'https://elevenlabs.io', assemblyai: 'https://www.assemblyai.com', deepgram: 'https://deepgram.com', fishaudio: 'https://fish.audio', speechmatics: 'https://www.speechmatics.com',
   // Vector DB (#857) — pinecone + turbopuffer are now fallback candidates (Tier 8); keep in sync with api/is-down/slug-map.ts
@@ -192,6 +192,7 @@ const FEED_SLUG_OVERRIDE = {
   kimiapp: 'kimi-app', // #1731
   kimicode: 'kimi-code', // #1690
   aistudio: 'ai-studio', // #2179
+  kilogateway: 'kilo-gateway', // #2197
   grokbot: 'grok-bot', // #1837
   bfl:         'flux', // #756 — SEO-friendly "is flux down" slug
   fishaudio:   'fish-audio', // #1549

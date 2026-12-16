@@ -126,6 +126,14 @@ describe('outboundReferralUrl (#842)', () => {
 })
 
 describe('renderFallbacks — outbound referral wedge (#842)', () => {
+  it('#2197 an alternative with no Score starts at its status, with no separator left in front', () => {
+    const html = renderPage('openrouter', mkService({ status: 'down' }), mkSeo(), [
+      { id: 'kilogateway', name: 'Kilo AI Gateway', score: null, status: 'operational' },
+      { id: 'gemini', name: 'Gemini API', score: 95, status: 'operational' },
+    ])
+    const scores = [...html.matchAll(/class="fallback-score mono">(.*?)<span/g)].map((m) => m[1])
+    expect(scores).toEqual(['', 'Score: 95 &nbsp; '])
+  })
   it('renders a prominent disclosed "Open" outbound button (new tab, rel=nofollow unpaid, GA event) per curated alternative', () => {
     const html = renderPage('claude', mkService({ status: 'down' }), mkSeo(), [
       { id: 'gemini', name: 'Gemini API', score: 95, status: 'operational' },

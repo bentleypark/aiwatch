@@ -301,6 +301,11 @@ export const SERVICES: ServiceConfig[] = [
   { id: 'openrouter', name: 'OpenRouter', provider: 'OpenRouter', category: 'api', statusUrl: 'https://status.openrouter.ai', apiUrl: null, datadogStatusUrl: 'https://status.openrouter.ai',
     datadogComponentGroupId: '62d944d3-1acb-471b-81a0-099b3da0164f', // API - Gateway
     referenceComponentIds: ['2347916e-1f82-448c-b07d-8cfbbad57322'] }, // #1698 — Web & Application Services
+  // #2197 — Kilo AI Gateway, a hosted router on a page shared with Kilo's other products. The badge and uptime
+  // are its one component. Incidents are title-or-component scoped, because the page has filed a gateway outage
+  // with no component ("Kilo AI Gateway & API Degraded", 2026-09-17). Kilo Cloud Platform (app.kilo.ai) is the
+  // account and usage console, so an incident tagged only to it is a reference incident (#1669).
+  { id: 'kilogateway', name: 'Kilo AI Gateway', provider: 'Kilo', category: 'api', statusUrl: 'https://status.kilo.ai', apiUrl: 'https://status.kilo.ai/api/v2/summary.json', statusComponentId: 'kdk5t7ljzmm1', incidentKeywords: ['gateway'], referenceComponentIds: ['rkvq7kvz2zlh'], addedAt: '2026-12-16' },
   // Voice & Speech AI
   // The curated availability surfaces, as ONE list: the #606 breakdown card, the #379 worst-of badge
   // and the uptime scope all read it.

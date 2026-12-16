@@ -37,6 +37,7 @@ export const SLUG_TO_SERVICE: Record<string, { id: string; name: string; provide
   'deepseek':        { id: 'deepseek',   name: 'DeepSeek API',     provider: 'DeepSeek',    category: 'api', group: 'llm' },
   'kimi':            { id: 'kimi',       name: 'Kimi API',         provider: 'Moonshot AI', category: 'api', group: 'llm' },
   'openrouter':      { id: 'openrouter', name: 'OpenRouter',       provider: 'OpenRouter',  category: 'api', group: 'llm' },
+  'kilo-gateway':    { id: 'kilogateway', name: 'Kilo AI Gateway', provider: 'Kilo',        category: 'api', group: 'llm' },
   // Voice & speech AI (#263)
   'elevenlabs':      { id: 'elevenlabs', name: 'ElevenLabs',       provider: 'ElevenLabs',  category: 'api', group: 'voice' },
   'assemblyai':      { id: 'assemblyai', name: 'AssemblyAI',       provider: 'AssemblyAI',  category: 'api', group: 'voice' },
@@ -130,7 +131,8 @@ export const RELATED_SLUGS: Record<string, string[]> = {
   'xai-api':        ['openai-api', 'claude-api', 'gemini'],
   'deepseek':       ['deepseek-app', 'mistral', 'groq', 'openai-api'],
   'kimi':           ['kimi-app', 'deepseek', 'mistral', 'openai-api'],
-  'openrouter':     ['openai-api', 'claude-api', 'mistral'],
+  'openrouter':     ['kilo-gateway', 'openai-api', 'claude-api', 'mistral'],
+  'kilo-gateway':   ['openrouter', 'openai-api', 'claude-api', 'mistral'],
   // Voice — same category
   'elevenlabs':     ['fish-audio', 'deepgram', 'assemblyai'],
   'assemblyai':     ['deepgram', 'speechmatics', 'elevenlabs'],
@@ -212,7 +214,7 @@ export const SERVICE_SITE_URL: Record<string, string> = {
   mistral: 'https://mistral.ai', cohere: 'https://cohere.com', groq: 'https://groq.com',
   together: 'https://together.ai', fireworks: 'https://fireworks.ai', cerebras: 'https://cerebras.ai',
   deepseek: 'https://www.deepseek.com', kimi: 'https://www.moonshot.ai', xai: 'https://x.ai', perplexity: 'https://www.perplexity.ai',
-  openrouter: 'https://openrouter.ai',
+  openrouter: 'https://openrouter.ai', kilogateway: 'https://kilo.ai/gateway',
   // Voice & speech (#842 category extension)
   elevenlabs: 'https://elevenlabs.io', assemblyai: 'https://www.assemblyai.com', deepgram: 'https://deepgram.com', fishaudio: 'https://fish.audio', speechmatics: 'https://www.speechmatics.com',
   // Vector DB (#857) — pinecone + turbopuffer are now fallback candidates (Tier 8), so the "Open ↗"

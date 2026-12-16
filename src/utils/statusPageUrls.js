@@ -24,6 +24,7 @@ export const STATUS_URL = {
   deepseek:    'https://status.deepseek.com',
   kimi:        'https://status.moonshot.cn',
   openrouter:  'https://status.openrouter.ai',
+  kilogateway: 'https://status.kilo.ai', // #2197
   bedrock:     'https://health.aws.amazon.com/health/status',
   pinecone:    'https://status.pinecone.io',
   turbopuffer: 'https://status.turbopuffer.com',

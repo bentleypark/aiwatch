@@ -13,7 +13,7 @@ tags: [worker, fallback, tiers]
   - **Tier 1** (Major LLM): `claude`, `openai`, `gemini`, `xai`, `mistral` — a vendor whose own API serves its own general-purpose models and documents both function calling and a web-search tool the model calls (per-vendor evidence: #1726)
   - **Tier 1.5** (LLM, model-vendor API): `cohere`, `deepseek`, `kimi`, `perplexity` — a vendor's own API for its own models
   - **Tier 2** (LLM, open-model host): `groq`, `together`, `fireworks`, `cerebras` — hosted inference for open models. Split from the vendors in #1748: sharing one tier, a host outage recommended the higher-scored vendors (Together down → Cohere, Kimi, observed 2026-10-21) while the same page's FAQ names hosts.
-  - **Tier 3** (Infrastructure): `bedrock`, `azureopenai`, `openrouter`
+  - **Tier 3** (Infrastructure): `bedrock`, `azureopenai`, `openrouter`, `kilogateway` — the two hosted routers list each other first in `SUBSTITUTES` (#2197)
   - **Tier 4** (Voice): `elevenlabs`, `assemblyai`, `deepgram`, `fishaudio`, `speechmatics`
   - **Tier 5** (Video): `runway`, `luma` — generative-video AI. Given a dedicated tier (#602 / #601 step B) so a degraded video service recommends its video sibling (distance 0) first, instead of a higher-Score tier-3 infra/LLM-router service. Before step B, Runway↔Luma sat in tier 3 and a degraded Runway was offered `openrouter` (an LLM router), not Luma.
   - **Tier 6** (Observability): `langsmith`, `helicone`, `langfuse` — LLM observability/eval. Dedicated tier (#601 step B) so these recommend each other; `langsmith` un-excluded from `EXCLUDE_FALLBACK` once the category reached ≥2 members.

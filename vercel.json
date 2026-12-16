@@ -62,6 +62,7 @@
     { "source": "/is-v0-down", "destination": "/api/is-down?slug=v0" },
     { "source": "/is-ai-studio-down", "destination": "/api/is-down?slug=ai-studio" },
     { "source": "/is-openrouter-down", "destination": "/api/is-down?slug=openrouter" },
+    { "source": "/is-kilo-gateway-down", "destination": "/api/is-down?slug=kilo-gateway" },
     { "source": "/is-elevenlabs-down", "destination": "/api/is-down?slug=elevenlabs" },
     { "source": "/is-assemblyai-down", "destination": "/api/is-down?slug=assemblyai" },
     { "source": "/is-deepgram-down", "destination": "/api/is-down?slug=deepgram" },

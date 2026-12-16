@@ -2006,7 +2006,7 @@ function renderFallbacks(seo: ServiceSEO, fallbacks: Fallback[], fromId?: string
   if (fallbacks.length === 0) return ''
   let anyOutbound = false
   const renderItem = (f: Fallback) => {
-    const scoreText = f.score != null ? `Score: ${f.score}` : ''
+    const scoreText = f.score != null ? `Score: ${f.score} &nbsp; ` : ''
     const color = statusColor(f.status)
     const label = statusLabel(f.status)
     const fbSlug = SERVICE_ID_TO_SLUG[f.id]
@@ -2029,7 +2029,7 @@ function renderFallbacks(seo: ServiceSEO, fallbacks: Fallback[], fromId?: string
     return `<div class="fallback-item">
 <div class="fallback-info">
 <span class="fallback-name">${nameHtml}</span>
-<span class="fallback-score mono">${scoreText} &nbsp; <span style="color:${color}">${statusEmoji(f.status)} ${label}</span></span>
+<span class="fallback-score mono">${scoreText}<span style="color:${color}">${statusEmoji(f.status)} ${label}</span></span>
 </div>
 ${tryBtn}
 </div>`
