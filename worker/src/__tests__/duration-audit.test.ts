@@ -73,6 +73,17 @@ describe('daily read-only audit', () => {
     expect(embed.description).not.toContain('!=')
     expect(embed.description).not.toContain('T19:20:24Z')
   })
+  it('sends only redirect modes the Workers runtime accepts and does not treat a redirect as a reading', async () => {
+    const f = fixture()
+    const request = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.redirect !== 'manual') throw new TypeError(`Invalid redirect value: ${init?.redirect}`)
+      return new Response('{}', { status: 302, headers: { Location: 'https://elsewhere.example/' } })
+    })
+    const state = await runDurationAudit(f.kv, f.send, now, request)
+    expect(state?.results.agents.kind).toBe('unknown')
+    expect(state?.results.agents.details.join('\n')).toContain('HTTP 302')
+    expect(f.send).not.toHaveBeenCalled()
+  })
   it('labels the live surface and compares its rounded display without treating it as exact minutes', async () => {
     const f = fixture()
     f.live({ services: [{ id: 'openai', incidents: [{ ...row, duration: '20h 35m', durationPinned: false }] }] })
