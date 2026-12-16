@@ -14,7 +14,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { editorialRecoveryRecords } from '../worker/src/recovery-baseline'
 import { SERVICES } from '../worker/src/services'
-import { serviceGroupOf } from '../worker/src/service-groups'
+import { serviceGroupOf, type ServiceGroup } from '../worker/src/service-groups'
 import type { DurationOverride } from '../worker/src/overrides'
 import type { ServiceConfig } from '../worker/src/types'
 import { isMain } from './is-main.mjs'
@@ -54,6 +54,18 @@ type JoinEntry = { kind: string; status: number | string; first?: { t: string; s
 type IncidentIoEntry = { status: number | string; updates?: Array<{ published_at: string; to_status: string; text: string }> }
 type XaiIncident = { id: string; started_at: string; incident_updates: Array<{ status: string; body: string; created_at: string }> }
 
+export type RowConfig = Pick<ServiceConfig, 'id' | 'provider' | 'category' | 'autoMonitorTitles' | 'titleMap'> & { group?: ServiceGroup }
+
+/** Services the archive still holds after their removal from SERVICES, with the fields they had in SERVICES before it. */
+export const RETIRED_SERVICE_CONFIGS: Record<string, RowConfig> = {
+  characterai: { id: 'characterai', provider: 'Character AI', category: 'app', group: 'apps' },
+}
+
+/** Pure. The config for an archive service: its live one, else its retired one. */
+export function configForArchiveService(id: string, live: ReadonlyMap<string, RowConfig>): RowConfig | undefined {
+  return live.get(id) ?? RETIRED_SERVICE_CONFIGS[id]
+}
+
 export const XAI_COMPAT_SERVICES = new Set(['cursor', 'grokbot'])
 export const XAI_MATCH_WINDOW_MIN = 10
 
@@ -89,6 +101,27 @@ export function indexFirstUpdates(join: Record<string, JoinEntry>, incidentIo: R
   return byId
 }
 
+/** Pure. Pull files of one kind, oldest first, as one record; a key held by two files is refused. */
+export function mergeRecords<T>(files: Array<[name: string, record: Record<string, T>]>): Record<string, T> {
+  const out: Record<string, T> = {}
+  const from = new Map<string, string>()
+  for (const [name, record] of files) {
+    for (const [key, value] of Object.entries(record)) {
+      if (from.has(key)) throw new Error(`${key} is in both ${from.get(key)} and ${name}`)
+      from.set(key, name)
+      out[key] = value
+    }
+  }
+  return out
+}
+
+/** Pure. x.ai compat lists, oldest pull first, as one list holding each incident once, from the latest pull. */
+export function mergeXai(lists: XaiIncident[][]): XaiIncident[] {
+  const byId = new Map<string, XaiIncident>()
+  for (const list of lists) for (const inc of list) byId.set(inc.id, inc)
+  return [...byId.values()]
+}
+
 /** Pure. The one compat incident starting within ±`XAI_MATCH_WINDOW_MIN` of the row, or null when none or several do. */
 export function matchXaiByStart(startedAt: string, incidents: XaiIncident[]): FirstUpdate | null {
   const t = Date.parse(startedAt)
@@ -101,7 +134,7 @@ export function matchXaiByStart(startedAt: string, incidents: XaiIncident[]): Fi
 
 /** Pure. Kept rows of one service's archive months, joined to a first update where one exists. */
 export function buildServiceRows(
-  config: Pick<ServiceConfig, 'id' | 'provider' | 'category' | 'autoMonitorTitles' | 'titleMap'>,
+  config: RowConfig,
   rows: ArchiveRow[],
   overrides: DurationOverride[],
   firstById: Map<string, FirstUpdate>,
@@ -115,7 +148,7 @@ export function buildServiceRows(
       svc: config.id,
       provider: config.provider ?? null,
       category: config.category ?? null,
-      group: serviceGroupOf(config.id) ?? null,
+      group: config.group ?? serviceGroupOf(config.id) ?? null,
       id: r.id,
       title: r.title,
       finalImpact: r.impact ?? null,
@@ -152,21 +185,24 @@ function main(argv: string[]): void {
   const archives = monthFiles.map((f) => JSON.parse(readFileSync(join(kv, f), 'utf8')))
   const overrides = JSON.parse(readFileSync(join(kv, 'incident%3Aduration-overrides'), 'utf8')) as DurationOverride[]
   const pulls = join(data, 'pulls', '2005')
+  const pullFiles = (kind: string) => readdirSync(pulls).filter((f) => new RegExp(`^${kind}-\\d{4}-\\d{2}-\\d{2}\\.json$`).test(f)).sort()
+  const read = (f: string) => JSON.parse(readFileSync(join(pulls, f), 'utf8'))
   const firstById = indexFirstUpdates(
-    JSON.parse(readFileSync(join(pulls, 'join-2026-11-18.json'), 'utf8')),
-    JSON.parse(readFileSync(join(pulls, 'incidentio-2026-11-19.json'), 'utf8')),
+    mergeRecords(pullFiles('join').map((f) => [f, read(f)])),
+    mergeRecords(pullFiles('incidentio').map((f) => [f, read(f)])),
   )
-  const xai = (JSON.parse(readFileSync(join(pulls, 'xai-compat-2026-11-18.json'), 'utf8')) as { incidents: XaiIncident[] }).incidents
+  const xai = mergeXai(pullFiles('xai-compat').map((f) => (read(f) as { incidents: XaiIncident[] }).incidents))
 
   const bySvc = rowsByService(archives)
-  const configById = new Map(SERVICES.map((s) => [s.id, s]))
-  const unknown = [...bySvc.keys()].filter((id) => !configById.has(id))
+  const configById = new Map<string, RowConfig>(SERVICES.map((s) => [s.id, s]))
+  const unknown = [...bySvc.keys()].filter((id) => !configForArchiveService(id, configById))
   if (unknown.length) throw new Error(`archive services with no config: ${unknown.join(', ')}`)
-  const rows = [...bySvc].flatMap(([svc, list]) => buildServiceRows(configById.get(svc)!, list, overrides, firstById, xai))
+  const rows = [...bySvc].flatMap(([svc, list]) => buildServiceRows(configForArchiveService(svc, configById)!, list, overrides, firstById, xai))
 
   writeFileSync(out, JSON.stringify(rows))
   const joined = rows.filter((r) => r.first)
   const unique = (rs: TrainingRow[]) => new Set(rs.map((r) => r.id)).size
+  console.log(`pulls ${['join', 'incidentio', 'xai-compat'].flatMap(pullFiles).join(' ')}`)
   console.log(`months ${monthFiles.map((f) => f.slice(-7)).join(' ')}`)
   console.log(`rows ${rows.length}, joined ${joined.length}; unique incidents ${unique(rows)}, joined ${unique(joined)}; timesInverted ${rows.filter((r) => r.timesInverted).length}`)
   console.log(`services ${new Set(rows.map((r) => r.svc)).size}; with >= 10 joined rows ${[...new Set(joined.map((r) => r.svc))].filter((s) => joined.filter((r) => r.svc === s).length >= 10).length}`)
