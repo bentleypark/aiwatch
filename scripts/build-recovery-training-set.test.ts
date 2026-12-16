@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildServiceRows, configForArchiveService, indexFirstUpdates, matchXaiByStart, RETIRED_SERVICE_CONFIGS, rowsByService, XAI_MATCH_WINDOW_MIN } from './build-recovery-training-set'
+import { buildServiceRows, configForArchiveService, indexFirstUpdates, matchXaiByStart, mergeRecords, mergeXai, RETIRED_SERVICE_CONFIGS, rowsByService, XAI_MATCH_WINDOW_MIN } from './build-recovery-training-set'
 import { SERVICE_REMOVED_AT, SERVICES } from '../worker/src/services'
 
 const atl = (t: string, body = 'Investigating') => ({ kind: 'atlassian', status: 200, n: 5, first: { t, s: 'investigating', body } })
@@ -129,4 +129,17 @@ test('configForArchiveService takes the live config first and has none for an un
 test('buildServiceRows takes a retired service group from its config', () => {
   const [r] = buildServiceRows(RETIRED_SERVICE_CONFIGS.characterai, [row('c')], [], new Map(), [])
   assert.deepEqual([r.svc, r.provider, r.category, r.group], ['characterai', 'Character AI', 'app', 'apps'])
+})
+
+test('mergeRecords joins pull files and refuses a key held by two of them', () => {
+  assert.deepEqual(mergeRecords([['join-a.json', { 'h|a': 1 }], ['join-b.json', { 'h|b': 2 }]]), { 'h|a': 1, 'h|b': 2 })
+  assert.throws(() => mergeRecords([['join-a.json', { 'h|a': 1 }], ['join-b.json', { 'h|a': 2 }]]), /h\|a is in both join-a.json and join-b.json/)
+})
+
+test('mergeXai keeps an incident held by two pulls once, from the later pull, so the start-time match still finds one', () => {
+  const older = xaiInc('x1', '2026-11-10T10:00:00Z', ['2026-11-10T10:05:00Z'])
+  const newer = xaiInc('x1', '2026-11-10T10:00:00Z', ['2026-11-10T10:01:00Z', '2026-11-10T10:05:00Z'])
+  const merged = mergeXai([[older], [newer, xaiInc('x2', '2026-12-01T00:00:00Z', ['2026-12-01T00:02:00Z'])]])
+  assert.deepEqual(merged.map((i) => [i.id, i.incident_updates.length]), [['x1', 2], ['x2', 1]])
+  assert.equal(matchXaiByStart('2026-11-10T10:00:00Z', merged)?.at, '2026-11-10T10:01:00Z')
 })

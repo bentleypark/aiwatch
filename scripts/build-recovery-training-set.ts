@@ -101,6 +101,27 @@ export function indexFirstUpdates(join: Record<string, JoinEntry>, incidentIo: R
   return byId
 }
 
+/** Pure. Pull files of one kind, oldest first, as one record; a key held by two files is refused. */
+export function mergeRecords<T>(files: Array<[name: string, record: Record<string, T>]>): Record<string, T> {
+  const out: Record<string, T> = {}
+  const from = new Map<string, string>()
+  for (const [name, record] of files) {
+    for (const [key, value] of Object.entries(record)) {
+      if (from.has(key)) throw new Error(`${key} is in both ${from.get(key)} and ${name}`)
+      from.set(key, name)
+      out[key] = value
+    }
+  }
+  return out
+}
+
+/** Pure. x.ai compat lists, oldest pull first, as one list holding each incident once, from the latest pull. */
+export function mergeXai(lists: XaiIncident[][]): XaiIncident[] {
+  const byId = new Map<string, XaiIncident>()
+  for (const list of lists) for (const inc of list) byId.set(inc.id, inc)
+  return [...byId.values()]
+}
+
 /** Pure. The one compat incident starting within ±`XAI_MATCH_WINDOW_MIN` of the row, or null when none or several do. */
 export function matchXaiByStart(startedAt: string, incidents: XaiIncident[]): FirstUpdate | null {
   const t = Date.parse(startedAt)
@@ -164,11 +185,13 @@ function main(argv: string[]): void {
   const archives = monthFiles.map((f) => JSON.parse(readFileSync(join(kv, f), 'utf8')))
   const overrides = JSON.parse(readFileSync(join(kv, 'incident%3Aduration-overrides'), 'utf8')) as DurationOverride[]
   const pulls = join(data, 'pulls', '2005')
+  const pullFiles = (kind: string) => readdirSync(pulls).filter((f) => new RegExp(`^${kind}-\\d{4}-\\d{2}-\\d{2}\\.json$`).test(f)).sort()
+  const read = (f: string) => JSON.parse(readFileSync(join(pulls, f), 'utf8'))
   const firstById = indexFirstUpdates(
-    JSON.parse(readFileSync(join(pulls, 'join-2026-11-18.json'), 'utf8')),
-    JSON.parse(readFileSync(join(pulls, 'incidentio-2026-11-19.json'), 'utf8')),
+    mergeRecords(pullFiles('join').map((f) => [f, read(f)])),
+    mergeRecords(pullFiles('incidentio').map((f) => [f, read(f)])),
   )
-  const xai = (JSON.parse(readFileSync(join(pulls, 'xai-compat-2026-11-18.json'), 'utf8')) as { incidents: XaiIncident[] }).incidents
+  const xai = mergeXai(pullFiles('xai-compat').map((f) => (read(f) as { incidents: XaiIncident[] }).incidents))
 
   const bySvc = rowsByService(archives)
   const configById = new Map<string, RowConfig>(SERVICES.map((s) => [s.id, s]))
@@ -179,6 +202,7 @@ function main(argv: string[]): void {
   writeFileSync(out, JSON.stringify(rows))
   const joined = rows.filter((r) => r.first)
   const unique = (rs: TrainingRow[]) => new Set(rs.map((r) => r.id)).size
+  console.log(`pulls ${['join', 'incidentio', 'xai-compat'].flatMap(pullFiles).join(' ')}`)
   console.log(`months ${monthFiles.map((f) => f.slice(-7)).join(' ')}`)
   console.log(`rows ${rows.length}, joined ${joined.length}; unique incidents ${unique(rows)}, joined ${unique(joined)}; timesInverted ${rows.filter((r) => r.timesInverted).length}`)
   console.log(`services ${new Set(rows.map((r) => r.svc)).size}; with >= 10 joined rows ${[...new Set(joined.map((r) => r.svc))].filter((s) => joined.filter((r) => r.svc === s).length >= 10).length}`)
