@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildServiceRows, indexFirstUpdates, matchXaiByStart, rowsByService, XAI_MATCH_WINDOW_MIN } from './build-recovery-training-set'
+import { buildServiceRows, configForArchiveService, indexFirstUpdates, matchXaiByStart, RETIRED_SERVICE_CONFIGS, rowsByService, XAI_MATCH_WINDOW_MIN } from './build-recovery-training-set'
+import { SERVICE_REMOVED_AT, SERVICES } from '../worker/src/services'
 
 const atl = (t: string, body = 'Investigating') => ({ kind: 'atlassian', status: 200, n: 5, first: { t, s: 'investigating', body } })
 const io = (...updates: Array<[string, string, string]>) => ({ status: 200, updates: updates.map(([published_at, to_status, text]) => ({ published_at, to_status, text })) })
@@ -108,4 +109,24 @@ test('buildServiceRows matches by start time only on the x.ai compat services', 
 test('rowsByService concatenates each service across archive months', () => {
   const got = rowsByService([{ services: { claude: { incidentList: [row('a')] } } }, { services: { claude: { incidentList: [row('b')] }, openai: {} } }])
   assert.deepEqual([...got].map(([s, rs]) => [s, rs.map((r) => r.id)]), [['claude', ['a', 'b']], ['openai', []]])
+})
+
+test('every service SERVICE_REMOVED_AT names has a retired config, so its archive rows still build', () => {
+  const live = new Map(SERVICES.map((s) => [s.id, s]))
+  for (const id of Object.keys(SERVICE_REMOVED_AT)) {
+    assert.equal(live.has(id), false, id)
+    assert.equal(configForArchiveService(id, live)?.id, id, id)
+  }
+})
+
+test('configForArchiveService takes the live config first and has none for an unknown id', () => {
+  const live = new Map([['characterai', { id: 'characterai', provider: 'Live', category: 'app' as const }]])
+  assert.equal(configForArchiveService('characterai', live)?.provider, 'Live')
+  assert.equal(configForArchiveService('characterai', new Map()), RETIRED_SERVICE_CONFIGS.characterai)
+  assert.equal(configForArchiveService('nosuchservice', new Map()), undefined)
+})
+
+test('buildServiceRows takes a retired service group from its config', () => {
+  const [r] = buildServiceRows(RETIRED_SERVICE_CONFIGS.characterai, [row('c')], [], new Map(), [])
+  assert.deepEqual([r.svc, r.provider, r.category, r.group], ['characterai', 'Character AI', 'app', 'apps'])
 })

@@ -14,7 +14,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { editorialRecoveryRecords } from '../worker/src/recovery-baseline'
 import { SERVICES } from '../worker/src/services'
-import { serviceGroupOf } from '../worker/src/service-groups'
+import { serviceGroupOf, type ServiceGroup } from '../worker/src/service-groups'
 import type { DurationOverride } from '../worker/src/overrides'
 import type { ServiceConfig } from '../worker/src/types'
 import { isMain } from './is-main.mjs'
@@ -53,6 +53,18 @@ export interface TrainingRow {
 type JoinEntry = { kind: string; status: number | string; first?: { t: string; s: string; body: string } | null }
 type IncidentIoEntry = { status: number | string; updates?: Array<{ published_at: string; to_status: string; text: string }> }
 type XaiIncident = { id: string; started_at: string; incident_updates: Array<{ status: string; body: string; created_at: string }> }
+
+export type RowConfig = Pick<ServiceConfig, 'id' | 'provider' | 'category' | 'autoMonitorTitles' | 'titleMap'> & { group?: ServiceGroup }
+
+/** Services the archive still holds after their removal from SERVICES, with the fields they had in SERVICES before it. */
+export const RETIRED_SERVICE_CONFIGS: Record<string, RowConfig> = {
+  characterai: { id: 'characterai', provider: 'Character AI', category: 'app', group: 'apps' },
+}
+
+/** Pure. The config for an archive service: its live one, else its retired one. */
+export function configForArchiveService(id: string, live: ReadonlyMap<string, RowConfig>): RowConfig | undefined {
+  return live.get(id) ?? RETIRED_SERVICE_CONFIGS[id]
+}
 
 export const XAI_COMPAT_SERVICES = new Set(['cursor', 'grokbot'])
 export const XAI_MATCH_WINDOW_MIN = 10
@@ -101,7 +113,7 @@ export function matchXaiByStart(startedAt: string, incidents: XaiIncident[]): Fi
 
 /** Pure. Kept rows of one service's archive months, joined to a first update where one exists. */
 export function buildServiceRows(
-  config: Pick<ServiceConfig, 'id' | 'provider' | 'category' | 'autoMonitorTitles' | 'titleMap'>,
+  config: RowConfig,
   rows: ArchiveRow[],
   overrides: DurationOverride[],
   firstById: Map<string, FirstUpdate>,
@@ -115,7 +127,7 @@ export function buildServiceRows(
       svc: config.id,
       provider: config.provider ?? null,
       category: config.category ?? null,
-      group: serviceGroupOf(config.id) ?? null,
+      group: config.group ?? serviceGroupOf(config.id) ?? null,
       id: r.id,
       title: r.title,
       finalImpact: r.impact ?? null,
@@ -159,10 +171,10 @@ function main(argv: string[]): void {
   const xai = (JSON.parse(readFileSync(join(pulls, 'xai-compat-2026-11-18.json'), 'utf8')) as { incidents: XaiIncident[] }).incidents
 
   const bySvc = rowsByService(archives)
-  const configById = new Map(SERVICES.map((s) => [s.id, s]))
-  const unknown = [...bySvc.keys()].filter((id) => !configById.has(id))
+  const configById = new Map<string, RowConfig>(SERVICES.map((s) => [s.id, s]))
+  const unknown = [...bySvc.keys()].filter((id) => !configForArchiveService(id, configById))
   if (unknown.length) throw new Error(`archive services with no config: ${unknown.join(', ')}`)
-  const rows = [...bySvc].flatMap(([svc, list]) => buildServiceRows(configById.get(svc)!, list, overrides, firstById, xai))
+  const rows = [...bySvc].flatMap(([svc, list]) => buildServiceRows(configForArchiveService(svc, configById)!, list, overrides, firstById, xai))
 
   writeFileSync(out, JSON.stringify(rows))
   const joined = rows.filter((r) => r.first)
