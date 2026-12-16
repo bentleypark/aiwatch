@@ -104,7 +104,7 @@ function comparisonText(approval: DurationOverride, entry: LocatedRow): string {
 }
 
 async function readPublicJson(path: string, request: typeof fetch, signal: AbortSignal): Promise<unknown> {
-  const response = await request(`${BASE}${path}`, { method: 'GET', signal, redirect: 'error', headers: { 'User-Agent': 'Mozilla/5.0 AIWatch-duration-audit' } })
+  const response = await request(`${BASE}${path}`, { method: 'GET', signal, redirect: 'manual', headers: { 'User-Agent': 'Mozilla/5.0 AIWatch-duration-audit' } })
   if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}: ${path}`)
   const reader = response.body.getReader()
   const chunks: Uint8Array[] = []
