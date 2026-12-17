@@ -258,8 +258,7 @@ describe('MOCK_RECENTLY_RECOVERED references resolve', () => {
 describe('the fixture source itself', () => {
   // A duplicate key in an object literal is not a runtime error — the later one silently wins, so the
   // entry you just added disappears and the imported object looks perfectly fine. ESLint would catch
-  // it via `no-dupe-keys`, but this repo's flat config never spreads `js.configs.recommended`, so that
-  // rule is off (verified by linting a literal with a duplicate key: clean). Hence a source-text scan.
+  // it via `no-dupe-keys` at every depth (eslint.config.js); this scan also runs inside `test:src`.
   //
   // Read relative to THIS module, not the cwd: `npm run test:src` happens to run from the repo root,
   // but an IDE or subdirectory runner does not, and the failure would be a confusing ENOENT.

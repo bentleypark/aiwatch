@@ -36,6 +36,7 @@ export default [
       // fetch, store→form sync) plus benign reset-on-navigation. Enforcing `error` would require
       // ~13 justified `eslint-disable`s on correct code; `warn` keeps them visible as guidance for
       // NEW code without that noise. The other 15 rules stay at their preset severity (error).
+      'no-dupe-keys': 'error',
       'react-hooks/purity': 'warn',
       'react-hooks/set-state-in-effect': 'warn',
       'react-refresh/only-export-components': [

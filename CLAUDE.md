@@ -55,7 +55,7 @@ npm run dev:worker # Start Worker dev server (localhost:8788)
 npm run dev:all    # Start both simultaneously
 npm run build      # Production build → dist/
 npm run preview    # Preview production build
-npm run lint       # Run ESLint
+npm run lint       # Run ESLint — CI-gated in the `Frontend Unit Tests` job (#1121)
 ```
 
 ```bash
