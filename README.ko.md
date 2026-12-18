@@ -4,12 +4,12 @@
 [![Deploy](https://img.shields.io/badge/Deploy-ai--watch.dev-blue)](https://ai-watch.dev)
 [![GitHub stars](https://img.shields.io/github/stars/bentleypark/aiwatch)](https://github.com/bentleypark/aiwatch/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/bentleypark/aiwatch)](https://github.com/bentleypark/aiwatch/commits/main)
-[![Services monitored](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Faiwatch-worker.p2c2kbf.workers.dev%2Fapi%2Fstatus%2Fcached%3Fseries%3D0&query=%24.services.length&label=services%20monitored&color=3fb950&cacheSeconds=3600)](https://ai-watch.dev)
+[![Services monitored](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.ai-watch.dev%2Fapi%2Fstatus%2Fcached%3Fseries%3D0&query=%24.services.length&label=services%20monitored&color=3fb950&cacheSeconds=3600)](https://ai-watch.dev)
 
-[![Claude API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/claude)](https://ai-watch.dev/is-claude-down)
-[![OpenAI API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/openai)](https://ai-watch.dev/is-openai-down)
-[![Gemini API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/gemini)](https://ai-watch.dev/is-gemini-down)
-[![GitHub Copilot](https://aiwatch-worker.p2c2kbf.workers.dev/badge/copilot)](https://ai-watch.dev/is-github-copilot-down)
+[![Claude API](https://api.ai-watch.dev/badge/claude)](https://ai-watch.dev/is-claude-down)
+[![OpenAI API](https://api.ai-watch.dev/badge/openai)](https://ai-watch.dev/is-openai-down)
+[![Gemini API](https://api.ai-watch.dev/badge/gemini)](https://ai-watch.dev/is-gemini-down)
+[![GitHub Copilot](https://api.ai-watch.dev/badge/copilot)](https://ai-watch.dev/is-github-copilot-down)
 
 [English](README.md) | **한국어**
 
@@ -307,12 +307,12 @@ npm run deploy:worker  # Cloudflare 배포 (npm 스크립트만 사용)
 
 **전체 서비스:**
 ```bash
-curl https://aiwatch-worker.p2c2kbf.workers.dev/api/v1/status
+curl https://api.ai-watch.dev/api/v1/status
 ```
 
 **개별 서비스:**
 ```bash
-curl https://aiwatch-worker.p2c2kbf.workers.dev/api/v1/status/claude
+curl https://api.ai-watch.dev/api/v1/status/claude
 ```
 
 응답 항목: `id`, `name`, `provider`, `category`, `group` (세분류 — llm / voice / inference / …), `status`, `latency` (최신 직접 probe RTT, ms; probe 대상이 아니면 `null` — 상태 페이지 응답 시간은 쓰지 않음, #1633), `uptime30d`, `uptimeSource`, `lastChecked`, 최근 인시던트 5건 (개별 조회 시).
@@ -322,10 +322,10 @@ curl https://aiwatch-worker.p2c2kbf.workers.dev/api/v1/status/claude
 README, 문서, 블로그에 실시간 상태 배지를 임베드할 수 있습니다.
 
 ```markdown
-[![Claude API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/claude)](https://ai-watch.dev/is-claude-down)
+[![Claude API](https://api.ai-watch.dev/badge/claude)](https://ai-watch.dev/is-claude-down)
 ```
 
-[![Claude API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/claude)](https://ai-watch.dev/is-claude-down)
+[![Claude API](https://api.ai-watch.dev/badge/claude)](https://ai-watch.dev/is-claude-down)
 
 ### 파라미터
 
@@ -337,10 +337,10 @@ README, 문서, 블로그에 실시간 상태 배지를 임베드할 수 있습�
 
 ### 예시
 
-[![OpenAI API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/openai)](https://ai-watch.dev/is-openai-down)
-[![Gemini API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/gemini)](https://ai-watch.dev/is-gemini-down)
-[![Claude API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/claude?uptime=true)](https://ai-watch.dev/is-claude-down)
-[![Grok Build (Cursor)](https://aiwatch-worker.p2c2kbf.workers.dev/badge/cursor?style=flat-square)](https://ai-watch.dev/is-cursor-down)
+[![OpenAI API](https://api.ai-watch.dev/badge/openai)](https://ai-watch.dev/is-openai-down)
+[![Gemini API](https://api.ai-watch.dev/badge/gemini)](https://ai-watch.dev/is-gemini-down)
+[![Claude API](https://api.ai-watch.dev/badge/claude?uptime=true)](https://ai-watch.dev/is-claude-down)
+[![Grok Build (Cursor)](https://api.ai-watch.dev/badge/cursor?style=flat-square)](https://ai-watch.dev/is-cursor-down)
 
 ### 사용 가능한 서비스 ID
 
@@ -387,7 +387,7 @@ Claude API, OpenAI, Gemini, GitHub Copilot 등 AI 서비스의 장애 여부를 
 {
   "statusLine": {
     "type": "command",
-    "command": "( curl -sf --max-time 2 https://aiwatch-worker.p2c2kbf.workers.dev/api/statusline/branded ) 2>/dev/null || true"
+    "command": "( curl -sf --max-time 2 https://api.ai-watch.dev/api/statusline/branded ) 2>/dev/null || true"
   }
 }
 ```

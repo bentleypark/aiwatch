@@ -12,7 +12,7 @@ import { clarityInitScript } from '../_shared/clarity'
 import { cookieBannerHtml } from '../_shared/cookie-banner'
 import { nonceAttr } from '../_shared/csp-nonce'
 
-const WORKER = 'https://aiwatch-worker.p2c2kbf.workers.dev'
+const WORKER = 'https://api.ai-watch.dev'
 
 // Display grouping/order for the gallery — mirrors FOOTER_CATEGORY_ORDER in api/_is-down/html-template.ts
 // (defined locally so this Edge page doesn't import the heavy is-down template; the `group` taxonomy

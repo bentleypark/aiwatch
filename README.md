@@ -5,12 +5,12 @@
 [![Deploy](https://img.shields.io/badge/Deploy-ai--watch.dev-blue)](https://ai-watch.dev)
 [![GitHub stars](https://img.shields.io/github/stars/bentleypark/aiwatch)](https://github.com/bentleypark/aiwatch/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/bentleypark/aiwatch)](https://github.com/bentleypark/aiwatch/commits/main)
-[![Services monitored](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Faiwatch-worker.p2c2kbf.workers.dev%2Fapi%2Fstatus%2Fcached%3Fseries%3D0&query=%24.services.length&label=services%20monitored&color=3fb950&cacheSeconds=3600)](https://ai-watch.dev)
+[![Services monitored](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.ai-watch.dev%2Fapi%2Fstatus%2Fcached%3Fseries%3D0&query=%24.services.length&label=services%20monitored&color=3fb950&cacheSeconds=3600)](https://ai-watch.dev)
 
-[![Claude API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/claude)](https://ai-watch.dev/is-claude-down)
-[![OpenAI API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/openai)](https://ai-watch.dev/is-openai-down)
-[![Gemini API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/gemini)](https://ai-watch.dev/is-gemini-down)
-[![GitHub Copilot](https://aiwatch-worker.p2c2kbf.workers.dev/badge/copilot)](https://ai-watch.dev/is-github-copilot-down)
+[![Claude API](https://api.ai-watch.dev/badge/claude)](https://ai-watch.dev/is-claude-down)
+[![OpenAI API](https://api.ai-watch.dev/badge/openai)](https://ai-watch.dev/is-openai-down)
+[![Gemini API](https://api.ai-watch.dev/badge/gemini)](https://ai-watch.dev/is-gemini-down)
+[![GitHub Copilot](https://api.ai-watch.dev/badge/copilot)](https://ai-watch.dev/is-github-copilot-down)
 
 **English** | [한국어](README.ko.md)
 
@@ -308,12 +308,12 @@ Open API for external developers. No authentication required. Rate limited to 60
 
 **All services:**
 ```bash
-curl https://aiwatch-worker.p2c2kbf.workers.dev/api/v1/status
+curl https://api.ai-watch.dev/api/v1/status
 ```
 
 **Single service:**
 ```bash
-curl https://aiwatch-worker.p2c2kbf.workers.dev/api/v1/status/claude
+curl https://api.ai-watch.dev/api/v1/status/claude
 ```
 
 Response includes: `id`, `name`, `provider`, `category`, `group` (fine taxonomy — llm / voice / inference / …), `status`, `latency` (the service's latest direct-probe RTT in ms; `null` when it is not probed — never status-page timing, #1633), `uptime30d`, `uptimeSource`, `lastChecked`, and up to 5 recent incidents (single service only).
@@ -323,10 +323,10 @@ Response includes: `id`, `name`, `provider`, `category`, `group` (fine taxonomy 
 Embed real-time status badges in your README, docs, or blog.
 
 ```markdown
-[![Claude API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/claude)](https://ai-watch.dev/is-claude-down)
+[![Claude API](https://api.ai-watch.dev/badge/claude)](https://ai-watch.dev/is-claude-down)
 ```
 
-[![Claude API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/claude)](https://ai-watch.dev/is-claude-down)
+[![Claude API](https://api.ai-watch.dev/badge/claude)](https://ai-watch.dev/is-claude-down)
 
 ### Parameters
 
@@ -338,10 +338,10 @@ Embed real-time status badges in your README, docs, or blog.
 
 ### Examples
 
-[![OpenAI API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/openai)](https://ai-watch.dev/is-openai-down)
-[![Gemini API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/gemini)](https://ai-watch.dev/is-gemini-down)
-[![Claude API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/claude?uptime=true)](https://ai-watch.dev/is-claude-down)
-[![Grok Build (Cursor)](https://aiwatch-worker.p2c2kbf.workers.dev/badge/cursor?style=flat-square)](https://ai-watch.dev/is-cursor-down)
+[![OpenAI API](https://api.ai-watch.dev/badge/openai)](https://ai-watch.dev/is-openai-down)
+[![Gemini API](https://api.ai-watch.dev/badge/gemini)](https://ai-watch.dev/is-gemini-down)
+[![Claude API](https://api.ai-watch.dev/badge/claude?uptime=true)](https://ai-watch.dev/is-claude-down)
+[![Grok Build (Cursor)](https://api.ai-watch.dev/badge/cursor?style=flat-square)](https://ai-watch.dev/is-cursor-down)
 
 ### Available Service IDs
 
@@ -388,7 +388,7 @@ Quickest install — add to `~/.claude/settings.json`:
 {
   "statusLine": {
     "type": "command",
-    "command": "( curl -sf --max-time 2 https://aiwatch-worker.p2c2kbf.workers.dev/api/statusline/branded ) 2>/dev/null || true"
+    "command": "( curl -sf --max-time 2 https://api.ai-watch.dev/api/statusline/branded ) 2>/dev/null || true"
   }
 }
 ```

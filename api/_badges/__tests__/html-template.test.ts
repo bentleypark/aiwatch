@@ -9,17 +9,17 @@ const COOKIE_BANNER_MARKUP = COOKIE_BANNER_HTML.split('\n<script>')[0]
 describe('badgeMarkdownFor (#805) — links to the crawlable is-down page', () => {
   it('builds markdown with the worker service id image + is-down link (slug == id)', () => {
     expect(badgeMarkdownFor('gemini')).toBe(
-      '[![Gemini API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/gemini)](https://ai-watch.dev/is-gemini-down)',
+      '[![Gemini API](https://api.ai-watch.dev/badge/gemini)](https://ai-watch.dev/is-gemini-down)',
     )
   })
   // #1164 — 'claude'/'openai' moved to '-api-down' slugs when those bare URLs became
   // provider-family group pages.
   it('builds markdown for the renamed Claude API / OpenAI API slugs', () => {
     expect(badgeMarkdownFor('claude-api')).toBe(
-      '[![Claude API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/claude)](https://ai-watch.dev/is-claude-api-down)',
+      '[![Claude API](https://api.ai-watch.dev/badge/claude)](https://ai-watch.dev/is-claude-api-down)',
     )
     expect(badgeMarkdownFor('openai-api')).toBe(
-      '[![OpenAI API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/openai)](https://ai-watch.dev/is-openai-api-down)',
+      '[![OpenAI API](https://api.ai-watch.dev/badge/openai)](https://ai-watch.dev/is-openai-api-down)',
     )
   })
   it('uses the worker id (not the slug) for the image when they differ', () => {
@@ -39,6 +39,12 @@ describe('badgeMarkdownFor (#805) — links to the crawlable is-down page', () =
 
 describe('renderBadgesPage', () => {
   const html = renderBadgesPage()
+
+  it('serves every preview image from the host its snippet copies (#439)', () => {
+    const hosts = [...html.matchAll(/<img src="https:\/\/([^/"]+)\/badge\//g)].map((m) => m[1])
+    expect(hosts.length).toBeGreaterThan(0)
+    expect(new Set(hosts)).toEqual(new Set(['api.ai-watch.dev']))
+  })
 
   it('renders SEO head (title, canonical /badges, indexable)', () => {
     expect(html).toContain('<title>AI Status Badges')

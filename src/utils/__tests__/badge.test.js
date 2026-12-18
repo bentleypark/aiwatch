@@ -40,7 +40,7 @@ describe('buildBadgeLinkTarget — #805 backlinks must hit the crawlable is-down
 describe('buildBadgeMarkdown', () => {
   it('embeds the badge image and links it to the is-down page', () => {
     expect(buildBadgeMarkdown('claude', 'Claude API')).toBe(
-      '[![Claude API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/claude)](https://ai-watch.dev/is-claude-api-down)',
+      '[![Claude API](https://api.ai-watch.dev/badge/claude)](https://ai-watch.dev/is-claude-api-down)',
     )
   })
 })
