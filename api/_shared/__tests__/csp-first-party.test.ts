@@ -37,3 +37,15 @@ describe('img-src admits the gtag.js image pings (#2026)', () => {
     expect(directive(csp, 'img-src')).toEqual(expect.arrayContaining(['https://www.googletagmanager.com', 'https://*.google-analytics.com']))
   })
 })
+
+describe('the Worker custom domain is admitted wherever the raw Worker host is (#439)', () => {
+  it.each([
+    ['SPA vercel.json', spa],
+    ['Edge hash CSP', buildCspWithHashes([]).value],
+    ['Edge nonce CSP', buildCsp('n').value],
+  ])('%s', (_name, csp) => {
+    for (const name of ['connect-src', 'img-src']) {
+      expect(directive(csp, name), name).toEqual(expect.arrayContaining(['https://aiwatch-worker.p2c2kbf.workers.dev', 'https://api.ai-watch.dev']))
+    }
+  })
+})
