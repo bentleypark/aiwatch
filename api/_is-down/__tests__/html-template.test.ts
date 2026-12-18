@@ -1791,7 +1791,8 @@ describe('renderBadgeEmbed (#805 Problem B — discoverability)', () => {
     const html = renderBadgeEmbed('claude', mkSeo())
     expect(html).toContain('](https://ai-watch.dev/is-claude-down)')
     expect(html).not.toContain('ai-watch.dev/#claude')
-    expect(html).toContain('/badge/claude)') // worker badge image, serviceId == slug here
+    expect(html).toContain('](https://api.ai-watch.dev/badge/claude)') // worker badge image, serviceId == slug here
+    expect(html).toContain('<img src="https://api.ai-watch.dev/badge/claude"')
   })
 
   it('uses the worker service id (not the slug) for the badge image when they differ', () => {

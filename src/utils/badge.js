@@ -9,7 +9,7 @@
 // have no crawlable target, so they fall back to the dashboard detail hash route.
 import { SERVICE_ID_TO_SLUG } from '../../api/_is-down/slug-map'
 
-const BADGE_BASE = 'https://aiwatch-worker.p2c2kbf.workers.dev'
+const BADGE_BASE = 'https://api.ai-watch.dev'
 
 /** Resolve the badge's link target: the crawlable is-down page when one exists, else the SPA detail route. */
 export function buildBadgeLinkTarget(serviceId) {

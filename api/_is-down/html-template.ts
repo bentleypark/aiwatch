@@ -2262,7 +2262,7 @@ export const FOOTER_CATEGORY_ORDER: ReadonlyArray<{ key: string; label: string }
 // that makes the badge an SEO asset; see src/utils/badge.js + #805 Problem A).
 export function renderBadgeEmbed(slug: string, seo: ServiceSEO): string {
   const serviceId = SLUG_TO_SERVICE[slug]?.id ?? slug
-  const badgeImg = `https://aiwatch-worker.p2c2kbf.workers.dev/badge/${serviceId}`
+  const badgeImg = `https://api.ai-watch.dev/badge/${serviceId}`
   const markdown = `[![${seo.displayName}](${badgeImg})](https://ai-watch.dev/is-${slug}-down)`
   return `<div style="margin:28px 0;padding:16px;background:#0d1117;border:1px solid rgba(255,255,255,0.08);border-radius:8px">
 <h2 style="margin:0 0 4px">Embed this status badge</h2>

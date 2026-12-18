@@ -9,7 +9,7 @@ tags: [worker, api, endpoints]
 
 > Extracted from CLAUDE.md to keep the auto-loaded project file lean (#525). CLAUDE.md links here; this is the canonical per-endpoint reference for `worker/src/index.ts` routing.
 
-All served by the Cloudflare Worker (`aiwatch-worker`, domain `aiwatch-worker.p2c2kbf.workers.dev`). CORS, KV, routing, and the `*/5` cron live in `worker/src/index.ts`.
+All served by the Cloudflare Worker (`aiwatch-worker`, domain `aiwatch-worker.p2c2kbf.workers.dev`, custom domain `api.ai-watch.dev`). CORS, KV, routing, and the `*/5` cron live in `worker/src/index.ts`.
 
 ## Status
 
