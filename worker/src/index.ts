@@ -4011,8 +4011,7 @@ const workerExport = {
             }
 
             // #1158 — GitHub repo discovery for badge embeds (weekly Code Search sweep). Best-effort,
-            // like the sections above. searchBadgeEmbeds returns null on missing token/HTTP failure/
-            // unparseable response — GitHub API trouble never affects /badge/:serviceId serving (this
+            // like the sections above. GitHub API trouble never affects /badge/:serviceId serving (this
             // cron branch is fully separate from that handler).
             //
             // `badge:repos:seen` (no TTL — a permanent accumulator) is FAIL-CLOSED on both a KV read
