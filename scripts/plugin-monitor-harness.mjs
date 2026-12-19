@@ -138,13 +138,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
  * @param opts.pollSeconds  `AIWATCH_POLL_SECONDS` for the run.
  * @param opts.stopSignal   signal used to stop the run (default SIGKILL). SIGTERM is the monitor's
  *                          REAL exit path — this is a session-lifetime process the host terminates.
- * @param opts.midRunSignal `{ afterPolls, signal, delayMs }` — deliver a signal partway through and KEEP
+ * @param opts.midRunSignal `{ afterPolls, afterLines, signal, delayMs }` — deliver a signal partway through and KEEP
  *                          WATCHING, so a test can assert what the monitor does AFTER it. A
  *                          stop-then-inspect run cannot answer that: a `trap` handler that returns
  *                          resumes the loop rather than ending the process, and the difference is
  *                          only visible in what happens next. `timedOut` is true for such a run by
  *                          construction (the process is gone before the fixtures are), so read
  *                          `polls`/`lines` instead of asserting on it.
+ *                          `afterLines` also waits for that many lines on stdout.
  *                          `delayMs` waits that long AFTER the poll count is reached before
  *                          signalling — necessary to land the signal inside the `sleep` rather than
  *                          inside the poll body, which is the only state where a foreground `sleep`
@@ -338,7 +339,7 @@ exec /usr/bin/comm "$@"
         closeAt = null
         child.stdout.destroy()
       }
-      if (pending && count() >= pending.afterPolls) {
+      if (pending && count() >= pending.afterPolls && stdout.split('\n').length > (pending.afterLines ?? 0)) {
         const { signal, delayMs } = pending
         pending = null
         if (delayMs) await sleep(delayMs)
