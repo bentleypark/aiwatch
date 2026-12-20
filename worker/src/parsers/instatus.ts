@@ -2,7 +2,7 @@
 // migration — `grep -n instatusUrl services.ts` for today's set; the historical names below record
 // where each behaviour was OBSERVED, not who is on the parser now.
 
-import { unescapeJsString, decodeJsonString, JSON_STRING_CHAR } from './js-string'
+import { unescapeJsString } from './js-string'
 import type { TimelineEntry, Incident } from '../types'
 import { formatDuration } from '../utils'
 import { weightedDowntimeSeconds, startOfTodayUTC, type OutageInterval } from './uptime-interval'
@@ -34,37 +34,50 @@ export function mapInstatusImpact(raw: string | null | undefined): Incident['imp
   return 'minor'
 }
 
-// #623 — extract Instatus component definitions (id → display name) from the Next.js SSR payload so
-// each notice's `components: [{id}]` can be resolved to names (set on Incident.componentNames). That
-// lets a service like fal scope its API badge with `incidentKeywords: ['api']` (matched against
-// componentNames): a Website-only incident is dropped, a Website+API incident kept.
-// (Perplexity was the original example, until #1177 widened its scope to every component its card
-// displays and #1390 moved it off Instatus entirely.)
-//
-// #911 — three object shapes coexist in the payload and must be told apart; the default `top-level`
-// scope maps ONLY top-level component id→name (`all` also maps children, for incident references, #1830):
-//   - top-level component: `"id":…,"name":{…"default":"X"},"nameHtml":…,"group":<null|…>,"children":[…]`
-//   - CHILD sub-component (e.g. fal's "Model API" under the "API" parent): SAME shape but NO `"group"`
-//   - incident notice: `"name":{"en":…,"default":…}` immediately followed by `"started"` (no `"nameHtml"`)
-// The old `"name":{"default":` anchor worked only by ACCIDENT — top-level names were `default`-only
-// while notices AND (in the observed payloads) children carried an `"en"` locale key first. Perplexity
-// adding a *top-level* component with an `"en"` key ("Computer", #911) broke that, so the locale key is
-// NOT a reliable discriminator. Instead: (1) tolerate any locale keys before `default` (`[^}]*?`),
-// (2) require the trailing `,"nameHtml"` — excludes notices, and (3) require a `"group"` field reached
-// without crossing into the next object (`(?:(?!"id":")…)*?` tempered scan) — top-level components
-// carry `"group"` before their `"children"`; children have none, so they never match.
-// LOAD-BEARING ASSUMPTIONS on the current Instatus serialization (not guaranteed by the format): a
-// top-level component (a) emits `"nameHtml"` right after its name AND (b) emits its `"group"` field
-// BEFORE its `"children"` array. If either changes upstream, that component is silently dropped — so
-// `parseInstatusComponents` warns-once on an all-dropped payload (#911) to make the drift diagnosable
-// rather than mistaken for a code bug.
+interface NextComponent {
+  id: string
+  name: { default: string }
+  nameHtml?: unknown
+  status?: string
+  children?: NextComponent[]
+}
+
+function parseJsonAt(u: string, open: number): unknown {
+  const close = matchBrace(u, open)
+  if (close === -1) return undefined
+  try { return JSON.parse(u.slice(open, close + 1)) } catch { return undefined }
+}
+
+// `key` ends with the value's opening bracket.
+function readNextValue(u: string, key: string): unknown {
+  const at = u.indexOf(key)
+  return at === -1 ? undefined : parseJsonAt(u, at + key.length - 1)
+}
+
+// The page's top-level component definitions, each with its `children`. They are the `components` list
+// whose entries carry `nameHtml`; a notice's own `components` list does not.
+function readNextComponentTree(u: string): NextComponent[] {
+  const key = '"components":['
+  for (let at = u.indexOf(key); at !== -1; at = u.indexOf(key, at + key.length)) {
+    const list = parseJsonAt(u, at + key.length - 1)
+    if (Array.isArray(list) && list.some((c) => c?.nameHtml)) {
+      return (list as NextComponent[]).filter((c) => c?.id && typeof c.name?.default === 'string')
+    }
+  }
+  return []
+}
+
+// #623 — component id → display name, to resolve a notice's components into Incident.componentNames.
+// `top-level` is the card's granularity; `all` adds children, which incidents reference (#1830).
 function buildInstatusComponentMap(html: string, scope: 'top-level' | 'all' = 'top-level'): Map<string, string> {
   const map = new Map<string, string>()
-  const head = `"id":"([a-z0-9]+)","name":\\{[^}]*?"default":"(${JSON_STRING_CHAR}+)"\\},"nameHtml"`
-  const re = new RegExp(scope === 'all' ? head : `${head}(?:(?!"id":")[\\s\\S])*?"group":`, 'g')
-  const u = unescapeJsString(html)
-  let m: RegExpExecArray | null
-  while ((m = re.exec(u)) !== null) map.set(m[1], decodeJsonString(m[2]))
+  const add = (list: NextComponent[]) => {
+    for (const c of list) {
+      map.set(c.id, c.name.default)
+      if (scope === 'all' && c.children) add(c.children)
+    }
+  }
+  add(readNextComponentTree(unescapeJsString(html)))
   return map
 }
 
@@ -262,36 +275,19 @@ function warnNuxtOverlayNoop(): void {
 // formats expose it differently, so this is the single entry point and dispatches (mirroring
 // `parseInstatusIncidents` / `parseInstatusUptime`): Next.js reads a real per-component `status`
 // field below; Nuxt has none and derives it from incident attribution in `parseInstatusNuxtComponents`.
-// Reuses `buildInstatusComponentMap` — which isolates the TOP-LEVEL components (their children,
-// e.g. fal's "Model API"/"Serverless API" under the "API" group, are excluded via the `"group"`-field
-// discriminator, #911), giving a uniform top-level granularity across services — then reads each
-// component's `status` from the unescaped payload. Returns the Atlassian-shaped {id,name,status} so it
-// feeds `resolveSvcComponents()` (with the service's `displayComponentIds`) exactly like a summary.json
-// component list.
+// Returns the Atlassian-shaped {id,name,status} of the top-level components so it feeds
+// `resolveSvcComponents()` (with the service's `displayComponentIds`) like a summary.json list.
 export function parseInstatusComponents(html: string): Array<{ id: string; name: string; status: string }> {
   if (html.includes('__NUXT_DATA__')) return parseInstatusNuxtComponents(html)
   if (!html.includes('__next_f')) return []
   const u = unescapeJsString(html)
-  const out: Array<{ id: string; name: string; status: string }> = []
-  for (const [id, name] of buildInstatusComponentMap(html)) {
-    // Locale-agnostic anchor (#911) — the name object may be `{"default":…}` or `{"en":…,"default":…}`,
-    // so anchor at the name-object open brace, not at `"default":`.
-    const anchor = `"id":"${id}","name":{`
-    const at = u.indexOf(anchor)
-    if (at < 0) continue
-    // The component's own `status` is the first one after the anchor (it precedes any `children`
-    // array), so a bounded forward search reads the parent's status, not a child's.
-    const m = u.slice(at, at + 600).match(/"status":"([A-Z_]+)"/)
-    out.push({ id, name, status: instatusComponentStatusToStatuspage(m ? m[1] : 'OPERATIONAL') })
-  }
-  // #911 diagnostic — the top-level discriminator (`group`-gated) is load-bearing: a real top-level
-  // component that ever ships WITHOUT a `group` field (or without `nameHtml`) is silently dropped, the
-  // exact silent-miss class #911 fixed. If the payload clearly HAS component-shaped objects (a permissive
-  // `nameHtml`-anchored match) yet the strict top-level pass matched none, warn once so an upstream shape
-  // change surfaces as a diagnosable signal instead of an empty breakdown mistaken for a code bug.
-  if (out.length === 0 && new RegExp(`"id":"[a-z0-9]+","name":\\{[^}]*?"default":"${JSON_STRING_CHAR}+"\\},"nameHtml"`).test(u)) {
-    warnEmptyInstatusComponents()
-  }
+  const out = readNextComponentTree(u).map((c) => ({
+    id: c.id,
+    name: c.name.default,
+    status: instatusComponentStatusToStatuspage(c.status ?? 'OPERATIONAL'),
+  }))
+  // #911 — an empty breakdown on a page that does define components is a shape change.
+  if (out.length === 0 && u.includes('"nameHtml"')) warnEmptyInstatusComponents()
   return out
 }
 
@@ -299,7 +295,7 @@ let warnedEmptyInstatusComponents = false
 function warnEmptyInstatusComponents(): void {
   if (warnedEmptyInstatusComponents) return
   warnedEmptyInstatusComponents = true
-  console.warn('[parseInstatusComponents] payload has component-shaped objects but none matched the top-level (`group`-gated) discriminator — Instatus Next.js shape may have changed (#911)')
+  console.warn('[parseInstatusComponents] payload has component definitions but no `components` list was read — Instatus Next.js shape may have changed; component breakdown is empty')
 }
 
 /**
@@ -330,23 +326,9 @@ function parseInstatusNextIncidentsResult(html: string): InstatusIncidentsResult
   const incidents = parseInstatusNextIncidents(html)
   if (incidents.length > 0) return { ok: true, incidents }
 
-  // Empty result — decide WHICH empty it is. A bare "is the substring present?" check was too weak:
-  // it only caught the envelope vanishing, so every INNER shape change (the `,\"metrics` anchor
-  // moving, ids no longer `[a-z0-9]`-initial, corrupt inner JSON) still read as a healthy quiet page —
-  // and inner-shape drift is exactly the failure Mistral actually hit on the Nuxt side. So mirror the
-  // Nuxt path's rigour: gate on the parse's OWN pattern, and accept only a literally-empty envelope
-  // (`notices\":{}`) as a genuine "no incidents".
-  // EXTRACT the envelope rather than pattern-match around it. An earlier cut asked "does the raw HTML
-  // literally contain `notices\":{},`?" and called everything else drift — which fabricated an outage
-  // in two legitimate cases the parser handles by design: a page whose notices are ALL filtered out
-  // (the <60s micro-incident filter, i.e. exactly the automated noise it exists for) and one with an
-  // unparseable `started` date. Both yield zero incidents from a populated envelope, and both would
-  // have gone `sourceUnknown` → `degraded` after three cycles. The Nuxt path has always treated that
-  // case as healthy (its per-item skips are invisible); this makes the two agree.
-  // UNESCAPE FIRST, then extract. `matchBrace` is quote-aware but assumes ordinary JSON: on the raw
-  // Next payload (`{\"n1\":{...`) the backslash before each quote sits OUTSIDE a string as far as it is
-  // concerned, so the first `\"` opens a string that never closes and the scan runs to the end. Found
-  // by probing a realistically-escaped fixture rather than trusting the fixture was at fault.
+  // Empty result — decide WHICH empty it is. A literally-empty envelope is a quiet page, and so is one
+  // whose notices are all dropped by the parser's own filters (<60s micro-incident, bad start date).
+  // UNESCAPE FIRST: `matchBrace` assumes ordinary JSON, not the escaped Next payload.
   const unescaped = unescapeJsString(html)
   const at = unescaped.indexOf('"notices":{')
   if (at === -1) return { ok: false, reason: 'no-next-notices' }
@@ -357,19 +339,7 @@ function parseInstatusNextIncidentsResult(html: string): InstatusIncidentsResult
     const parsed = JSON.parse(unescaped.slice(open, close + 1)) as Record<string, unknown>
     // Envelope readable and empty = a genuinely quiet page.
     if (Object.keys(parsed).length === 0) return { ok: true, incidents: [] }
-    // Entries present. Two ways that yields zero incidents, and they are NOT the same:
-    //   • the parser's own per-notice filters dropped them all (<60s micro-incident, bad start date)
-    //     — legitimate, and the Nuxt path treats its equivalents as invisible;
-    //   • `parseInstatusNextIncidents`'s single regex mis-anchored — key order changed, an extra key
-    //     between `notices` and `metrics` (its lazy `[\s\S]*?` spans right across, matches, then the
-    //     JSON.parse of the over-wide slice throws), or ids no longer `[a-z0-9]`-initial. That drops
-    //     the WHOLE list, open incidents included: exactly the #1089 class.
-    //
-    // Nuxt cannot conflate these — its skips are genuinely per-entry — while Next has one regex
-    // covering the entire list. Testing whether the regex MATCHED is not enough (the extra-key case
-    // matches and still loses everything), so decide from the envelope we already parsed: ask how many
-    // of these notices SHOULD have survived the documented filters. Zero expected ⇒ the filters did
-    // their job. Some expected but none produced ⇒ the list was lost, whatever the mechanism.
+    // Entries present: if some should have survived the filters but none did, the list was lost.
     const expected = Object.values(parsed).filter((n) => wouldYieldIncident(n)).length
     if (expected > 0 && incidents.length === 0) return { ok: false, reason: 'next-shape-changed' }
     return { ok: true, incidents }
@@ -379,19 +349,35 @@ function parseInstatusNextIncidentsResult(html: string): InstatusIncidentsResult
   }
 }
 
+// The component ids of each notice. A notice that lists its own wins; otherwise they come from its
+// `activeIncidents` entry and from the outage records that cite it by `noticeId`.
+function noticeComponentIds(u: string): (noticeId: string, own?: Array<{ id: string }>) => string[] {
+  const listed = new Map<string, Set<string>>()
+  const add = (noticeId: string, componentId: string) => {
+    const ids = listed.get(noticeId) ?? new Set<string>()
+    listed.set(noticeId, ids.add(componentId))
+  }
+  const active = readNextValue(u, '"activeIncidents":[') as Array<{ id: string; components?: Array<{ id: string }> }> | undefined
+  for (const incident of active ?? []) for (const c of incident.components ?? []) add(incident.id, c.id)
+  const uptime = readNextValue(u, '"componentsUptime":{') as Record<string, InstatusNextUptimeEntry> | undefined
+  for (const [componentId, entry] of Object.entries(uptime ?? {})) {
+    for (const outage of entry.outages ?? []) if (outage.noticeId) add(outage.noticeId, componentId)
+  }
+  return (noticeId, own) => own?.length ? own.map((c) => c.id) : [...(listed.get(noticeId) ?? [])]
+}
+
 function parseInstatusNextIncidents(html: string): Incident[] {
   try {
-    // Next.js SSR payload has escaped quotes: notices\":{\"id\":{...}}
-    // Find the notices section and unescape
-    const match = html.match(/notices\\":\{(\\"[a-z0-9][\s\S]*?)\},\\"metrics/)
-    if (!match) return []
-    const raw = '{' + unescapeJsString(match[1]) + '}'
-    const notices = JSON.parse(raw) as Record<string, {
+    const u = unescapeJsString(html)
+    const found = readNextValue(u, '"notices":{')
+    if (!found) return []
+    const notices = found as Record<string, {
       id: string; name: { default: string }; impact: string
       started: string; resolved: string | null; status: string
       components?: Array<{ id: string }> // #623 — affected component ids (resolved → componentNames)
     }>
     const componentNameById = buildInstatusComponentMap(html, 'all')
+    const componentIdsOf = noticeComponentIds(u)
 
     const incidents: Incident[] = []
     for (const notice of Object.values(notices)) {
@@ -417,9 +403,9 @@ function parseInstatusNextIncidents(html: string): Incident[] {
 
       // #623 — resolve affected component ids → names for component-aware filtering (e.g. fal's
       // incidentKeywords:['api'] keeps a Website+API incident but drops a Website-only one).
-      const componentRefs = notice.components ?? []
+      const componentRefs = componentIdsOf(notice.id, notice.components)
       const componentNames = componentRefs
-        .map((c) => componentNameById.get(c.id))
+        .map((id) => componentNameById.get(id))
         .filter((n): n is string => !!n)
       // If a notice references components but NONE resolve, the component map likely changed shape —
       // log it so a future Instatus format change is diagnosable instead of silently scoping wrong.
@@ -450,7 +436,7 @@ function parseInstatusNextIncidents(html: string): Incident[] {
 
 // Quote-aware brace matcher: given the index of an opening `{`, return the index of its matching
 // `}` (or -1). Used to extract a JSON object embedded in a larger string when the object nests
-// arrays/objects (so a naive non-greedy regex can't bound it).
+// arrays/objects (so a naive non-greedy regex can't bound it). Takes an opening `[` too.
 function matchBrace(s: string, open: number): number {
   let depth = 0
   let inStr = false
@@ -461,9 +447,9 @@ function matchBrace(s: string, open: number): number {
       if (c === '"') inStr = false
     } else if (c === '"') {
       inStr = true
-    } else if (c === '{') {
+    } else if (c === '{' || c === '[') {
       depth++
-    } else if (c === '}') {
+    } else if (c === '}' || c === ']') {
       depth--
       if (depth === 0) return i
     }
@@ -733,6 +719,7 @@ interface InstatusNextUptimeEntry {
     from?: string
     to?: string
     status?: string
+    noticeId?: string
     customImpactPercentage?: number | null
     isCustomPercentage?: boolean
   }>
