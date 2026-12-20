@@ -81,7 +81,7 @@ describe('#1679 — every service\'s uptime scope is pinned', () => {
         "pinecone": "atlassian r7tngp2p3sjd,g7400gqyfhh9,hrgtfbcqygpc,34h37xk5ltv1,pxr1b208pdh1",
         "replicate": "none",
         "runway": "atlassian w3jcq3dwljp4,2fr8tksxj5ns,hl94rh0mg6xt",
-        "speechmatics": "atlassian 0xl0llrch7gp,522jbljg5r9x,0htcxsthlztx,w9x6rlqxp72k,xm7gcqj0ydlp,60dg26p5lbgx,nw5l21ppzds8,gwpxr8wqn4ks",
+        "speechmatics": "atlassian 0xl0llrch7gp,522jbljg5r9x,0htcxsthlztx,w9x6rlqxp72k,xm7gcqj0ydlp,60dg26p5lbgx,nw5l21ppzds8,hzgmhwqq5w9m,gwpxr8wqn4ks",
         "stability": "incident.io 01JW9J39X55NDFZTZT3K5NYR48",
         "tavily": "incident.io 01K0PS9C0NX33MC3S68V3G6E6M,01K4F2RMPZ41ZM1WAQJV9KP4TC",
         "together": "betterstack page resources except Website",

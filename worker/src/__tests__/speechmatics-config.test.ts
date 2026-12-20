@@ -1,4 +1,5 @@
-// #1973 — pin the Speechmatics config against status.speechmatics.com components.json as served 2026-11-12.
+// #1973 — pin the Speechmatics config against status.speechmatics.com components.json as served 2026-11-12, plus the Realtime
+// AU region created 2026-11-17.
 
 import { describe, it, expect } from 'vitest'
 import { SERVICES, atlassianRosterAuditServices, uptimeScopeOf, resolveSvcStatus, resolveSvcComponents, filterIncidents } from '../services'
@@ -25,9 +26,10 @@ const PAGE: Array<[string, string, string, string | null, boolean]> = [
   ['60dg26p5lbgx', 'Realtime SaaS - US', '2022-12-31T00:00:00Z', null, false],
   ['nw5l21ppzds8', 'Realtime SaaS - EU', '2023-01-24T00:00:00Z', null, false],
   ['gwpxr8wqn4ks', 'Management Platform (mp.speechmatics.com)', '2025-09-26T00:00:00Z', null, false],
+  ['hzgmhwqq5w9m', 'Realtime SaaS - AU', '2026-11-17T00:00:00Z', null, false],
   ['pcqv82k77r5v', 'Usage Reporting (usage.speechmatics.com)', '2025-10-29T00:00:00Z', null, false],
 ]
-const COUNTED = ['0xl0llrch7gp', '522jbljg5r9x', '0htcxsthlztx', 'w9x6rlqxp72k', 'xm7gcqj0ydlp', '60dg26p5lbgx', 'nw5l21ppzds8', 'gwpxr8wqn4ks']
+const COUNTED = ['0xl0llrch7gp', '522jbljg5r9x', '0htcxsthlztx', 'w9x6rlqxp72k', 'xm7gcqj0ydlp', '60dg26p5lbgx', 'nw5l21ppzds8', 'hzgmhwqq5w9m', 'gwpxr8wqn4ks']
 const REFERENCE = ['tp2rwd3tfqh5']
 
 const nameOf = (id: string) => PAGE.find(([pid]) => pid === id)![1]
@@ -57,11 +59,11 @@ describe('speechmatics config (#1973)', () => {
   it('the live page yields no aged-in roster finding under the real config', () => {
     const config = atlassianRosterAuditServices().find((s) => s.id === 'speechmatics')!
     const comps = PAGE.map(([id, , created_at, group_id]) => ({ id, created_at, group_id }))
-    expect(rosterAgedInFindings(atlassianRosterEntries(comps), uptimeScopeOf(config), config.rosterAuditExclude ?? [], false, Date.parse('2026-12-12T00:00:00Z'))).toEqual([])
+    expect(rosterAgedInFindings(atlassianRosterEntries(comps), uptimeScopeOf(config), config.rosterAuditExclude ?? [], false, Date.parse('2026-12-20T00:00:00Z'))).toEqual([])
   })
 
   it('one degraded batch or realtime region, or the temporary-key API, degrades the badge', () => {
-    for (const id of ['w9x6rlqxp72k', 'xm7gcqj0ydlp', 'nw5l21ppzds8', 'gwpxr8wqn4ks']) {
+    for (const id of ['w9x6rlqxp72k', 'xm7gcqj0ydlp', 'nw5l21ppzds8', 'hzgmhwqq5w9m', 'gwpxr8wqn4ks']) {
       expect(resolveSvcStatus(speechmatics, summary([id]), filterIncidents([incident([id])], speechmatics)), nameOf(id)).toBe('degraded')
     }
   })
@@ -72,7 +74,7 @@ describe('speechmatics config (#1973)', () => {
     }
   })
 
-  it('the breakdown lists the 8 counted components and nothing else', () => {
+  it('the breakdown lists the 9 counted components and nothing else', () => {
     expect(resolveSvcComponents(speechmatics, summary([])).map((c) => c.id).sort()).toEqual([...COUNTED].sort())
   })
 })
