@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  backtest, CONFORMAL_MIN_POOL, firstAiEstimates, hadLiveNotice, interval, metricsOf, pairedInterval, predict, priorTo, quantile, report, type Scored,
+  backtest, CONFORMAL_MIN_POOL, conformalize, firstAiEstimates, hadLiveNotice, interval, metricsOf, modelInputs, pairedInterval, predict, priorTo, quantile, report,
+  withCandidate, type Scored,
 } from './backtest-recovery-estimate'
 import type { TrainingRow } from './build-recovery-training-set'
 
@@ -259,4 +260,77 @@ test('backtest attaches the AI estimate by service and id, in minutes', () => {
   const target = row({ startMin: 0, durationMin: 30, id: 'ai1' })
   const [scored] = backtest([...history(10, 60), target], iso(0), new Map([['a|ai1', 1.5], ['b|ai1', 9]]))
   assert.equal(scored.bounds.ai, 90)
+})
+
+const scoredItem = (id: string, startMin: number, durationMin: number, bounds: Scored['bounds'] = {}): Scored =>
+  ({ id, svc: 'a', startedAt: iso(startMin), durationMin, live: true, bounds })
+
+test('withCandidate sets the bound by service and id and leaves the other incidents without one', () => {
+  const items = [scoredItem('x', 0, 30), scoredItem('y', 10, 30)]
+  const out = withCandidate(items, 'lgbm', [{ svc: 'a', id: 'x', bound: 45 }])
+  assert.equal(out[0].bounds.lgbm, 45)
+  assert.equal(out[1].bounds.lgbm, undefined)
+  assert.equal(items[0].bounds.lgbm, undefined, 'input not mutated')
+})
+
+test('withCandidate refuses an unscored incident, a second bound and a bound that is not positive', () => {
+  const items = [scoredItem('x', 0, 30)]
+  assert.throws(() => withCandidate(items, 'm', [{ svc: 'b', id: 'x', bound: 1 }]), /a\|x|b\|x is not a scored incident/)
+  assert.throws(() => withCandidate(items, 'm', [{ svc: 'a', id: 'x', bound: 1 }, { svc: 'a', id: 'x', bound: 2 }]), /two bounds/)
+  for (const bound of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assert.throws(() => withCandidate(items, 'm', [{ svc: 'a', id: 'x', bound }]), /bound/)
+  }
+})
+
+test('withCandidate refuses a built-in or +cqr name even where it has no bound, and an earlier candidate', () => {
+  const items = [scoredItem('x', 0, 30)]
+  for (const name of ['pastP80', 'backoffP80', 'stageP80', 'conformalP80', 'ai', 'm+cqr']) {
+    assert.throws(() => withCandidate(items, name, [{ svc: 'a', id: 'x', bound: 1 }]), new RegExp(`${name.replace('+', '\\+')} is a reserved name`))
+  }
+  const once = withCandidate(items, 'm', [{ svc: 'a', id: 'x', bound: 1 }])
+  assert.throws(() => withCandidate(once, 'm', [{ svc: 'a', id: 'x', bound: 2 }]), /m already has bounds/)
+})
+
+test('conformalize on pastP80 reproduces conformalP80 on every scored incident', () => {
+  const early = Array.from({ length: CONFORMAL_MIN_POOL + 15 }, (_, i) => row({ startMin: i * 100, durationMin: 5 + (i % 7) * 20 }))
+  const scored = backtest([...history(10, 60), ...early], iso(0))
+  const calibrated = conformalize(scored, 'pastP80')
+  assert.ok(scored.filter((s) => s.bounds.conformalP80 !== undefined).length >= 10, 'enough incidents past the floor')
+  for (const s of calibrated) assert.equal(s.bounds['pastP80+cqr'], s.bounds.conformalP80, s.id)
+})
+
+test('conformalize needs the pool floor and pools only the candidate\'s incidents resolved before the start', () => {
+  const pool = Array.from({ length: CONFORMAL_MIN_POOL }, (_, i) => scoredItem(`p${i}`, i * 10, 5, { m: 10 }))
+  const open = scoredItem('open', CONFORMAL_MIN_POOL * 10 - 1, 10_000, { m: 10 })
+  const other = Array.from({ length: 5 }, (_, i) => scoredItem(`o${i}`, i, 500))
+  const target = scoredItem('t', CONFORMAL_MIN_POOL * 10 + 1, 30, { m: 10 })
+  const unbounded = scoredItem('u', CONFORMAL_MIN_POOL * 10 + 2, 30)
+  const out = conformalize([...pool, open, ...other, target, unbounded], 'm')
+  assert.equal(out.find((s) => s.id === 'u')!.bounds['m+cqr'], undefined, 'no bound of m, no calibrated one')
+  assert.equal(out.find((s) => s.id === 'p29')!.bounds['m+cqr'], undefined, '29 in the pool')
+  assert.equal(out.find((s) => s.id === 't')!.bounds['m+cqr'], 5, 'q80 of log(5/10) only: neither the open incident nor the ones without m')
+})
+
+test('modelInputs keeps first-update features only for a live notice, and drops inverted rows', () => {
+  const live = { ...row({ startMin: 0, durationMin: 60 }), provider: 'Acme' }
+  const late = row({ startMin: 0, durationMin: 60, firstAtMin: 60 })
+  const final = row({ startMin: 0, durationMin: 60, stage: 'resolved' })
+  const inverted = row({ startMin: 0, durationMin: 60, timesInverted: true })
+  const out = modelInputs([live, late, final, inverted], iso(0))
+  assert.deepEqual(out.map((m) => m.id), [live.id, late.id, final.id])
+  assert.deepEqual(
+    [out[0].svc, out[0].provider, out[0].group, out[0].category, out[0].startedAt, out[0].resolvedAt, out[0].durationMin],
+    [live.svc, live.provider, live.group, live.category, live.startedAt, live.resolvedAt, live.durationMin],
+  )
+  assert.deepEqual([out[0].stage, out[0].delayMin, out[0].body], ['investigating', 1, 'x'])
+  for (const m of out.slice(1)) assert.deepEqual([m.stage, m.delayMin, m.body], [null, null, null], m.id)
+})
+
+test('modelInputs gives a scored row the UTC midnight of its start as trainBefore, and an unscored row none', () => {
+  const before = row({ startMin: -1, durationMin: 60 })
+  const offset = { ...row({ startMin: 0, durationMin: 30 }), startedAt: '2026-08-01T17:30:00.000-07:00' }
+  const midnight = row({ startMin: 0, durationMin: 30 })
+  const out = modelInputs([before, offset, midnight], '2026-08-01T00:00:00Z')
+  assert.deepEqual(out.map((m) => m.trainBefore), [null, '2026-08-02T00:00:00.000Z', '2026-08-01T00:00:00.000Z'])
+  assert.ok(!('title' in out[0]) && !('finalImpact' in out[0]))
 })
