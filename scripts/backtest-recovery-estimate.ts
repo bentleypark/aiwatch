@@ -2,9 +2,13 @@
 /**
  * #2005 step 3 — time-ordered backtest of recovery-bound candidates against the per-service past p80.
  * Reads the step-2 training set (`build-recovery-training-set.ts --out`) and, optionally, the backed-up
- * `incident:ledger:*` files for the AI reference row. Fetches nothing and writes nothing but `--out`.
+ * `incident:ledger:*` files for the AI reference row. Fetches nothing and writes nothing but `--out` and `--export-inputs`.
  *
  *   npx tsx scripts/backtest-recovery-estimate.ts --train <set>.json [--data ~/aiwatch-data] [--from 2026-08-01] [--out <file>.json]
+ *     [--export-inputs <file>.json] [--candidate <name>=<bounds>.json ...]
+ *
+ * `--export-inputs` writes the rows a model in `scripts/recovery-models/` trains on; `--candidate` reads
+ * the bounds it wrote back and scores them, and their conformal calibration `<name>+cqr`, against pastP80.
  *
  * Every candidate predicts an incident from rows resolved before that incident started, the rule
  * `compareWithRecoveryBaseline` uses.
@@ -18,7 +22,7 @@ import type { TrainingRow } from './build-recovery-training-set'
 import { isMain } from './is-main.mjs'
 
 export const CANDIDATES = ['pastP80', 'backoffP80', 'stageP80', 'conformalP80'] as const
-export type Candidate = (typeof CANDIDATES)[number] | 'ai'
+export type Candidate = (typeof CANDIDATES)[number] | 'ai' | (string & {})
 
 export const CONFORMAL_TARGET = 0.8
 export const CONFORMAL_MIN_POOL = 30
@@ -76,10 +80,23 @@ export function predict(
     const s = p80Of(sameStage(priorSvc)) ?? backoff
     if (s !== null) out.stageP80 = s
   }
-  if (past !== null && residuals.length >= CONFORMAL_MIN_POOL) {
-    out.conformalP80 = past * Math.exp(quantile(residuals, CONFORMAL_TARGET))
+  if (past !== null) {
+    const c = conformalBound(past, residuals)
+    if (c !== null) out.conformalP80 = c
   }
   return out
+}
+
+/** Pure. `bound` × exp(q0.8 of `residuals`), or null while the pool is under its floor. */
+export function conformalBound(bound: number, residuals: number[]): number | null {
+  return residuals.length >= CONFORMAL_MIN_POOL ? bound * Math.exp(quantile(residuals, CONFORMAL_TARGET)) : null
+}
+
+/** Pure. log(actual / bound of `c`) of the scored incidents that resolved before `startMs`. */
+export function residualsBefore(items: Scored[], c: Candidate, startMs: number): number[] {
+  return items
+    .filter((s) => s.bounds[c] !== undefined && Date.parse(s.startedAt) + s.durationMin * 60_000 < startMs)
+    .map((s) => Math.log(s.durationMin / s.bounds[c]!))
 }
 
 export interface Scored { id: string; svc: string; startedAt: string; durationMin: number; live: boolean; bounds: Partial<Record<Candidate, number>> }
@@ -100,9 +117,7 @@ export function backtest(rows: TrainingRow[], from: string, ai: Map<string, numb
   const scored: Scored[] = []
   for (const t of tests) {
     const startMs = Date.parse(t.startedAt)
-    const residuals = scored
-      .filter((s) => s.bounds.pastP80 !== undefined && Date.parse(s.startedAt) + s.durationMin * 60_000 < startMs)
-      .map((s) => Math.log(s.durationMin / s.bounds.pastP80!))
+    const residuals = residualsBefore(scored, 'pastP80', startMs)
     const bounds: Partial<Record<Candidate, number>> = predict(
       t,
       priorTo(bySvc.get(t.svc) ?? [], t.startedAt),
@@ -116,6 +131,67 @@ export function backtest(rows: TrainingRow[], from: string, ai: Map<string, numb
     scored.push({ id: t.id, svc: t.svc, startedAt: t.startedAt, durationMin: t.durationMin, live: hadLiveNotice(t), bounds })
   }
   return scored
+}
+
+export interface ModelBound { svc: string; id: string; bound: number }
+
+/**
+ * Pure. `items` with `name` set from a model's bounds (minutes). Refuses a bound for an incident that
+ * is not scored, a second bound for one incident, a bound that is not a positive number, a built-in
+ * or `+cqr` name, and a name that already has a bound.
+ */
+export function withCandidate(items: Scored[], name: string, bounds: ModelBound[]): Scored[] {
+  if ([...CANDIDATES, 'ai'].includes(name) || name.endsWith('+cqr')) throw new Error(`${name} is a reserved name`)
+  if (items.some((s) => s.bounds[name] !== undefined)) throw new Error(`${name} already has bounds`)
+  const keys = new Set(items.map((s) => `${s.svc}|${s.id}`))
+  const byKey = new Map<string, number>()
+  for (const b of bounds) {
+    const key = `${b.svc}|${b.id}`
+    if (!keys.has(key)) throw new Error(`${name}: ${key} is not a scored incident`)
+    if (byKey.has(key)) throw new Error(`${name}: ${key} has two bounds`)
+    if (!(Number.isFinite(b.bound) && b.bound > 0)) throw new Error(`${name}: ${key} bound ${b.bound}`)
+    byKey.set(key, b.bound)
+  }
+  return items.map((s) => {
+    const bound = byKey.get(`${s.svc}|${s.id}`)
+    return bound === undefined ? s : { ...s, bounds: { ...s.bounds, [name]: bound } }
+  })
+}
+
+/** Pure. `items` with `<c>+cqr`: the bound of `c` calibrated on its own earlier residuals, the conformalP80 rule. */
+export function conformalize(items: Scored[], c: Candidate): Scored[] {
+  return items.map((s) => {
+    const bound = s.bounds[c]
+    if (bound === undefined) return s
+    const calibrated = conformalBound(bound, residualsBefore(items, c, Date.parse(s.startedAt)))
+    return calibrated === null ? s : { ...s, bounds: { ...s.bounds, [`${c}+cqr`]: calibrated } }
+  })
+}
+
+export interface ModelInput {
+  svc: string; id: string; provider: string | null; group: string | null; category: string | null
+  startedAt: string; resolvedAt: string; durationMin: number; trainBefore: string | null
+  stage: string | null; delayMin: number | null; body: string | null
+}
+
+/**
+ * Pure. The usable rows as a model sees them. The first update's stage, delay and text are kept only
+ * when it was a live notice: one posted at or after resolution was not there when the bound was due.
+ * The title and impact are left out: a row holds one value of each, not the one shown at the first update.
+ * A scored row carries `trainBefore`, the UTC midnight of its start: a model trains for it on rows resolved
+ * before then.
+ */
+export function modelInputs(rows: TrainingRow[], from: string): ModelInput[] {
+  const fromMs = Date.parse(from)
+  return rows.filter((r) => !r.timesInverted).map((r) => {
+    const live = hadLiveNotice(r)
+    return {
+      svc: r.svc, id: r.id, provider: r.provider, group: r.group, category: r.category,
+      startedAt: r.startedAt, resolvedAt: r.resolvedAt, durationMin: r.durationMin,
+      trainBefore: Date.parse(r.startedAt) >= fromMs ? new Date(Math.floor(Date.parse(r.startedAt) / 86_400_000) * 86_400_000).toISOString() : null,
+      stage: live ? r.first!.stage : null, delayMin: live ? r.first!.delayMin : null, body: live ? r.first!.body : null,
+    }
+  })
 }
 
 export interface Metrics { n: number; coverage: number; accurate: number; over: number; medianRatio: number }
@@ -215,11 +291,21 @@ function main(argv: string[]): void {
     const kv = join(data, 'kv')
     ai = firstAiEstimates(readdirSync(kv).filter((f) => f.startsWith('incident%3Aledger%3A')).map((f) => JSON.parse(readFileSync(join(kv, f), 'utf8'))))
   }
-  const scored = backtest(rows, from, ai)
+  const exportFile = opt('--export-inputs')
+  if (exportFile) writeFileSync(exportFile, JSON.stringify(modelInputs(rows, from)))
+  let scored = backtest(rows, from, ai)
+  const models = argv.flatMap((a, i) => (argv[i - 1] === '--candidate' ? [a] : [])).map((spec) => {
+    const eq = spec.indexOf('=')
+    if (eq <= 0) throw new Error(`--candidate ${spec}: expected <name>=<file>`)
+    return { name: spec.slice(0, eq), file: spec.slice(eq + 1) }
+  })
+  for (const m of models) {
+    scored = conformalize(withCandidate(scored, m.name, JSON.parse(readFileSync(m.file, 'utf8')) as ModelBound[]), m.name)
+  }
   const filled = (c: Candidate) => scored.filter((s) => s.bounds[c] !== undefined).length
   const out = [
     `rows ${rows.length}; scored from ${from}: ${scored.length} (unique incidents ${new Set(scored.map((s) => s.id)).size}), live notice ${scored.filter((s) => s.live).length}`,
-    `bound present: ${[...CANDIDATES, 'ai' as const].map((c) => `${c} ${filled(c)}`).join(', ')}`,
+    `bound present: ${[...CANDIDATES, 'ai', ...models.flatMap((m) => [m.name, `${m.name}+cqr`])].map((c) => `${c} ${filled(c)}`).join(', ')}`,
     '',
     report('All scored incidents', scored, ['pastP80', 'conformalP80']),
     '',
@@ -228,6 +314,12 @@ function main(argv: string[]): void {
     report('No past p80', scored.filter((s) => s.bounds.pastP80 === undefined), ['backoffP80']),
     '',
     report('All scored incidents; ai is the first numeric ledger estimate made before resolution', scored, ['pastP80', 'ai', 'conformalP80']),
+    ...models.flatMap((m) => [
+      '',
+      report(`All scored incidents; ${m.name} from ${m.file}`, scored, ['pastP80', m.name, `${m.name}+cqr`]),
+      '',
+      report(`Live notice only; ${m.name} from ${m.file}`, scored.filter((s) => s.live), ['pastP80', m.name, `${m.name}+cqr`]),
+    ]),
   ].join('\n')
   console.log(out)
   const file = opt('--out')
