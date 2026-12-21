@@ -76,3 +76,6 @@ archive-before.json
 # archive scripts' own archive-before.json in the same directory
 *-before.json
 .memory-dir
+
+# Python bytecode from scripts/recovery-models
+__pycache__/
