@@ -38,7 +38,7 @@ import { parseRssIncidents, parseXaiRssIncidents, type BetterStackIndex, parseBe
 import { mergeSameIdIncidents, parseAwsRssIncidentsResult, parseAwsHealthEventsResult, parseAwsRegionHealth, decodeAwsHealthJson, deriveAwsStatus } from './parsers/aws'
 import { parseCloudflareStatusSummary } from './parsers/cloudflare-status'
 import { parseDatadogStatusPage, parseDatadogScheduledMaintenances } from './parsers/datadog'
-import { mergeXaiRegionalIncidents, mergeXaiGrokSurfaceIncidents } from './xai-regions'
+import { mergeXaiRegionalIncidents, mergeXaiGrokSurfaceIncidents, stampXaiCrossEventKeys } from './xai-regions'
 import type { MonthlyArchive, MonthlyIncidentEntry, MonthlyIncidents } from './monthly-archive'
 
 // #990 — OpenAI (openai/chatgpt/codex all share status.openai.com) occasionally posts a
@@ -593,7 +593,7 @@ export const SERVICES: ServiceConfig[] = [
   // #1837 — Grok Bot (x.ai/bot), a component on Cursor's status page (`status.cursor.com` → 301 → status.x.ai).
   // Same page as `cursor`, which scopes Grok Bot-only incidents off its card (#1814). No uptime source and no
   // probe, so `scoreConfidence` is `low`: the Score is withheld and the card stays out of the ranking.
-  { id: 'grokbot', name: 'Grok Bot', provider: 'SpaceXSI', category: 'app', statusUrl: 'https://status.cursor.com', apiUrl: 'https://status.cursor.com/api/v2/summary.json', statusComponentId: 'sm5wkcnqkvr9', incidentComponents: ['Grok Bot'], addedAt: '2026-10-28' },
+  { id: 'grokbot', name: 'Grok Bot', provider: 'SpaceXSI', category: 'app', statusUrl: 'https://status.cursor.com', apiUrl: 'https://status.cursor.com/api/v2/summary.json', statusComponentId: 'sm5wkcnqkvr9', incidentComponents: ['Grok Bot'], addedAt: '2026-10-28', sharesXaiEvents: true },
   // Coding Agents
   // claudecode intentionally tracks only the Claude Code component for the badge.
   // Adding Claude API as a multi-component dependency would conflict with the
@@ -624,7 +624,7 @@ export const SERVICES: ServiceConfig[] = [
   //   settings) are Reference; Grok Bot is another product, so its incidents are scoped off this card.
   // #1916 — Third-party models is Counted by the same criterion.
   // #1998 — uptime30d is null by decision (#1814), so the "uptime has stopped publishing" alert is skipped.
-  { id: 'cursor', name: 'Grok Build (Cursor)', provider: 'Anysphere', category: 'agent', statusUrl: 'https://status.cursor.com', apiUrl: 'https://status.cursor.com/api/v2/summary.json', statusComponent: 'IDE', statusComponentId: 'rflc60xp5jp2', statusComponentIds: ['rflc60xp5jp2', 'mwv1g9sc7kdh', 'k0trcq273dr6', 'vsny1qv7v86c', 'cursor-ios', '2x2chyqwmkzl', 'xwjpvdf81qh9', 'third-party-models'], scopeIncidentsToComponent: true, rosterAuditExclude: ['sm5wkcnqkvr9', 'jh0714rgjgt4', 'enterprise-dashboard'], referenceComponentIds: ['jh0714rgjgt4', 'enterprise-dashboard'], componentNamePrefix: 'Grok Build: ', uptimeKnownAbsent: true },
+  { id: 'cursor', name: 'Grok Build (Cursor)', provider: 'Anysphere', category: 'agent', statusUrl: 'https://status.cursor.com', apiUrl: 'https://status.cursor.com/api/v2/summary.json', statusComponent: 'IDE', statusComponentId: 'rflc60xp5jp2', statusComponentIds: ['rflc60xp5jp2', 'mwv1g9sc7kdh', 'k0trcq273dr6', 'vsny1qv7v86c', 'cursor-ios', '2x2chyqwmkzl', 'xwjpvdf81qh9', 'third-party-models'], scopeIncidentsToComponent: true, rosterAuditExclude: ['sm5wkcnqkvr9', 'jh0714rgjgt4', 'enterprise-dashboard'], referenceComponentIds: ['jh0714rgjgt4', 'enterprise-dashboard'], componentNamePrefix: 'Grok Build: ', uptimeKnownAbsent: true, sharesXaiEvents: true },
   // copilot badge reflects worst-of: Copilot + Copilot AI Model Providers (direct upstream) (#379).
   // #1518 — the other 10 components on this page are GitHub's own platform (Git/Webhooks/API Requests/
   // Issues/PRs/Actions/Packages/Pages/Codespaces/the www redirect notice), not Copilot's — the same
@@ -2672,7 +2672,8 @@ export async function fetchService(config: ServiceConfig, prefetched: Prefetched
   const normalize = (list: Incident[]) => {
     const durationUnknown = markZeroLengthResolvedIncidentsUnknown(normalizeIncidentTimes(list))
     const tagged = tagAutoMonitorIncidents(durationUnknown, config)  // matches ORIGINAL (e.g. Chinese) titles
-    return applyTitleMap(tagged, config)                           // THEN rewrite to English
+    const mapped = applyTitleMap(tagged, config)                   // THEN rewrite to English
+    return config.sharesXaiEvents ? stampXaiCrossEventKeys(mapped) : mapped
   }
   const incidents = normalize(svc.incidents)
   if (svc.componentGateDropped) svc.componentGateDropped = normalize(svc.componentGateDropped)

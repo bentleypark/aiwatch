@@ -376,6 +376,11 @@ export function xaiCrossEventKey(strippedTitle: string, startedAt: string): stri
   return `xai:${fnv1aHex(`${normalizeXaiEventTitle(strippedTitle).toLowerCase()}|${startedAt}`)}`
 }
 
+/** #2209 — the same key for a page whose titles carry no xAI tag (Cursor's). */
+export function stampXaiCrossEventKeys(incidents: Incident[]): Incident[] {
+  return incidents.map((inc) => ({ ...inc, crossEventKey: xaiCrossEventKey(inc.title, inc.startedAt) }))
+}
+
 /**
  * The time bound on a surface group. Both axes are bounded now — #1349 gave the region merge the
  * same construction after xAI reused an API title for separate outages — so this is `REGION_WINDOW_MS`'s

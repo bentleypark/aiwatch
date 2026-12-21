@@ -1,8 +1,17 @@
+import { eventKeyOf } from './liveIncidentRows'
+import { isDisplayAffected } from './statusDisplay'
+import { getGroupedFallbacks, shouldShowFallback } from './constants'
+
+/** The alternatives one card suggests: for its affected services only. */
+export function cardFallbackGroups(svcs, allRecovered, services) {
+  return shouldShowFallback(svcs, allRecovered) ? getGroupedFallbacks(svcs.filter(isDisplayAffected), services) : []
+}
+
 export function groupAnalyses(aiAnalysis, services) {
   // aiAnalysis: Record<svcId, AIAnalysisResult[]>
   //
   // Two-pass grouping (avoids cross-service bleed — see #315):
-  //   Pass 1: bucket by incidentId to collect which svcIds each incident affects.
+  //   Pass 1: bucket by incident (`eventKeyOf`) to collect which svcIds each incident affects.
   //           Sibling services sharing an incident (e.g. Claude API + claude.ai + Claude Code
   //           pointing at the same incidentId) collapse into one bucket here.
   //   Pass 2: buckets naming the same services merge into a single card so the service header
@@ -13,15 +22,19 @@ export function groupAnalyses(aiAnalysis, services) {
     const arr = Array.isArray(rawAnalyses) ? rawAnalyses : [rawAnalyses]
     for (const a of arr) {
       const incId = a.incidentId ?? svcId
-      const bucket = byIncident.get(incId)
-      if (bucket) {
-        if (!bucket.svcIds.includes(svcId)) bucket.svcIds.push(svcId)
-        continue
-      }
       const svc = services.find(s => s.id === svcId)
       const inc = svc?.incidents?.find(i => i.id === incId)
-      byIncident.set(incId, {
+      const eventKey = inc ? eventKeyOf(inc) : incId
+      const shared = byIncident.get(eventKey)
+      const bucket = shared && shared.incId !== incId && shared.svcIds.includes(svcId) ? undefined : shared
+      if (bucket) {
+        if (!bucket.svcIds.includes(svcId)) bucket.svcIds.push(svcId)
+        if (bucket.incId !== incId && bucket.analysis.resolvedAt && !a.resolvedAt) Object.assign(bucket, { incId, analysis: a })
+        continue
+      }
+      byIncident.set(shared ? incId : eventKey, {
         incId,
+        eventKey,
         svcIds: [svcId],
         analysis: a,
         startedAt: inc?.startedAt ?? a.analyzedAt ?? '',
@@ -31,7 +44,7 @@ export function groupAnalyses(aiAnalysis, services) {
   for (const bucket of byIncident.values()) {
     bucket.ownerIds = [...bucket.svcIds]
     for (const s of services) {
-      if (!bucket.svcIds.includes(s.id) && s.incidents?.some(i => i.id === bucket.incId)) bucket.svcIds.push(s.id)
+      if (!bucket.svcIds.includes(s.id) && s.incidents?.some(i => i.id === bucket.incId || eventKeyOf(i) === bucket.eventKey)) bucket.svcIds.push(s.id)
     }
   }
 

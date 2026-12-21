@@ -1,4 +1,4 @@
-// #1338 — the unfiltered Incidents log's rows, keyed by raw incident id. Providers that file one
+// #1338 — the Incidents log's and Overview's rows, keyed by raw incident id. Providers that file one
 // incident across services (Anthropic, OpenAI) share an id; xAI files one per card, and the worker tags
 // both with the same `crossEventKey`. An incident joining a row is aliased under its own raw id too, so the
 // archive merge — which looks rows up by raw id — finds the row instead of adding a second one.
@@ -18,7 +18,10 @@ export function toLiveRow(inc, svc) {
   }
 }
 
-const OPENNESS = { ongoing: 2, monitoring: 1, resolved: 0 }
+const OPENNESS = { ongoing: 2, investigating: 2, identified: 2, monitoring: 1, resolved: 0 }
+
+/** #2209 — what services share when one event hits them: the cross-page event key, else the incident id. */
+export const eventKeyOf = (inc) => inc.crossEventKey ?? inc.id
 
 /** The more open of two rows of one event: the less resolved status, then the later resolution. */
 function moreOpen(a, b) {
@@ -27,7 +30,8 @@ function moreOpen(a, b) {
   return (b.resolvedAt ?? '') > (a.resolvedAt ?? '') ? b : a
 }
 
-function liveIncidentMap(services) {
+/** The live incidents keyed by raw id, one row object per event; `toRow` shapes a member's row. */
+export function liveIncidentMap(services, toRow = toLiveRow) {
   const incMap = new Map()
   const byEvent = new Map()
   for (const svc of services) {
@@ -41,7 +45,7 @@ function liveIncidentMap(services) {
       if (event && !event.affectedNames.includes(svc.name)) {
         const { affectedNames } = event
         affectedNames.push(svc.name)
-        const candidate = toLiveRow(inc, svc)
+        const candidate = toRow(inc, svc)
         if (moreOpen(event, candidate) === candidate) {
           for (const k of Object.keys(event)) delete event[k]
           Object.assign(event, candidate, { affectedNames })
@@ -49,7 +53,7 @@ function liveIncidentMap(services) {
         incMap.set(inc.id, event)
         continue
       }
-      const row = { ...toLiveRow(inc, svc), affectedNames: [svc.name] }
+      const row = { ...toRow(inc, svc), affectedNames: [svc.name] }
       incMap.set(inc.id, row)
       if (inc.crossEventKey && !event) byEvent.set(inc.crossEventKey, row)
     }

@@ -9,10 +9,11 @@
 //      text came from an AI analysis (separate key, may never exist / expires first) — so an
 //      unanalyzed service rendered as a bare name beside a fully-detailed sibling.
 //
-// So: group by incidentId (the key ai-analysis.ts and incident-history.ts already treat as the
+// So: group by incident (`eventKeyOf`; the id is the key ai-analysis.ts and incident-history.ts already treat as the
 // sibling identity), and derive the duration from the INCIDENT's own timestamps so every row has the
 // same minimum shape. The prediction fragment stays optional — it genuinely requires an analysis.
 
+import { eventKeyOf } from './liveIncidentRows'
 import { computePredictionOutcome, fmtMin, withinEstimateText } from './predictionAccuracy'
 
 /** Actual recovery minutes from the incident's own timestamps — no AI analysis needed. Prefers the
@@ -49,18 +50,21 @@ export function buildRecoveredRows(recentlyRecovered, services, aiAnalysis = {})
     for (const incId of recentlyRecovered?.[svc.id] ?? []) {
       const entry = {
         svc,
+        incId,
         incident: svc.incidents?.find(i => i.id === incId),
         // Pair the analysis by incidentId ONLY. The old `?? analyses[0]` fallback could grade incident
         // A's prediction against incident B's marker — subtle per service, but a grouped row would
         // then carry one sibling's mismatched text on behalf of all of them.
         analysis: (aiAnalysis?.[svc.id] ?? []).find(a => a.incidentId === incId),
       }
-      const entries = byIncident.get(incId)
-      if (entries) entries.push(entry)
-      else byIncident.set(incId, [entry])
+      const key = entry.incident ? eventKeyOf(entry.incident) : incId
+      const entries = byIncident.get(key)
+      if (!entries) byIncident.set(key, [entry])
+      else if (entries.some(e => e.svc === svc)) byIncident.set(incId, [entry])
+      else entries.push(entry)
     }
   }
-  return [...byIncident.entries()].map(([incidentId, entries]) => {
+  return [...byIncident.values()].map((entries) => {
     // Both numbers come from ONE sibling, so the duration and the verdict always describe the same
     // resolution instant. Prefer a sibling whose prediction actually GRADES — testing merely for the
     // presence of an analysis would let a sibling with an ungradeable estimate ("No historical data")
@@ -71,7 +75,7 @@ export function buildRecoveredRows(recentlyRecovered, services, aiAnalysis = {})
       ?? entries.find(e => recoveredDurationMin(e.incident, e.analysis) != null)
       ?? entries[0]
     return {
-      incidentId,
+      incidentId: entries[0].incId,
       services: entries.map(e => ({ id: e.svc.id, name: e.svc.name })),
       durationMin: recoveredDurationMin(source.incident, source.analysis),
       outcome: computePredictionOutcome(source.analysis, source.incident),

@@ -346,7 +346,7 @@ export interface AlertCandidate {
    *  at 11:27 and an `Incident Resolved (9h 0m)` at 11:47, measured on two different clocks.
    *
    *  Absent on resolved and status alerts; on ADVISORIES (their paired alert shows no duration at
-   *  all, #1021); on a MERGED alert (the copy is singular while the alert is not — see the merge
+   *  all, #1021); on a Together or per-region MERGED alert (the copy is singular while the alert is not — see the merge
    *  sites); and on anything young enough to be our own lag. For the exact wording read the producer,
    *  not this block: quoting copy here is how a docblock ends up describing a draft that was
    *  rejected. */
@@ -355,6 +355,9 @@ export interface AlertCandidate {
   url: string
   /** When alerts are merged (e.g., Together AI), contains all original dedup keys */
   _mergedKeys?: string[]
+  /** #2209 — set when the merged alerts are one event under several incident ids: each dedup key's own
+   *  service ids, for that incident's roster. */
+  _eventRosters?: Record<string, string[]>
   /** #545 — the service ids this alert actually represents (the not-yet-alerted joiners for a
    *  new-incident alert; the affected set for resolved). Lets the dispatcher (a) merge only these
    *  ids into the per-incident `alerted:new:` roster and (b) scope tweet drafts + the per-user feed
@@ -955,6 +958,59 @@ export function mergeTogetherAlerts(alerts: AlertCandidate[]): AlertCandidate[] 
   }
 
   return [...rest, ...merged]
+}
+
+const ALERT_DOT_RANK = ['🔴', '🟡', '⚪']
+
+/**
+ * #2209 — merge the alerts one event raises under several incident ids (`crossEventKey`) into one. Runs on
+ * alerts that passed the per-key dedup, so a half that opens or resolves in a later cycle still alerts.
+ */
+export function mergeCrossEventAlerts(alerts: AlertCandidate[], services: ScoredService[]): AlertCandidate[] {
+  type Member = { alert: AlertCandidate; inc: Incident }
+  const groups = new Map<string, Member[]>()
+  const groupOf = new Map<AlertCandidate, Member[]>()
+  for (const alert of alerts) {
+    const m = /^alerted:(new|res):(.+)$/.exec(alert.key)
+    if (!m || alert.advisory || alert.joinText || alert._mergedKeys || !alert.svcIds?.length) continue
+    const svc = services.find((s) => s.id === alert.svcIds![0])
+    const inc = svc && pageIncidents(svc).find((i) => i.id === m[2])
+    if (!inc?.crossEventKey) continue
+    const groupKey = `${m[1]}:${inc.crossEventKey}`
+    const group = groups.get(groupKey)
+    if (!group) {
+      const created = [{ alert, inc }]
+      groups.set(groupKey, created)
+      groupOf.set(alert, created)
+    } else if (!group.some((g) => g.alert.svcIds!.some((id) => alert.svcIds!.includes(id)))) {
+      group.push({ alert, inc })
+      groupOf.set(alert, group)
+    }
+  }
+
+  return alerts.flatMap((alert) => {
+    const group = groupOf.get(alert)
+    if (!group || group.length === 1) return [alert]
+    if (group[0].alert !== alert) return []
+    const svcIds = group.flatMap((g) => g.alert.svcIds!)
+    const members = svcIds.map((id) => services.find((s) => s.id === id)).filter((s): s is ScoredService => !!s)
+    const name = mergedAlertName(members.map((s) => s.name), members.map((s) => s.provider))
+    const shared = { ...alert, svcIds, _mergedKeys: group.map((g) => g.alert.key), _eventRosters: Object.fromEntries(group.map((g) => [g.alert.key, g.alert.svcIds!])) }
+    if (alert.key.startsWith('alerted:res:')) {
+      const last = group.reduce((a, b) => ((b.inc.resolvedAt ?? '') > (a.inc.resolvedAt ?? '') ? b : a)).inc
+      return [{ ...shared, title: `🟢 ${name} — Incident Resolved${last.duration ? ` (${last.duration})` : ''}` }]
+    }
+    const dotRank = (a: AlertCandidate) => ALERT_DOT_RANK.findIndex((d) => a.title.startsWith(d))
+    const withFallback = group.filter((g) => g.alert.fallbackText).flatMap((g) => g.alert.svcIds!)
+    const worst = group.map((g) => g.alert).reduce((a, b) => (dotRank(b) < dotRank(a) ? b : a))
+    return [{
+      ...shared,
+      title: `${ALERT_DOT_RANK[dotRank(worst)]} ${name} — New Incident`,
+      color: worst.color,
+      impactText: worst.impactText,
+      fallbackText: withFallback.length > 0 ? buildGroupedFallbackText(withFallback, services) : '',
+    }]
+  })
 }
 
 // #686 — xAI publishes the SAME event in multiple regions as separate incidents with near-identical

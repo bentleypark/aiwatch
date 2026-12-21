@@ -15,7 +15,7 @@ import { pageIncidents } from './incident-presence'
 import { markWithdrawalsAnnounced, markWithdrawalsClosedByResolved, readWithdrawalLog, withdrawalOutcome, withdrawalIdsFromAlertKeys, monthsBackFrom, type WithdrawalLogEntry, type WithdrawalOutcome } from './withdrawal-log'
 import type { AlertCandidate } from './alerts'
 import { fallbackEmbedSection } from './fallback'
-import { buildIncidentAlerts, buildWithdrawalAlerts, buildMaintenanceAlerts, sinkDeferrableAlerts, buildServiceAlerts, mergeTogetherAlerts, ALERTED_NEW_TTL_S, mergeXaiRegionalAlerts, detectServiceCountDrop, isFlapSuppressible, flapSuppressionKey, shouldHoldNewIncident, pendingNewKey, markerReadPlan, PENDING_NEW_TTL_S, buildTweetDrafts, appendTweetDraftSection, buildTweetSearches, buildTweetSearchUrl, buildReplyDraft, pushTargetFor, appendTweetSearchSection, buildRedditEngageTargets, appendRedditSection, buildBlueskyEngageTargets, appendBlueskySection, buildHnEngageTargets, appendHnSection, buildEngageReplyDrafts, defuseAutolinkDomain, parseAlertedRoster, sourceLivenessOf, decideSourceDeadAction, shouldSuppressSourceDeadAlert, pendingSourceDeadKey, PENDING_SOURCE_DEAD_TTL_S, buildSourceDeadEmbed } from './alerts'
+import { buildIncidentAlerts, buildWithdrawalAlerts, buildMaintenanceAlerts, sinkDeferrableAlerts, buildServiceAlerts, mergeTogetherAlerts, ALERTED_NEW_TTL_S, mergeXaiRegionalAlerts, mergeCrossEventAlerts, detectServiceCountDrop, isFlapSuppressible, flapSuppressionKey, shouldHoldNewIncident, pendingNewKey, markerReadPlan, PENDING_NEW_TTL_S, buildTweetDrafts, appendTweetDraftSection, buildTweetSearches, buildTweetSearchUrl, buildReplyDraft, pushTargetFor, appendTweetSearchSection, buildRedditEngageTargets, appendRedditSection, buildBlueskyEngageTargets, appendBlueskySection, buildHnEngageTargets, appendHnSection, buildEngageReplyDrafts, defuseAutolinkDomain, parseAlertedRoster, sourceLivenessOf, decideSourceDeadAction, shouldSuppressSourceDeadAlert, pendingSourceDeadKey, PENDING_SOURCE_DEAD_TTL_S, buildSourceDeadEmbed } from './alerts'
 import { analyzeIncidentDetailed, analyzeIncidentWithBudget, copyPriorServiceAnalysis, analyzeWithSonnetDetailed, refreshOrReanalyze, analysisKey, buildAnalysisPrompt, findSimilarIncidents, formatAnalysisEmbedSection, parseAnalysis, putAnalysis, shouldSkipInitialAnalysis, recordUsage, recordEnrichCounts, parseUsage, summarizeAiUsageTrend, type AIAnalysisResult, type AnalysisAttempt, type AnalysisFailureKind } from './ai-analysis'
 import type { AnthropicOutcome } from './anthropic'
 import { kvPut, kvDel, detectComponentMismatches, detectPartialResolves, formatPartialResolveAlert, diffPageComponents, partitionFirstSeen, placeNewComponents, formatNewComponentAlert, isCacheStale, isAllowedAlertWebhook, countsAsUptimeOk, appendUtm, parseSnapshotWindow, HISTORY_RETENTION_DAYS, fetchWithTimeout, settleWithin, omitsTimeSeries, isResolvedWithoutEnd } from './utils'
@@ -1514,9 +1514,9 @@ async function cronAlertCheck(env: Env, scheduledTimeMs: number = Date.now()): P
     }
   }
 
-  // Merge concurrent Together AI model-level (#283) + xAI per-region (#686) alerts into single grouped
-  // alerts. Disjoint services, so order is irrelevant; both set `_mergedKeys` for the roster write below.
-  const merged = mergeXaiRegionalAlerts(mergeTogetherAlerts(toSend))
+  // Merge concurrent Together AI model-level (#283), xAI per-region (#686) and cross-page same-event (#2209)
+  // alerts into single grouped alerts. All set `_mergedKeys` for the roster write below.
+  const merged = mergeCrossEventAlerts(mergeXaiRegionalAlerts(mergeTogetherAlerts(toSend)), scored)
   const mergedToSend = sinkDeferrableAlerts(merged)
 
   // Send + mark as alerted
@@ -1629,7 +1629,7 @@ async function cronAlertCheck(env: Env, scheduledTimeMs: number = Date.now()): P
       await Promise.all(keysToWrite.map(async k => {
         const incId = k.slice('alerted:new:'.length)
         const roster = alertedNewMap.get(incId) ?? new Set<string>()
-        for (const id of newSvcIds) roster.add(id)
+        for (const id of alert._eventRosters?.[k] ?? newSvcIds) roster.add(id)
         const ok = await kvPut(env.STATUS_CACHE, k, JSON.stringify([...roster]), { expirationTtl: 604800 })
         if (!ok) console.error('[cron] #545 alerted:new roster write FAILED — incident will re-alert next cycle:', k)
         // #750 — stamp the incident's first-detected time ONCE (get-or-set; first write wins so the

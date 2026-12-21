@@ -126,11 +126,11 @@ export type InitialAnalysisSkipReason = 'merged' | 'no-model' | 'generic'
  * Returns the reason string when skipping, `null` when the call should fire.
  */
 export function shouldSkipInitialAnalysis(
-  alert: { _mergedKeys?: unknown },
+  alert: { _mergedKeys?: unknown; _eventRosters?: unknown },
   inc: { title: string; timeline?: Array<{ text: string | null }> },
   hasModel: boolean,
 ): InitialAnalysisSkipReason | null {
-  if (alert._mergedKeys) return 'merged'
+  if (alert._mergedKeys && !alert._eventRosters) return 'merged'
   if (!hasModel) return 'no-model'
   if (isGenericIncident(inc.title, inc.timeline)) return 'generic'
   return null

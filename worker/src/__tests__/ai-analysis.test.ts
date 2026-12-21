@@ -127,6 +127,16 @@ describe('shouldSkipInitialAnalysis (#387)', () => {
   // tests lock the contract AND the discriminated return value so the call
   // site's observability log carries the right reason.
 
+  it('analyses a merged alert whose members are one event (#2209)', () => {
+    expect(
+      shouldSkipInitialAnalysis(
+        { _mergedKeys: ['alerted:new:a', 'alerted:new:b'], _eventRosters: { 'alerted:new:a': ['xai'], 'alerted:new:b': ['cursor'] } },
+        { title: 'Real outage', timeline: [{ text: 'Upstream provider returning 500' }] },
+        true,
+      ),
+    ).toBeNull()
+  })
+
   it('returns "merged" for Together-AI flap-merged alerts', () => {
     expect(
       shouldSkipInitialAnalysis(
