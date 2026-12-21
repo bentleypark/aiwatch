@@ -832,7 +832,7 @@ describe('#1106 index.ts wiring', () => {
     // 5-cap slices is `mergedToSend`, and both merge fns return `[...rest, ...merged]` — so a
     // collapsed live Together/xAI alert lands BEHIND the ⚪ retractions that rode through in `rest`.
     it('and the array the send cap actually slices re-sinks them to the tail after merging', () => {
-      const b = block('const merged = mergeXaiRegionalAlerts', 'const sent = mergedToSend.slice')
+      const b = block('const merged = mergeCrossEventAlerts', 'const sent = mergedToSend.slice')
       expect(b).toMatch(/const mergedToSend = sinkDeferrableAlerts\(merged\)/)
       // and the cap really reads that array
       expect(src).toMatch(/const sent = mergedToSend\.slice\(0, 5\)/)

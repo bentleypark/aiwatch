@@ -3,7 +3,7 @@
 // The fixtures run category order against start order, and include a pair that shares an incident id
 // outside any family (deepseek + deepseekapp) and a family pair with different ids (openai + chatgpt).
 import { describe, it, expect } from 'vitest'
-import { buildAffectedEntries, entryFallbackGroups, anchorIncidentOf, hasPopoverApi, isEntryExpandable, issueSort, otherOpenIncidentsOf } from '../affectedServices'
+import { buildAffectedEntries, buildOpenIncidentEntries, entryFallbackGroups, anchorIncidentOf, hasPopoverApi, isEntryExpandable, issueSort, otherOpenIncidentsOf } from '../affectedServices'
 
 const H = 3_600_000
 const NOW = Date.parse('2026-11-11T12:00:00Z')
@@ -261,6 +261,47 @@ describe('hasPopoverApi (#2013)', () => {
 })
 
 // #2184 — each Affected-now card recommends alternatives for its own members only.
+describe('#2209 — one incident is one entry', () => {
+  const start = ago(H)
+  const xaiInc = { ...inc('xai-evt:1', start, 'investigating', '[Grok API: Chat] Outage'), crossEventKey: 'xai:k' }
+  const pageInc = { ...inc('ps_1', start, 'monitoring', 'Outage'), crossEventKey: 'xai:k' }
+
+  it('joins cards that carry one event under different ids, showing the half still in progress', () => {
+    for (const order of [['xai', 'cursor'], ['cursor', 'xai']]) {
+      const byId = { xai: svc('xai', 'SpaceXSI API', 'degraded', [xaiInc]), cursor: svc('cursor', 'Grok Build', 'degraded', [pageInc]) }
+      const entries = buildAffectedEntries(order.map((id) => byId[id]))
+      expect(entries).toHaveLength(1)
+      expect(entries[0].members.map((m) => m.id).sort()).toEqual(['cursor', 'xai'])
+      expect(entries[0].incident).toBe(xaiInc)
+    }
+  })
+
+  it.each([['under another id', pageInc], ['under the same id', xaiInc]])('an operational card carrying the incident %s joins the affected entry, not the still-open list', (_, own) => {
+    const services = [svc('xai', 'SpaceXSI API', 'degraded', [xaiInc]), svc('cursor', 'Grok Build', 'operational', [own])]
+    expect(keysOf(buildAffectedEntries(services))).toEqual(['incident:xai-evt:1 [xai,cursor]'])
+    expect(buildAffectedEntries(services)[0].status).toBe('degraded')
+    expect(buildOpenIncidentEntries(services)).toEqual([])
+  })
+
+  it('an operational card with a different open incident stays in the still-open list', () => {
+    const services = [svc('xai', 'SpaceXSI API', 'degraded', [xaiInc]), svc('cursor', 'Grok Build', 'operational', [inc('other', start)])]
+    expect(keysOf(buildAffectedEntries(services))).toEqual(['incident:xai-evt:1 [xai]'])
+    expect(keysOf(buildOpenIncidentEntries(services))).toEqual(['incident:other [cursor]'])
+  })
+
+  it('a card whose status cannot be read does not join', () => {
+    const services = [svc('xai', 'SpaceXSI API', 'degraded', [xaiInc]), svc('cursor', 'Grok Build', 'unknown', [pageInc])]
+    expect(keysOf(buildAffectedEntries(services))).toEqual(['incident:xai-evt:1 [xai]'])
+  })
+
+  it('suggests no alternative for a joined operational card', () => {
+    const services = [svc('deepgram', 'Deepgram', 'degraded', [xaiInc]), svc('openai', 'OpenAI API', 'operational', [pageInc]), svc('cohere', 'Cohere API', 'operational'), svc('fishaudio', 'Fish Audio', 'operational')]
+    const [entry] = buildAffectedEntries(services)
+    expect(entry.members).toHaveLength(2)
+    expect(entryFallbackGroups(entry, services).flatMap((g) => g.items.map((f) => f.id))).toEqual(['fishaudio'])
+  })
+})
+
 describe('entryFallbackGroups', () => {
   const pool = [
     svc('cohere', 'Cohere API', 'operational'),

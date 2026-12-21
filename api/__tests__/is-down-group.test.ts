@@ -39,6 +39,7 @@ interface MockIncident {
   startedAt: string
   resolvedAt?: string | null
   duration: string | null
+  crossEventKey?: string
   timeline?: Array<{ stage: string; text: string | null; at: string }>
 }
 
@@ -981,6 +982,102 @@ describe('is-down-group.ts — recent incidents (#1164 round-3)', () => {
     expect((html.match(/class="incident-row"/g) ?? []).length).toBe(1)
     expect(html).toContain('<a href="/is-claude-api-down">Claude API</a>')
     expect(html).toContain('<a href="/is-claude-ai-down">claude.ai</a>')
+  })
+
+  describe('#2209 — one SpaceXSI event filed under several incident ids', () => {
+    const startedAt = new Date(Date.now() - 3 * 3_600_000).toISOString()
+    const at = (min: number) => new Date(Date.parse(startedAt) + min * 60_000).toISOString()
+    const xai = { id: 'xai-evt:1', title: '[Grok API: Chat] Model outage', status: 'investigating' as const, startedAt, duration: null, crossEventKey: 'xai:k' }
+    const page = { id: 'ps_1', title: 'Model outage', status: 'investigating' as const, startedAt, duration: null, crossEventKey: 'xai:k' }
+    const render = async (byMember: Record<string, MockIncident[]>, ai?: Parameters<typeof statusResponse>[1]) => {
+      vi.mocked(fetch).mockResolvedValueOnce(statusResponse([['xai', 'SpaceXSI API'], ['grok', 'Grok'], ['grokbot', 'Grok Bot'], ['cursor', 'Grok Build (Cursor)']]
+        .map(([id, name]) => ({ id, name, status: 'operational', incidents: byMember[id] ?? [] })), ai))
+      const html = await (await handler(makeReq('xai'))).text()
+      return { html, rows: html.match(/<li class="incident-row">[\s\S]*?<\/li>/g) ?? [] }
+    }
+
+    it('is one row naming every affected member, and one incident in the 30-day summary', async () => {
+      const { html, rows } = await render({ xai: [xai], grokbot: [page], cursor: [page] })
+      expect(rows).toHaveLength(1)
+      for (const slug of ['xai-api', 'grok-bot', 'cursor']) expect(rows[0]).toContain(`href="/is-${slug}-down"`)
+      expect(html).toContain('<span>1 incident across monitored services')
+    })
+
+    it('reads as ongoing while either half is open, whichever half resolved first', async () => {
+      const done = { status: 'resolved' as const, resolvedAt: at(30), duration: '30m' }
+      for (const byMember of [{ xai: [{ ...xai, ...done }], cursor: [page] }, { xai: [xai], cursor: [{ ...page, ...done }] }]) {
+        const { rows } = await render(byMember)
+        expect(rows).toHaveLength(1)
+        expect(rows[0]).toContain('ongoing')
+        expect(rows[0]).toContain('href="/is-cursor-down"')
+      }
+    })
+
+    it('reports the later end once both resolved', async () => {
+      const { rows } = await render({
+        xai: [{ ...xai, status: 'resolved', resolvedAt: at(30), duration: '30m' }],
+        cursor: [{ ...page, status: 'resolved', resolvedAt: at(33), duration: '33m' }],
+      })
+      expect(rows).toHaveLength(1)
+      expect(rows[0]).toContain('resolved after 33m')
+    })
+
+    it('keeps the AI analysis filed under either half', async () => {
+      for (const [svc, incidentId] of [['xai', xai.id], ['cursor', page.id]]) {
+        const { rows } = await render({ xai: [{ ...xai, status: 'monitoring' }], cursor: [page] }, { [svc]: [{ incidentId, summary: 'Root cause text', estimatedRecovery: '1h' }] })
+        expect(rows).toHaveLength(1)
+        expect(rows[0]).toContain('Root cause text')
+        expect(rows[0]).toContain('Estimated recovery: 1h')
+      }
+    })
+
+    it('an ongoing row never shows the closed half\'s analysis, whichever half that is', async () => {
+      const done = { status: 'resolved' as const, resolvedAt: new Date(Date.now() - 10 * 60_000).toISOString(), duration: '2h 50m' }
+      const analysis = (incidentId: string, who: string) => [{ incidentId, summary: `${who} summary`, progress: `${who} progress`, estimatedRecovery: `${who} eta` }]
+      const both = { xai: analysis(xai.id, 'XAI'), cursor: analysis(page.id, 'CURSOR') }
+      const cursorOpen = { xai: [{ ...xai, ...done }], cursor: [page] }
+      const xaiOpen = { xai: [xai], cursor: [{ ...page, ...done }] }
+      for (const [byMember, open, closed] of [[cursorOpen, 'CURSOR', 'XAI'], [xaiOpen, 'XAI', 'CURSOR']] as const) {
+        const { rows: [row] } = await render(byMember, both)
+        for (const part of ['summary', 'progress', 'eta']) expect(row).toContain(`${open} ${part}`)
+        expect(row).not.toContain(closed)
+      }
+      for (const [byMember, ai] of [[cursorOpen, { xai: both.xai }], [xaiOpen, { cursor: both.cursor }]] as const) {
+        const { rows } = await render(byMember, ai)
+        expect(rows).toHaveLength(1)
+        expect(rows[0]).not.toContain('AI Analysis')
+      }
+    })
+
+    it('takes title and timeline from an investigating half over a monitoring one', async () => {
+      const { rows } = await render({ xai: [{ ...xai, status: 'monitoring' }], cursor: [{ ...page, title: 'Investigating half' }] })
+      expect(rows[0]).toContain('Investigating half')
+    })
+
+    it('counts an event once when one half is only beyond the live feed', async () => {
+      const done = { status: 'resolved' as const, resolvedAt: at(30), duration: '30m' }
+      vi.mocked(fetch).mockResolvedValueOnce(statusResponse([
+        { id: 'xai', name: 'SpaceXSI API', status: 'operational', incidentsBeyondFeed: [{ ...xai, ...done }] },
+        { id: 'grok', name: 'Grok', status: 'operational' }, { id: 'grokbot', name: 'Grok Bot', status: 'operational' },
+        { id: 'cursor', name: 'Grok Build (Cursor)', status: 'operational', incidents: [{ ...page, ...done }] },
+      ] as MockService[]))
+      expect(await (await handler(makeReq('xai'))).text()).toContain('<span>1 incident across monitored services')
+    })
+
+    it('does not list a joined id again as a reference incident', async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(statusResponse([
+        { id: 'xai', name: 'SpaceXSI API', status: 'operational', incidents: [xai] }, { id: 'grok', name: 'Grok', status: 'operational' },
+        { id: 'grokbot', name: 'Grok Bot', status: 'operational', incidents: [page] },
+        { id: 'cursor', name: 'Grok Build (Cursor)', status: 'operational', referenceIncidents: [{ ...page, componentNames: ['Dashboard'] }] },
+      ] as MockService[]))
+      const html = await (await handler(makeReq('xai'))).text()
+      expect(html.match(/<li class="incident-row">/g)).toHaveLength(1)
+    })
+
+    it('leaves two incidents of one member, and different events, as separate rows', async () => {
+      expect((await render({ cursor: [page, { ...page, id: 'ps_2' }] })).rows).toHaveLength(2)
+      expect((await render({ xai: [xai], cursor: [{ ...page, crossEventKey: 'xai:other' }] })).rows).toHaveLength(2)
+    })
   })
 
   it('does NOT merge two genuinely different incident ids — each renders its own row', async () => {

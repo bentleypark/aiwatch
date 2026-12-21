@@ -16,6 +16,10 @@ tags: [worker, alerts, discord]
 
 Neither path alerts on a **reference incident** (#1669 — a console/dashboard component such as Claude Console): `buildIncidentAlerts` raises a New alert only from `incidents`, and those live in `referenceIncidents`. One already announced while it was counted still gets its Resolved alert (#1698). Whether a reference incident should ever alert is an open decision, not an omission. See [status-determination.md](status-determination.md#a-component-that-is-not-a-service--reference-incidents-1669).
 
+### One event under several incident ids (#2209)
+
+`mergeCrossEventAlerts` joins same-kind alerts of different services whose incidents share a `crossEventKey` into one alert. It runs after the per-key dedup, on one cron cycle's alerts: a half first seen, or resolved, in a later cycle sends its own alert. `_eventRosters` keeps each incident's `alerted:new:` roster to the services that carry that id. `/feed` items are not joined.
+
 ### A service joining an already-alerted incident (#545, #2072)
 
 The alert raised when a service joins an incident that already alerted for another service: `buildIncidentAlerts` (`joinText`) and `copyPriorServiceAnalysis`, pinned by `joiner-alert.test.ts` and `joiner-alert-wiring.test.ts`.

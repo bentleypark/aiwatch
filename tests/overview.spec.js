@@ -202,6 +202,24 @@ test.describe('Overview page', () => {
     expect(entryText).toContain('Claude Code')
   })
 
+  test('one event filed under two incident ids is one Affected now entry and one Recent Incidents row (#2209)', async ({ page }) => {
+    const base = { status: 'investigating', impact: 'minor', startedAt: new Date(Date.now() - 60_000).toISOString(), duration: null, timeline: [], crossEventKey: 'xai:k2209' }
+    const mock = { json: { services: [
+      { id: 'xai', category: 'api', name: 'SpaceXSI API', provider: 'SpaceXSI', status: 'degraded', latency: 120, uptime30d: null, calendarDays: 30, incidents: [{ ...base, id: 'xai-evt:2209', title: '[Grok API: Chat] Outage 2209' }] },
+      { id: 'cursor', category: 'agent', name: 'Grok Build (Cursor)', provider: 'Anysphere', status: 'operational', latency: 150, uptime30d: null, calendarDays: 30, incidents: [{ ...base, id: 'ps_2209', status: 'monitoring', title: 'Outage 2209' }] },
+    ], lastUpdated: new Date().toISOString() } }
+    await page.route('**/api/status**', (route) => route.fulfill(mock))
+    await page.route('**/api/status/cached', (route) => route.fulfill(mock))
+    await page.goto('/')
+    await waitForDataLoad(page)
+    const entry = page.getByTestId('affected-entry').filter({ hasText: 'Outage 2209' })
+    await expect(entry).toHaveCount(1)
+    await expect(entry.getByTestId('affected-member')).toHaveCount(2)
+    const row = page.locator('main').getByText(/ — .*Outage 2209/)
+    await expect(row).toHaveCount(1)
+    await expect(row).toContainText('SpaceXSI API, Grok Build (Cursor)')
+  })
+
   test('Recent Incidents spans all categories — a category filter does not hide other-category incidents (#676)', async ({ page }) => {
     // The category filter scopes the stats/sections to one bucket, but Recent Incidents is a
     // cross-category "what's live right now" panel: picking a category must NOT hide an active incident

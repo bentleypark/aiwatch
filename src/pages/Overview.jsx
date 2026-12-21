@@ -11,6 +11,7 @@ import { usePolling } from '../hooks/usePolling'
 import { useSettings } from '../hooks/useSettings'
 import { trackEvent } from '../utils/analytics'
 import { isUnreliableUptime, noOfficialUptime } from '../utils/serviceReliability'
+import { liveIncidentMap } from '../utils/liveIncidentRows'
 import { buildRecoveredRows, recoveredDetailText } from '../utils/recoveredGrouping'
 import { SCORE_BG_CLASS, SCORE_BADGE_CLASS, SERVICE_CATEGORIES, RANKABLE_CATEGORY_KEYS, ALL_SERVICES_FEED_URL, outboundReferralUrl, sendReferralBeacon } from '../utils/constants'
 import RssCopyIcon from '../components/RssCopyIcon'
@@ -1013,7 +1014,7 @@ export default function Overview() {
   const totalShown = sections.reduce((n, sec) => n + sec.services.length, 0)
 
   const sevenDaysAgo = Date.now() - 7 * 86_400_000
-  // Dedup by incident ID (Anthropic bulk-links one incident to claude.ai + Claude API + Claude Code)
+  // One row per incident (Anthropic bulk-links one incident to claude.ai + Claude API + Claude Code)
   // while collecting every affected service name. Mirrors the Incidents.jsx aggregation pattern.
   // Recent Incidents intentionally spans ALL enabled services (`services`), NOT the category-filtered
   // `catServices` — a category filter scopes the stats/sections, but the incidents panel is a
@@ -1021,23 +1022,13 @@ export default function Overview() {
   // from other categories. (Still honors the user's enabled-services subset via `services`.)
   // #798 — Latency Rankings (below) is ALSO cross-category for the same reason: it ranks fastest/slowest
   // across everything, so it uses `services`, not `catServices` — only stats + the service grid scope.
-  const incMap = new Map()
-  for (const s of services) {
-    for (const inc of s.incidents ?? []) {
-      const existing = incMap.get(inc.id)
-      if (existing) {
-        if (!existing.affectedNames.includes(s.name)) existing.affectedNames.push(s.name)
-      } else {
-        incMap.set(inc.id, { ...inc, serviceName: s.name, affectedNames: [s.name] })
-      }
-    }
-  }
+  const incMap = liveIncidentMap(services, (inc, s) => ({ ...inc, serviceName: s.name }))
   mergeReferenceRows(incMap, services)
   // Apply flap grouping (#496): BetterStack services emit many same-title incidents per day
   // with unique IDs (Fireworks, Together, Mistral). groupIncidents() collapses ≥2 same-title
   // incidents on the same local day into one group row, preventing them from filling the panel.
   const recentIncidents = groupIncidents(
-    [...incMap.values()]
+    [...new Set(incMap.values())]
       .filter((inc) => isWithinPeriod(inc, sevenDaysAgo))
       .sort(compareIncidents)
   ).sort(compareGroupedRows).slice(0, 5)

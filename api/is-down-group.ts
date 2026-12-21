@@ -23,6 +23,7 @@ import { clarityInitScript } from './_shared/clarity'
 import { cookieBannerHtml } from './_shared/cookie-banner'
 import { getSEOContent } from './_is-down/seo-content'
 import { periodActivityMs, inRecencyWindow } from './_is-down/incident-grouping'
+import { addFamilyIncident, familyIncidentRows } from './_is-down/family-incidents'
 import { ALERT_CTA_CSS, ERRORS_CSS, renderScheduledMaintenance, type ServiceData, INCIDENT_TIMELINE_CSS, RSS_ICON_SVG, REPORT_GUARD_CLIENT_JS, alertCopyClientJs, alertCtaTitle, averageRecoveryMinutes, displayDuration, formatRecoveryMinutes, renderErrorList, LAST_CHECKED_CLIENT_JS, LOCAL_TIME_CLIENT_JS, lastCheckedTime, localTimeTag, renderIncidentTimeline } from './_is-down/html-template'
 
 export const config = { runtime: 'edge' }
@@ -57,6 +58,8 @@ interface FamilyIncident {
    *  same model the worker's alert/tweet-draft svcIds resolution already relies on) carries every
    *  affected member here instead of being split into one row per member. Almost always length 1. */
   members: Array<{ name: string; slug: string }>
+  /** #1338, #2209 — one SpaceXSI event filed under several incident ids. */
+  crossEventKey?: string
   title: string
   status: 'investigating' | 'identified' | 'monitoring' | 'resolved'
   startedAt: string
@@ -831,7 +834,7 @@ export default async function handler(req: Request) {
             probeContradicted?: boolean
             incidents?: Array<{
               id: string; title: string; status: 'investigating' | 'identified' | 'monitoring' | 'resolved'
-              startedAt: string; resolvedAt?: string | null; duration: string | null
+              startedAt: string; resolvedAt?: string | null; duration: string | null; crossEventKey?: string
               // #1292 — read them if the upstream carries them, so the row's guard is wired rather
               // than latent. Absent on every other source.
               derived?: 'status_history'; derivedDay?: string
@@ -849,7 +852,7 @@ export default async function handler(req: Request) {
             // #1614 — records older than the live feed reaches; the 30-day summary only.
             incidentsBeyondFeed?: Array<{
               id: string; title: string; status: 'investigating' | 'identified' | 'monitoring' | 'resolved'
-              startedAt: string; resolvedAt?: string | null; duration: string | null
+              startedAt: string; resolvedAt?: string | null; duration: string | null; crossEventKey?: string
               derived?: 'status_history'; derivedDay?: string
             }>
           }>
@@ -927,10 +930,8 @@ export default async function handler(req: Request) {
           const memberName = resolvedName(id, slug)
           if (s?.incidentSourceStale) continue
           for (const inc of s?.incidentsBeyondFeed ?? []) {
-            const summaryExisting = allIncidentsById.get(inc.id)
-            if (summaryExisting) summaryExisting.members.push({ name: memberName, slug })
-            else allIncidentsById.set(inc.id, {
-              members: [{ name: memberName, slug }], title: inc.title, status: inc.status,
+            addFamilyIncident(allIncidentsById, inc.id, {
+              members: [{ name: memberName, slug }], crossEventKey: inc.crossEventKey, title: inc.title, status: inc.status,
               startedAt: inc.startedAt, resolvedAt: inc.resolvedAt, duration: inc.duration,
               derived: inc.derived, derivedDay: inc.derivedDay,
             })
@@ -948,22 +949,12 @@ export default async function handler(req: Request) {
                 shareIncidentStartedMs = ms
               }
             }
-            const summaryExisting = allIncidentsById.get(inc.id)
-            if (summaryExisting) {
-              summaryExisting.members.push({ name: memberName, slug })
-            } else {
-              allIncidentsById.set(inc.id, {
-                members: [{ name: memberName, slug }], title: inc.title, status: inc.status,
-                startedAt: inc.startedAt, resolvedAt: inc.resolvedAt, duration: inc.duration,
-                derived: inc.derived, derivedDay: inc.derivedDay, timeline: inc.timeline,
-              })
-            }
+            addFamilyIncident(allIncidentsById, inc.id, {
+              members: [{ name: memberName, slug }], crossEventKey: inc.crossEventKey, title: inc.title, status: inc.status,
+              startedAt: inc.startedAt, resolvedAt: inc.resolvedAt, duration: inc.duration,
+              derived: inc.derived, derivedDay: inc.derivedDay, timeline: inc.timeline,
+            })
             if (!inRecencyWindow(inc, cutoff)) continue
-            const existing = byIncidentId.get(inc.id)
-            if (existing) {
-              existing.members.push({ name: memberName, slug })
-              continue
-            }
             // #1164 review — a RESOLVED incident's analysis is shown too (mirrors the individual is-down
             // page's "Post-Incident Analysis" card, html-template.ts renderAIInsight): an operator
             // replying to an "is X down" tweet shortly after recovery needs the same root-cause
@@ -975,8 +966,8 @@ export default async function handler(req: Request) {
               ? !!inc.resolvedAt && Date.now() - new Date(inc.resolvedAt).getTime() <= RESOLVED_ANALYSIS_WINDOW_MS
               : true
             const analysis = recoveredRecently ? analysisByIncidentId.get(inc.id) : undefined
-            byIncidentId.set(inc.id, {
-              members: [{ name: memberName, slug }], title: inc.title, status: inc.status,
+            addFamilyIncident(byIncidentId, inc.id, {
+              members: [{ name: memberName, slug }], crossEventKey: inc.crossEventKey, title: inc.title, status: inc.status,
               startedAt: inc.startedAt, resolvedAt: inc.resolvedAt, duration: inc.duration,
               derived: inc.derived, derivedDay: inc.derivedDay, timeline: inc.timeline,
               aiSummary: analysis?.summary, aiProgress: analysis?.progress, aiEstimatedRecovery: analysis?.estimatedRecovery,
@@ -1005,7 +996,7 @@ export default async function handler(req: Request) {
           }
         }
         referenceComponents = Array.from(referenceById.values())
-        incidents = Array.from(byIncidentId.values())
+        incidents = familyIncidentRows(byIncidentId)
           .sort((a, b) => {
             const aOngoing = a.status === 'resolved' ? 0 : 1
             const bOngoing = b.status === 'resolved' ? 0 : 1
@@ -1014,7 +1005,7 @@ export default async function handler(req: Request) {
           })
           .slice(0, RECENT_INCIDENTS_MAX)
         summary = members.every((member) => !member.incidentSourceStale && member.status !== 'unknown')
-          ? recentFamilySummary(Array.from(allIncidentsById.values()))
+          ? recentFamilySummary(familyIncidentRows(allIncidentsById))
           : null
         // Same gate as api/is-down.ts: the report feed is read only when the provider reports a
         // problem (or Better Stack exposes a sub-threshold partial). An operational family can still

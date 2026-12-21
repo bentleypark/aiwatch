@@ -39,7 +39,7 @@ export interface Incident {
    *  history. Set only when the title alone reads as an advisory (`isNonReliabilityAdvisory`). */
   badgeComponentStatus?: BadgeComponentStatus
   startedAt: string
-  /** #1338 — one xAI event across the SpaceXSI API and Grok cards (`xaiCrossEventKey`). */
+  /** #1338, #2209 — one SpaceXSI event across the cards that read it from different sources (`xaiCrossEventKey`). */
   crossEventKey?: string
   /** #1922 — on the card only because this month's accumulator still holds it open (`keepCarriedOpenIncidents`). */
   keptAfterComponentRecovery?: true
@@ -594,6 +594,8 @@ export interface ServiceConfig {
   // `flapSuppressionKey` stays stable. A static map beats a translation call here: the page emits a
   // handful of fixed titles, so this is zero-latency, no LLM round-trip, and offline-testable.
   titleMap?: Record<string, string>
+  // #2209 — this page also carries events status.x.ai publishes under its own ids: stamp the shared `crossEventKey`.
+  sharesXaiEvents?: true
   // #591 — mark a service whose status page migrated to a server-side-unreachable platform, so
   // the feed AIWatch reads is FROZEN (e.g. DeepSeek → Flashduty, #507). Propagated to
   // ServiceStatus.incidentSourceStale → all ranking surfaces exclude it (a frozen empty 30-day

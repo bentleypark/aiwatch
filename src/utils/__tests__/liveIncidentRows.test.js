@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { unfilteredIncidentRows, unresolvedIncidentCount } from '../liveIncidentRows'
+import { liveIncidentMap, unfilteredIncidentRows, unresolvedIncidentCount } from '../liveIncidentRows'
 
 const rowsOf = (services, archives = {}, months = []) => unfilteredIncidentRows(services, archives, months, (r) => r)
 
@@ -15,6 +15,14 @@ describe('unfilteredIncidentRows (#1338)', () => {
     const rows = rowsOf([xai([API]), grok([GROK])])
     expect(rows).toHaveLength(1)
     expect(rows[0].affectedNames).toEqual(['SpaceXSI API', 'Grok'])
+  })
+
+  it.each(['investigating', 'identified'])('ranks a raw %s member over a monitoring one, in either order (#2209)', (status) => {
+    const a = xai([{ ...API, status: 'monitoring' }]), b = grok([{ ...GROK, status }])
+    for (const services of [[a, b], [b, a]]) {
+      const rows = new Set(liveIncidentMap(services, (inc, s) => ({ ...inc, serviceName: s.name })).values())
+      expect([...rows].map((r) => [r.id, r.status])).toEqual([[GROK.id, status]])
+    }
   })
 
   it('composite ids are the ones the per-service rows had before', () => {
