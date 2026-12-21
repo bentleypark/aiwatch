@@ -5,10 +5,11 @@
  * `incident:ledger:*` files for the AI reference row. Fetches nothing and writes nothing but `--out` and `--export-inputs`.
  *
  *   npx tsx scripts/backtest-recovery-estimate.ts --train <set>.json [--data ~/aiwatch-data] [--from 2026-08-01] [--out <file>.json]
- *     [--export-inputs <file>.json] [--candidate <name>=<bounds>.json ...]
+ *     [--export-inputs <file>.json] [--candidate <name>=<bounds>.json ...] [--survival <name>=<bounds>.json ...]
  *
  * `--export-inputs` writes the rows a model in `scripts/recovery-models/` trains on; `--candidate` reads
  * the bounds it wrote back and scores them, and their conformal calibration `<name>+cqr`, against pastP80.
+ * `--survival` reads bounds per elapsed time and scores each elapsed time on the incidents still open then.
  *
  * Every candidate predicts an incident from rows resolved before that incident started, the rule
  * `compareWithRecoveryBaseline` uses.
@@ -168,6 +169,35 @@ export function conformalize(items: Scored[], c: Candidate): Scored[] {
   })
 }
 
+/**
+ * Pure. The incidents starting on or after `from` that were still open `elapsedMin` after their start,
+ * in start order. pastP80 is the service p80 over its earlier incidents longer than `elapsedMin`, from
+ * the rows resolved before the start: at 0 it is backtest's pastP80.
+ */
+export function elapsedScored(rows: TrainingRow[], from: string, elapsedMin: number): Scored[] {
+  const usable = rows.filter((r) => !r.timesInverted)
+  const fromMs = Date.parse(from)
+  return usable
+    .filter((r) => Date.parse(r.startedAt) >= fromMs && r.durationMin > elapsedMin)
+    .sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt))
+    .map((t) => {
+      const past = p80Of(priorTo(usable.filter((r) => r.svc === t.svc && r.durationMin > elapsedMin), t.startedAt))
+      return { id: t.id, svc: t.svc, startedAt: t.startedAt, durationMin: t.durationMin, live: hadLiveNotice(t), bounds: past === null ? {} : { pastP80: past } }
+    })
+}
+
+/**
+ * Pure. The bounds a survival model gave at `elapsedMin` for the incidents of `items`, the ones still open
+ * then. Refuses a bound for an incident that is not in `scored` at all.
+ */
+export function survivalBoundsAt(bounds: Array<ModelBound & { elapsed: number }>, elapsedMin: number, items: Scored[], scored: Scored[]): ModelBound[] {
+  const all = new Set(scored.map((s) => `${s.svc}|${s.id}`))
+  const unknown = bounds.find((b) => !all.has(`${b.svc}|${b.id}`))
+  if (unknown) throw new Error(`${unknown.svc}|${unknown.id} is not a scored incident`)
+  const keys = new Set(items.map((s) => `${s.svc}|${s.id}`))
+  return bounds.filter((b) => b.elapsed === elapsedMin && keys.has(`${b.svc}|${b.id}`)).map(({ svc, id, bound }) => ({ svc, id, bound }))
+}
+
 export interface ModelInput {
   svc: string; id: string; provider: string | null; group: string | null; category: string | null
   startedAt: string; resolvedAt: string; durationMin: number; trainBefore: string | null
@@ -294,10 +324,18 @@ function main(argv: string[]): void {
   const exportFile = opt('--export-inputs')
   if (exportFile) writeFileSync(exportFile, JSON.stringify(modelInputs(rows, from)))
   let scored = backtest(rows, from, ai)
-  const models = argv.flatMap((a, i) => (argv[i - 1] === '--candidate' ? [a] : [])).map((spec) => {
+  const specs = (flag: string) => argv.flatMap((a, i) => (argv[i - 1] === flag ? [a] : [])).map((spec) => {
     const eq = spec.indexOf('=')
-    if (eq <= 0) throw new Error(`--candidate ${spec}: expected <name>=<file>`)
+    if (eq <= 0) throw new Error(`${flag} ${spec}: expected <name>=<file>`)
     return { name: spec.slice(0, eq), file: spec.slice(eq + 1) }
+  })
+  const models = specs('--candidate')
+  const survival = specs('--survival').flatMap((m) => {
+    const bounds = JSON.parse(readFileSync(m.file, 'utf8')) as Array<ModelBound & { elapsed: number }>
+    return [...new Set(bounds.map((b) => b.elapsed))].sort((a, b) => a - b).flatMap((e) => {
+      const items = elapsedScored(rows, from, e)
+      return ['', report(`Still open at ${e} min; ${m.name} from ${m.file}; pastP80 over the service's past incidents longer than ${e} min`, withCandidate(items, m.name, survivalBoundsAt(bounds, e, items, scored)), ['pastP80', m.name])]
+    })
   })
   for (const m of models) {
     scored = conformalize(withCandidate(scored, m.name, JSON.parse(readFileSync(m.file, 'utf8')) as ModelBound[]), m.name)
@@ -320,6 +358,7 @@ function main(argv: string[]): void {
       '',
       report(`Live notice only; ${m.name} from ${m.file}`, scored.filter((s) => s.live), ['pastP80', m.name, `${m.name}+cqr`]),
     ]),
+    ...survival,
   ].join('\n')
   console.log(out)
   const file = opt('--out')

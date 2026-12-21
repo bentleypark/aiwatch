@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   backtest, CONFORMAL_MIN_POOL, conformalize, firstAiEstimates, hadLiveNotice, interval, metricsOf, modelInputs, pairedInterval, predict, priorTo, quantile, report,
-  withCandidate, type Scored,
+  elapsedScored, survivalBoundsAt, withCandidate, type Scored,
 } from './backtest-recovery-estimate'
 import type { TrainingRow } from './build-recovery-training-set'
 
@@ -333,4 +333,53 @@ test('modelInputs gives a scored row the UTC midnight of its start as trainBefor
   const out = modelInputs([before, offset, midnight], '2026-08-01T00:00:00Z')
   assert.deepEqual(out.map((m) => m.trainBefore), [null, '2026-08-02T00:00:00.000Z', '2026-08-01T00:00:00.000Z'])
   assert.ok(!('title' in out[0]) && !('finalImpact' in out[0]))
+})
+
+test('elapsedScored at 0 gives backtest\'s pastP80 on every scored incident', () => {
+  const rows = [...history(12, 60), ...history(6, 300, 'a', -50_000), ...Array.from({ length: 8 }, (_, i) => row({ startMin: i * 100, durationMin: 20 + i * 40 }))]
+  const base = new Map(backtest(rows, iso(0)).map((s) => [s.id, s.bounds.pastP80]))
+  const at0 = elapsedScored(rows, iso(0), 0)
+  assert.equal(at0.length, base.size)
+  for (const s of at0) assert.equal(s.bounds.pastP80, base.get(s.id), s.id)
+})
+
+test('elapsedScored keeps only incidents open past the elapsed time, and takes the p80 over longer past ones', () => {
+  const rows = [...history(10, 30), ...history(10, 200, 'a', -50_000), row({ id: 'short', startMin: 0, durationMin: 60 }), row({ id: 'long', startMin: 10, durationMin: 150 })]
+  const at0 = elapsedScored(rows, iso(0), 0)
+  const at60 = elapsedScored(rows, iso(0), 60)
+  assert.deepEqual(at0.map((s) => s.id), ['short', 'long'])
+  assert.deepEqual(at60.map((s) => s.id), ['long'], 'an incident lasting exactly 60 min is not open at 60')
+  assert.equal(at0[0].bounds.pastP80, 200)
+  assert.equal(at60[0].bounds.pastP80, 200)
+  assert.deepEqual(elapsedScored([...history(10, 30), row({ id: 'long', startMin: 10, durationMin: 150 })], iso(0), 60)[0].bounds, {}, 'under the floor once the short ones drop out')
+})
+
+test('survivalBoundsAt keeps the bounds of that elapsed time for the incidents still open', () => {
+  const items = [scoredItem('x', 0, 300)]
+  const bounds = [
+    { svc: 'a', id: 'x', elapsed: 60, bound: 200 },
+    { svc: 'a', id: 'x', elapsed: 120, bound: 250 },
+    { svc: 'a', id: 'y', elapsed: 60, bound: 90 },
+  ]
+  const scored = [...items, scoredItem('y', 10, 30)]
+  assert.deepEqual(survivalBoundsAt(bounds, 60, items, scored), [{ svc: 'a', id: 'x', bound: 200 }])
+  assert.throws(() => survivalBoundsAt([...bounds, { svc: 'a', id: 'nope', elapsed: 60, bound: 5 }], 60, items, scored), /a\|nope is not a scored incident/)
+})
+
+test('elapsedScored reads only the same service, rows resolved before the start and not inverted, in start order', () => {
+  const inverted = Array.from({ length: 3 }, (_, i) => row({ startMin: -90_000 - i, durationMin: 5000, timesInverted: true }))
+  const future = Array.from({ length: 10 }, (_, i) => row({ startMin: 1000 + i * 2000, durationMin: 1000 }))
+  const target = row({ id: 'target', startMin: 0, durationMin: 100 })
+  const rows = [...future.reverse(), target, ...history(10, 500, 'b'), ...inverted, ...history(10, 30)]
+  const out = elapsedScored(rows, iso(0), 0)
+  assert.equal(out[0].id, 'target')
+  assert.deepEqual(out.map((s) => s.startedAt), [...out.map((s) => s.startedAt)].sort())
+  assert.equal(out[0].bounds.pastP80, 30)
+})
+
+test('elapsedScored leaves out past incidents lasting exactly the elapsed time, and an inverted target', () => {
+  const rows = [...history(12, 60), ...history(9, 100, 'a', -50_000), row({ id: 'target', startMin: 0, durationMin: 300 }), row({ id: 'inv', startMin: 10, durationMin: 300, timesInverted: true })]
+  const out = elapsedScored(rows, iso(0), 60)
+  assert.deepEqual(out.map((s) => s.id), ['target'])
+  assert.deepEqual(out[0].bounds, {}, 'nine rows longer than 60 is under the floor')
 })
