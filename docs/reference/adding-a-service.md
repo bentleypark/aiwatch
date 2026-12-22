@@ -30,7 +30,7 @@ A service is only worth adding if its source carries real signal. **Fetch the ca
   answer differently to Cloudflare's network: `api.kimi.com` answered 401 locally but 403 on every path in about 2 ms from a Worker
   (`wrangler dev --remote`), so the card probes `api.kimi.ai`. A probe that answers its controls identically measures a block, not the gateway.
 - **A product that is a GROUP on a shared Atlassian page: track the members, not the group (#1690).** The group's own uptime timeline
-  averages its members, so one member's outage reads as a sixth of it (Kimi Code: 89.77% worst-of vs 97.74% on the group). Use
+  averages its members, so one member's outage reads as a fraction of it (Kimi Code: 89.77% worst-of vs 97.74% on the group). Use
   `statusComponentIds` = the members (a badge and uptime worst-of, primary first) and scope incidents by a title prefix, since
   `incidentComponents` matches names exactly and would drop an incident tagged before a rename. A member the page adds then ages into the
   roster audit, which runs once per `statusUrl` over the union of the services that share it.

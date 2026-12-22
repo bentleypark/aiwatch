@@ -1,4 +1,4 @@
-// #1690 — pin the Kimi Code config against status.moonshot.cn as served 2026-11-20 (summary.json components
+// #1690 — pin the Kimi Code config against status.moonshot.cn (summary.json components
 // and the incidents tagged on the "Kimi Code" group).
 
 import { describe, it, expect } from 'vitest'
@@ -14,7 +14,7 @@ const kimiapp = SERVICES.find((s) => s.id === 'kimiapp')!
 const GROUP = 'cyrtlddz0q8c'
 // In the order the provider's page lists them (components.json `position`), which is the order the card's breakdown shows.
 const MEMBERS: Array<[string, string]> = [
-  ['t1ffjsrj7j9d', 'K3.1 Pro'], ['qhrvl9ccfvp6', 'K3.1 Pro Highspeed'], ['1l34rxbvx0gt', 'K3'],
+  ['y33h5v00bk12', 'K3.2 Flash'], ['t1ffjsrj7j9d', 'K3.1 Pro'], ['qhrvl9ccfvp6', 'K3.1 Pro Highspeed'], ['1l34rxbvx0gt', 'K3'],
   ['bs3h7057mc6g', 'K2.8 Preview'], ['qrqn4ss6d252', 'K2.7 Code Highspeed'], ['dyw7p8553q3z', 'Remote Control'],
 ]
 // A page component outside the group: the Kimi API card's own component.
@@ -54,7 +54,7 @@ const TITLES = [
 ]
 
 describe('kimicode config (#1690)', () => {
-  it('is a coding agent on the shared Moonshot page, tracking the six group members in the page order, not the group aggregate', () => {
+  it('is a coding agent on the shared Moonshot page, tracking the group members in the page order, not the group aggregate', () => {
     expect(kimicode.category).toBe('agent')
     expect(kimicode.statusUrl).toBe(kimi.statusUrl)
     expect(kimicode.statusComponentIds).toEqual(MEMBERS.map(([id]) => id))
@@ -67,8 +67,8 @@ describe('kimicode config (#1690)', () => {
     expect(atlassianRosterAuditServices().map((s) => s.id)).toContain('kimicode')
   })
 
-  // The group's own timeline averages its members, so one member's outage reads as a sixth of it. Worst-of the members keeps it.
-  it('uptime is worst-of the members: three days of one member down cost the card three days, not half a day', () => {
+  // The group's own timeline averages its members, so one member's outage reads as a fraction of it. Worst-of the members keeps it.
+  it('uptime is worst-of the members: three days of one member down cost the card three days', () => {
     const NOW = Date.parse('2026-11-20T12:00:00Z')
     const dates = Array.from({ length: 30 }, (_, i) => new Date(NOW - (29 - i) * 86_400_000).toISOString().slice(0, 10))
     const downDays = new Set(dates.slice(10, 13))
@@ -76,8 +76,8 @@ describe('kimicode config (#1690)', () => {
     const timelines: Record<string, { days: Array<{ date: string; outages: { m?: number } }> }> = {}
     const K3 = '1l34rxbvx0gt'
     for (const [id] of MEMBERS) timelines[id] = { days: days(id === K3) }
-    // The group's own timeline, as Atlassian publishes it: the members' outage averaged (1/6 of each day).
-    timelines[GROUP] = { days: dates.map((date) => (downDays.has(date) ? { date, outages: { m: 86_400 / 6 } } : { date, outages: {} })) }
+    // The group's own timeline, as Atlassian publishes it: the members' outage averaged.
+    timelines[GROUP] = { days: dates.map((date) => (downDays.has(date) ? { date, outages: { m: 86_400 / MEMBERS.length } } : { date, outages: {} })) }
     const worstOf = computeUptimeData(timelines, uptimeScopeOf(kimicode), 30, NOW).uptimePercent!
     const groupOnly = computeUptimeData(timelines, GROUP, 30, NOW).uptimePercent!
     expect(worstOf).toBeCloseTo(90, 0)
