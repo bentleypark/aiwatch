@@ -59,7 +59,7 @@ describe('atlassianRosterAuditServices (#1518 — the Atlassian-branch equivalen
     expect(mixed.fixedScope).toBe(false)
   })
 
-  it('#1690 on status.moonshot.cn the merged audit reports a NEW Kimi Code member and none of the six tracked ones', () => {
+  it('#1690 on status.moonshot.cn the merged audit reports a NEW Kimi Code member and none of the tracked ones', () => {
     const page = atlassianRosterAuditPages().find((p) => p.statusUrl === 'https://status.moonshot.cn')!
     const kimicode = SERVICES.find((s) => s.id === 'kimicode')!
     const old = '2025-01-01T00:00:00Z'
