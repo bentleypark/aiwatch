@@ -168,10 +168,9 @@ export const SERVICES: ServiceConfig[] = [
   // went unnoticed. NO componentGroups: one shared label collapses the whole card into a single row.
   //
   // #2215 — an incident page's `Impacted:` list scopes it (`scopeRootlyIncidents`): it reaches this
-  // card when an impacted component is in `displayComponentIds`. `incidentExclude` (a TITLE substring
-  // match) applies only to an incident with no readable list.
+  // card when an impacted component is in `displayComponentIds`.
   //
-  // The list is SOURCE VOCABULARY, so a vendor rotation silently inverts it. The entry was
+  // The `incidentExclude` list is SOURCE VOCABULARY, so a vendor rotation silently inverts it. The entry was
   // `le console` for the Instatus page, which appended the component to the title; Rootly publishes
   // the raw title and names that component `Console`, so the old entry could not match and
   // "Console Degraded" reached the API card. Pinned by a wiring test against the real title.
@@ -2416,9 +2415,6 @@ async function readRootlyStatus(kv: KVNamespace, config: ServiceConfig, base: Se
     ...base,
     status,
     lastChecked: now,
-    // Incidents are scoped above, before attribution: by their `Impacted:` list, or by
-    // `filterIncidents` when they carry none.
-    //
     // No `status === 'unknown'` guard here, and #1233 is not being ignored: the read-time
     // `isStorableRootlyFeed` above refuses every feed `rootlyOverallStatus` could answer `unknown`
     // for, so the guard was unreachable.
