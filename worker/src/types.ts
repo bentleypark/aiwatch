@@ -21,13 +21,13 @@ export interface Incident {
   // components.json), so a name can NOT disambiguate them and every name-keyed rule (#359 bypass,
   // #683 `incidentComponents`) is structurally blind here.
   //
-  // Written ONLY by `attachIncidentIoComponentIds`, which must never touch `componentNames`: the
+  // On the incident.io path, written only by `attachIncidentIoComponentIds`, which must never touch `componentNames`: the
   // EMPTINESS of `componentNames` is what `filterByComponentStatus` (#970) reads as "untagged →
   // drop", and langsmith/langfuse are badge-id-scoped, so tagging them page-wide would silently flip
   // their behaviour despite having no stake in #1032. (`includeUntaggedIncidents` keys on that
   // emptiness too, but only for `incidentKeywords`-scoped services — which those two are not.)
   //
-  // TWO judgement readers today, both intersecting it with this service's badge group and both gated on
+  // On the incident.io path, two judgement readers, both intersecting it with this service's badge group and both gated on
   // `canIdBypass`: `filterIncidents`' exclude-bypass (#1032) and `filterByComponentStatus`' active-keep
   // (#1104). (`fetchService` also reads it for its join-health warn — a diagnostic, not a judgement.)
   // That is a fact, not a rule the type can enforce — the field is serialized onto /api/status

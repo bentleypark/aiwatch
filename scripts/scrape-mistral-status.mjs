@@ -384,7 +384,12 @@ export function readIncidentPage(doc = document) {
     [...container.children].map((row) =>
       // The row's content column, read per element.
       [...(row.lastElementChild?.children ?? [])].map((cell) => cell.textContent)))
-  return { title: h2 ? h2.textContent.replace(/\s+/g, ' ').trim() : null, rows }
+  const impactedLabel = [...doc.querySelectorAll('main .text-eyebrow')].find((el) => el.textContent.trim() === 'Impacted:')
+  const impacted = impactedLabel
+    ? [...impactedLabel.parentElement.querySelectorAll('[data-role="label"]')]
+      .map((el) => el.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean)
+    : null
+  return { title: h2 ? h2.textContent.replace(/\s+/g, ' ').trim() : null, rows, impacted }
 }
 
 /** The four status words the page renders; anything else is not an update row. */
@@ -419,6 +424,21 @@ export function parseUpdateRows(rows) {
     updates.push({ status, at: stripAge(cell), body: texts.filter((c) => c !== status && c !== cell).join(' ').trim() })
   }
   return dropped > 0 ? { updates: [], dropped } : { updates, dropped }
+}
+
+/** One read incident page as a feed incident, or null (with a warning) when it cannot be published. */
+export function feedIncident(id, detail, url) {
+  const { updates, dropped } = parseUpdateRows(detail.rows)
+  if (detail.title === null) {
+    console.warn(`[scrape] incident page has no title element — selector moved?: ${url}`)
+    return null
+  }
+  if (updates.length === 0) {
+    console.warn(`[scrape] incident page had no readable updates (${dropped} rows dropped): ${url}`)
+    return null
+  }
+  if (!detail.impacted?.length) console.warn(`[scrape] incident page has no Impacted list: ${url}`)
+  return { id, title: detail.title, updates, ...(detail.impacted?.length ? { impacted: detail.impacted } : {}) }
 }
 
 /**
@@ -465,18 +485,9 @@ export async function readMistralFeed(page, { maxIncidents = DEFAULT_MAX_INCIDEN
         if (!r || !r.ok()) throw new Error(`HTTP ${r ? r.status() : 'none'}`)
         return await page.evaluate(readIncidentPage);
       })
-      const { updates, dropped } = parseUpdateRows(detail.rows)
-      if (detail.title === null) {
-        failed++
-        console.warn(`[scrape] incident page has no title element — selector moved?: ${url}`)
-        continue
-      }
-      if (updates.length === 0) {
-        failed++
-        console.warn(`[scrape] incident page had no readable updates (${dropped} rows dropped): ${url}`)
-        continue
-      }
-      incidents.push({ id, title: detail.title, updates })
+      const incident = feedIncident(id, detail, url)
+      if (!incident) { failed++; continue }
+      incidents.push(incident)
       await new Promise((r) => setTimeout(r, paceMs))
     } catch (err) {
       failed++

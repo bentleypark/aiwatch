@@ -7,7 +7,7 @@ import {
   buildMistralFeedObservation, reportMistralFeedObservation, runWithMistralFeedObservation, deliverMistralFeed,
   isCloudflareChallenge, MistralPageContractError, readV3Roster, readV3Chart, parseV3DayTooltip,
   readV3ComponentStatus, readIncidentLinks, COMPONENT_STATES_WORDS, navigationFailure,
-  gotoReadable, loadV3Roster, readHistoryUrls,
+  gotoReadable, loadV3Roster, readHistoryUrls, feedIncident,
 } from './scrape-mistral-status.mjs'
 
 // #1381 — `withRetry` is the part of the scraper that decides whether a
@@ -698,4 +698,35 @@ test('whitespace in a cell is collapsed, and a missing row list is not a crash',
     'September 4, 2026 at 10:00 PM UTC']])
   assert.strictEqual(updates[0].body, 'The incident has been resolved.')
   assert.deepEqual(parseUpdateRows(undefined), { updates: [], dropped: 0 })
+})
+
+// #2215 — the `Impacted:` block as status.mistral.ai rendered it on 2026-12-22 (incident 99b360a5…).
+const chip = (name) => `<div class="inline-flex items-center gap-1 px-2 py-1 rounded-v2-2xl"><span class="text-sm leading-4 font-medium truncate" data-role="label">\n    ${name}\n  </span></div>`
+const IMPACTED_INCIDENT = (names) => `<main><div class="flex flex-col gap-2"><h2 class="heading-lg">API Service Degradation</h2>
+  <div class="flex items-center gap-2 flex-wrap"><span class="text-eyebrow text-v2-tertiary">\n  Impacted:\n  </span>${names.map(chip).join('')}</div></div>
+  <div><h3>Updates</h3><ul>
+    <li><span class="text-eyebrow"> Dec 22, 2026 3:36 PM UTC </span><div class="status-page-markdown-content"><p>multiple services</p></div><span data-role="label"> Investigating </span></li>
+  </ul></div></main>`
+
+test('#2215 an incident page reads its Impacted component names, and not the update status labels', () => {
+  const page = readIncidentPage(v3DocOf(IMPACTED_INCIDENT(['Agents API', 'Vibe'])))
+  assert.deepEqual(page.impacted, ['Agents API', 'Vibe'])
+  assert.equal(parseUpdateRows(page.rows).updates.length, 1)
+})
+
+test('#2215 a page with no Impacted block reads impacted as null, not as an empty list', () => {
+  assert.strictEqual(readIncidentPage(v3DocOf(V3_INCIDENT)).impacted, null)
+})
+
+test('#2215 the feed incident carries the page\'s Impacted names', () => {
+  const detail = readIncidentPage(v3DocOf(IMPACTED_INCIDENT(['Agents API', 'Vibe'])))
+  assert.deepEqual(feedIncident('id-1', detail, 'u').impacted, ['Agents API', 'Vibe'])
+})
+
+test('#2215 a page with no Impacted list still publishes its incident, without the field, and warns', (t) => {
+  const warn = t.mock.method(console, 'warn', () => {})
+  const incident = feedIncident('id-1', readIncidentPage(v3DocOf(V3_INCIDENT)), 'https://x/incidents/1')
+  assert.equal(incident.title, 'Completion API Degraded - mistral-medium-2505')
+  assert.ok(!('impacted' in incident))
+  assert.match(String(warn.mock.calls[0]?.arguments[0]), /no Impacted list: https:\/\/x\/incidents\/1/)
 })

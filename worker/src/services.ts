@@ -14,7 +14,7 @@ import { readThroughUptimeShowcase } from './uptime-showcase'
 import {
   MISTRAL_FEED_KV_KEY, isStorableRootlyFeed, normalizeRootlyIncidents,
   rootlyOverallStatus, mapRootlyComponentStatus, computeRootlyUptime, attachRootlyImpact,
-  rootlyDayImpactMap, rootlyTodayWeightedOutageSec, rootlyWindowTruncated, rootlyWindowCutoffDay,
+  rootlyDayImpactMap, rootlyTodayWeightedOutageSec, rootlyWindowTruncated, rootlyWindowCutoffDay, scopeRootlyIncidents,
   type StoredRootlyFeed,
 } from './parsers/rootly'
 import { parseFlashdutyFeed, DEEPSEEK_FEED_KV_KEY, DEEPSEEK_FEED_SOFT_STALE_S, type StoredFlashdutyFeed } from './parsers/flashduty'
@@ -167,21 +167,14 @@ export const SERVICES: ServiceConfig[] = [
   // `unknown` rather than silently narrowing the scope — which is how the Instatus→Rootly rotation
   // went unnoticed. NO componentGroups: one shared label collapses the whole card into a single row.
   //
-  // KNOWN LIMIT — `incidentExclude` has no bypass here. The exclude is a substring match on the
-  // incident TITLE, and the #359/#1032 escape hatches both need per-incident component attribution;
-  // the Rootly incident pages publish none (checked on a real one: no affected-component list at
-  // all), so `normalizeRootlyIncidents` sets neither `componentNames` nor `componentIds` and the
-  // bypass legs are structurally unreachable. An incident whose title carries an excluded word
-  // alongside a genuine API impact is therefore dropped with no recovery path. Narrowing the exclude
-  // list is the only lever. NO `statusComponent` for the same reason: the #359 leg is the only thing
-  // on this path that would have read it, so carrying it meant a field whose deletion nothing but a
-  // stale test assertion noticed.
+  // #2215 — an incident page's `Impacted:` list scopes it (`scopeRootlyIncidents`): it reaches this
+  // card when an impacted component is in `displayComponentIds`.
   //
-  // The list is SOURCE VOCABULARY, so a vendor rotation silently inverts it. The entry was
+  // The `incidentExclude` list is SOURCE VOCABULARY, so a vendor rotation silently inverts it. The entry was
   // `le console` for the Instatus page, which appended the component to the title; Rootly publishes
   // the raw title and names that component `Console`, so the old entry could not match and
   // "Console Degraded" reached the API card. Pinned by a wiring test against the real title.
-  { id: 'mistral', name: 'Mistral API', provider: 'Mistral AI', category: 'api', statusUrl: 'https://status.mistral.ai', apiUrl: null, rootlyFeed: true, incidentExclude: ['console', 'le chat', 'vibe', 'documentation', 'website'], displayComponentIds: ['38c479d8-b68b-4259-8361-0f52c7cc5abd', 'ca6957e1-6702-46d6-a315-c5c2705ea904', '02854346-5ace-4d07-8060-fbce92868dee', '040448d1-a48a-46a2-b902-738630eb3dc0', '54557689-02de-44ef-93a0-b1623fd0e2d8', '1682e120-dca1-4fea-b344-e2f8dd12ebd9', '42f444f1-0899-4c61-8700-4deff117fbb9', 'f1e6b7cd-e1fc-44ab-8b7e-f3cfde127193', 'dd45369c-fe82-4a81-b177-248cecec6fd8', '9bee7300-775f-4cb7-b181-d4efa024c4ca', 'ba78005e-a0b7-498b-8688-dd3529e9780c', '5550b7f7-8d2b-4a86-89d7-d842c94f365a', '9f221a35-eb8a-411d-8767-3686dbd7881d'] },
+  { id: 'mistral', name: 'Mistral API', provider: 'Mistral AI', category: 'api', statusUrl: 'https://status.mistral.ai', apiUrl: null, rootlyFeed: true, incidentExclude: ['console', 'le chat', 'vibe', 'documentation', 'website'], displayComponentIds: ['38c479d8-b68b-4259-8361-0f52c7cc5abd', 'ca6957e1-6702-46d6-a315-c5c2705ea904', '02854346-5ace-4d07-8060-fbce92868dee', '040448d1-a48a-46a2-b902-738630eb3dc0', '54557689-02de-44ef-93a0-b1623fd0e2d8', '1682e120-dca1-4fea-b344-e2f8dd12ebd9', '42f444f1-0899-4c61-8700-4deff117fbb9', 'f1e6b7cd-e1fc-44ab-8b7e-f3cfde127193', 'dd45369c-fe82-4a81-b177-248cecec6fd8', '9bee7300-775f-4cb7-b181-d4efa024c4ca', 'ba78005e-a0b7-498b-8688-dd3529e9780c', '5550b7f7-8d2b-4a86-89d7-d842c94f365a', '5249fd86-918d-4e0f-8093-5a7cd3613f89', '9f221a35-eb8a-411d-8767-3686dbd7881d'] },
   { id: 'bedrock', name: 'Amazon Bedrock', provider: 'AWS', category: 'api', statusUrl: 'https://health.aws.amazon.com/health/status', apiUrl: null,
     // #677 — AWS Health public events JSON (all regions in one fetch, real start+end timestamps)
     // replaces the per-region RSS that floored resolved durations to 1m + double-counted incidents.
@@ -1621,7 +1614,7 @@ export function canIdBypass(config: ServiceConfig): boolean {
  *  source by `attachIncidentIoComponentIds` from the page HTML's `component_impacts`; absent ⇒ false ⇒
  *  the caller's pre-existing behaviour (fail-closed on a missing/shape-changed page). Gated on
  *  `canIdBypass`, so `config.statusComponentIds` is non-empty here. ONE
- *  primitive for every reader on the id axis (`feedback_shared_primitive_over_parallel_copies`): the
+ *  primitive for every incident.io-path reader on the id axis (`feedback_shared_primitive_over_parallel_copies`): the
  *  #1032 exclude-bypass, the #1038 keyword-augment, and the #1104 active-keep all ask this one question. */
 export function incidentTagsOwnBadge(inc: Incident, config: ServiceConfig): boolean {
   if (!canIdBypass(config) || !inc.componentIds?.length) return false
@@ -2370,12 +2363,12 @@ async function readRootlyStatus(kv: KVNamespace, config: ServiceConfig, base: Se
   // The uptime chart is read in the SAME scrape as the incidents: each incident takes its impact from
   // the chart day that names it, because the incident titles carry no severity.
   const up = computeRootlyUptime(stored.feed.uptime ?? [], config.displayComponentIds, Date.parse(now))
-  // Filter BEFORE attributing. `incidentExclude` drops the page's non-API incidents,
+  // Filter BEFORE attributing. Scoping drops the page's non-API incidents,
   // and those components are outside `displayComponentIds`, so their chart days never enter
   // `up.days` — attributing them first counted every one of them as a lost read, permanently. The
   // published list is the filtered one either way, so this is also the only order in which the
   // counter describes the incidents we actually ship.
-  const ours = filterIncidents(norm.incidents, config)
+  const ours = scopeRootlyIncidents(norm.incidents, config.displayComponentIds, (untagged) => filterIncidents(untagged, config))
   const attributed = attachRootlyImpact(ours, up, rootlyWindowCutoffDay(Date.parse(now)))
   const todaySec = rootlyTodayWeightedOutageSec(up, Date.parse(now))
   // Whether the incident cap cost us days INSIDE the window — not whether it bit, which it does on
@@ -2395,13 +2388,13 @@ async function readRootlyStatus(kv: KVNamespace, config: ServiceConfig, base: Se
   // What IS reachable is the incident side, which no gate covers: the page publishes timestamps only
   // as English prose, so a format change degrades silently into "fewer incidents".
   if (norm.unparsedTimestamps > 0 || norm.droppedIncidents > 0 || norm.unknownStatuses > 0
-      || attributed.unattributed > 0
+      || norm.unresolvedImpactedNames > 0 || attributed.unattributed > 0
       || stored.feed.coverage.fetched < stored.feed.coverage.listed
       || truncated) {
     console.warn(
       `[fetchService] ${base.id} rootly read: unparsedTimestamps=${norm.unparsedTimestamps} ` +
       `droppedIncidents=${norm.droppedIncidents} unknownStatuses=${norm.unknownStatuses} ` +
-      `unattributedIncidents=${attributed.unattributed} ` +
+      `unresolvedImpactedNames=${norm.unresolvedImpactedNames} unattributedIncidents=${attributed.unattributed} ` +
       `incidents=${stored.feed.coverage.fetched}/${stored.feed.coverage.listed}` +
       (truncated ? ' — WINDOW TRUNCATED by the incident cap' : ''),
     )
@@ -2422,10 +2415,6 @@ async function readRootlyStatus(kv: KVNamespace, config: ServiceConfig, base: Se
     ...base,
     status,
     lastChecked: now,
-    // `filterIncidents` runs on this path as it does on every other branch — above, before
-    // attribution. Without it `incidentExclude` was inert here alone, so a page-wide "Le Chat
-    // Degraded" reached the API-surface card the component scope goes out of its way to keep clean.
-    //
     // No `status === 'unknown'` guard here, and #1233 is not being ignored: the read-time
     // `isStorableRootlyFeed` above refuses every feed `rootlyOverallStatus` could answer `unknown`
     // for, so the guard was unreachable.
