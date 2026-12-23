@@ -184,9 +184,8 @@ describe('#1381 — fetchService reads the Rootly feed', () => {
   })
 
   it('a Console incident does not reach the API incident list either', async () => {
-    // The badge and the card scope by id; the INCIDENT list has no ids to scope by (Rootly's
-    // incident pages publish no affected-component list), so `incidentExclude` is the only lever —
-    // and it is a substring match on the TITLE, i.e. on source vocabulary. Instatus appended the
+    // An incident with no `Impacted:` list falls back to `incidentExclude`, a substring match on the
+    // TITLE, i.e. on source vocabulary. Instatus appended the
     // component ("… · Le Console") and the entry read `le console`; Rootly publishes the raw title
     // and calls the component `Console`, so that entry stopped matching and the migration quietly
     // put a non-API component's incidents on the API card. This title is the live one, recorded in
@@ -452,8 +451,10 @@ describe('#1557 — an incident the chart cannot attribute still scores', () => 
 
   // The capture predates Rootly v3's component-id rotation. Its scoped components are re-keyed BY NAME
   // to the current configured ids; Console and Vibe are not API components and keep their old ids.
+  // Responses API joined the page after the capture, so it is added as a clean, operational component.
   const SCOPE_NAMES = ['Completion API', 'Embedding API', 'OCR API', 'Agents API', 'Conversations API', 'Fine-Tuning API',
-    'Audio API', 'Integrations API', 'Files API', 'Batch API', 'Workflows API', 'Prompts API', 'Skills API']
+    'Audio API', 'Integrations API', 'Files API', 'Batch API', 'Workflows API', 'Prompts API', 'Responses API', 'Skills API']
+  const RESPONSES_ID = SCOPE[SCOPE_NAMES.indexOf('Responses API')]
   const remappedCapture = () => {
     const nameOf = new Map(storedFeed20261001.feed.components.map((c) => [c.id, c.name]))
     const rekey = (id: string) => { const i = SCOPE_NAMES.indexOf(nameOf.get(id) ?? ''); return i >= 0 ? SCOPE[i] : id }
@@ -461,8 +462,10 @@ describe('#1557 — an incident the chart cannot attribute still scores', () => 
       ...storedFeed20261001,
       feed: {
         ...storedFeed20261001.feed,
-        components: storedFeed20261001.feed.components.map((c) => ({ ...c, id: rekey(c.id) })),
-        uptime: storedFeed20261001.feed.uptime?.map((u) => ({ ...u, componentId: rekey(u.componentId) })),
+        components: [...storedFeed20261001.feed.components.map((c) => ({ ...c, id: rekey(c.id) })),
+          { id: RESPONSES_ID, name: 'Responses API', status: 'Operational' }],
+        uptime: [...(storedFeed20261001.feed.uptime ?? []).map((u) => ({ ...u, componentId: rekey(u.componentId) })),
+          { componentId: RESPONSES_ID, barCount: 91, unreadBars: 0, coverage: { impacted: 0, fetched: 0 }, days: [] }],
       },
     }
   }
@@ -530,5 +533,38 @@ describe('#1557 — an incident the chart cannot attribute still scores', () => 
     const late = await fetchService(mistral, undefined, kvWith(JSON.stringify({ fetchedAt: new Date().toISOString(), feed: red('Oct 1, 2026') })).kv as never, {})
     const after = accumulateMonthlyIncidents(stored, [late], '2026-10', [])
     expect(after.services.mistral.incidents?.find((e) => e.id === "r1")?.impact).toBe("major")
+  })
+})
+
+describe('#2215 — fetchService scopes Rootly incidents by their Impacted list', () => {
+  it('a Vibe-only incident stays off the API card and a Vibe-titled API incident reaches it', async () => {
+    const base = feed()
+    const apiName = base.components[0].name
+    const updates = [{ status: 'Resolved', at: 'September 5, 2026 at 05:48 AM UTC', body: 'done' }]
+    const { kv } = kvWith(JSON.stringify({
+      fetchedAt: new Date().toISOString(),
+      feed: feed({
+        components: [...base.components, { id: 'vibe-0000', name: 'Vibe', status: 'Operational' }],
+        incidents: [
+          { id: 'inc-kong', title: 'Kong connections dropped twice', updates, impacted: ['Vibe'] },
+          { id: 'inc-vibe-api', title: 'Vibe Code Web sessions failing', updates, impacted: [apiName, 'Vibe'] },
+        ],
+        coverage: { listed: 2, fetched: 2 },
+      }),
+    }))
+    const svc = await fetchService(mistral, undefined, kv as never, {})
+    expect(svc.incidents.map((i) => i.id)).toEqual(['inc-vibe-api'])
+  })
+
+  it('an Impacted name that matches no page component is reported in the read warning', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const updates = [{ status: 'Resolved', at: 'July 1, 2026 at 05:48 AM UTC', body: 'done' }]
+    const { kv } = kvWith(JSON.stringify({
+      fetchedAt: new Date().toISOString(),
+      feed: feed({ incidents: [{ id: 'inc-x', title: 'Agents API Degraded', updates, impacted: ['Renamed API'] }] }),
+    }))
+    await fetchService(mistral, undefined, kv as never, {})
+    expect(warn.mock.calls.flat().join(' ')).toContain('unresolvedImpactedNames=1')
+    warn.mockRestore()
   })
 })

@@ -28,6 +28,8 @@ import { MAJOR_WEIGHT, MINOR_WEIGHT } from './impact-weights'
 export interface RootlyFeedIncident {
   /** UUID from the incident page URL (`/incidents/<uuid>`); stable, and our dedup key. */
   id: string
+  /** Component names from the page's `Impacted:` list. Absent when the page showed none. */
+  impacted?: string[]
   title: string
   /** Update entries, newest first. */
   updates: Array<{
@@ -400,6 +402,8 @@ export interface NormalizeResult {
   unknownStatuses: number
   /** Incidents the feed described but this could not publish. */
   droppedIncidents: number
+  /** `Impacted:` names that match no page component. */
+  unresolvedImpactedNames: number
 }
 
 /**
@@ -418,6 +422,7 @@ export function normalizeRootlyIncidents(feed: RootlyFeed): NormalizeResult {
   let unparsedTimestamps = 0
   let unknownStatuses = 0
   let droppedIncidents = 0
+  let unresolvedImpactedNames = 0
 
   for (const raw of feed.incidents ?? []) {
     const timeline: TimelineEntry[] = []
@@ -460,8 +465,11 @@ export function normalizeRootlyIncidents(feed: RootlyFeed): NormalizeResult {
 
     const title = rootlyIncidentTitle(raw.title, timeline)
     if (title == null) { droppedIncidents++; continue }
+    const { ids: componentIds, unresolved } = impactedComponentIds(raw.impacted, feed.components ?? [])
+    unresolvedImpactedNames += unresolved
 
     incidents.push({
+      ...(componentIds ? { componentIds } : {}),
       id: raw.id,
       title,
       status,
@@ -476,7 +484,30 @@ export function normalizeRootlyIncidents(feed: RootlyFeed): NormalizeResult {
     })
   }
 
-  return { incidents, unparsedTimestamps, unknownStatuses, droppedIncidents }
+  return { incidents, unparsedTimestamps, unknownStatuses, droppedIncidents, unresolvedImpactedNames }
+}
+
+/** The page components an incident's `Impacted:` names resolve to (null when none does), and how many names matched none. */
+export function impactedComponentIds(
+  impacted: unknown,
+  components: Array<{ id: string; name: string }>,
+): { ids: string[] | null; unresolved: number } {
+  if (!Array.isArray(impacted)) return { ids: null, unresolved: 0 }
+  const ids = impacted.flatMap((name) => components.filter((c) => c.name === name).map((c) => c.id))
+  const unresolved = impacted.filter((name) => !components.some((c) => c.name === name)).length
+  return { ids: ids.length > 0 ? ids : null, unresolved }
+}
+
+/** An incident belongs to the card when its impacted components meet the card's scope; untagged ones keep the title filter. */
+export function scopeRootlyIncidents(
+  incidents: Incident[],
+  scopeIds: string[] | undefined,
+  titleFilter: (untagged: Incident[]) => Incident[],
+): Incident[] {
+  const untagged = new Set(titleFilter(incidents.filter((i) => !i.componentIds?.length)))
+  return incidents.filter((i) => (i.componentIds?.length
+    ? !scopeIds?.length || i.componentIds.some((id) => scopeIds.includes(id))
+    : untagged.has(i)))
 }
 
 // ── Uptime chart ────────────────────────────────────────────────────────────────────────────────
@@ -789,8 +820,7 @@ export function monthlyScoredImpact(inc: Pick<Partial<Incident>, 'impact' | 'tit
 /**
  * Give each incident the severity its component-day carries.
  *
- * Joined on (UTC start day, title appearing in that day's tooltip label) because the incident pages
- * name no component — checked on a real one, the affected-component list simply is not rendered. An
+ * Joined on (UTC start day, title appearing in that day's tooltip label). An
  * incident that finds no matching day keeps `impact: null` and is COUNTED; the Score reads it through
  * `rootlyScoringImpact`.
  */
