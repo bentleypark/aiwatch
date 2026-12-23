@@ -75,6 +75,18 @@ test.describe('no CSP violation on load (#2026)', () => {
   }
 })
 
+test.describe('/methodology language toggle (#2220)', () => {
+  test('opens in English and switches to Korean and back', async ({ page }) => {
+    await page.goto('/methodology', { waitUntil: 'domcontentloaded' })
+    const h1 = page.locator('h1')
+    await expect(h1).toContainText('How AIWatch Works')
+    await page.locator('.lang-btn[data-lang="ko"]').click()
+    await expect(h1).toContainText('측정 방법론')
+    await page.locator('.lang-btn[data-lang="en"]').click()
+    await expect(h1).toContainText('How AIWatch Works')
+  })
+})
+
 test.describe('/plugin serves install commands that resolve (#920)', () => {
   test('renders the exact commands the code publishes', async ({ page }) => {
     await page.goto('/plugin', { waitUntil: 'domcontentloaded' })

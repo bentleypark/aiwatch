@@ -143,6 +143,7 @@ export interface ServiceData {
   latency: number | null
   uptime30d: number | null
   uptimeSource?: string
+  uptimeWindowDays?: number
   lastChecked: string
   incidents: Array<{
     id: string
@@ -715,7 +716,7 @@ ${clarityInitScript()}
 
 ${renderJsonLd(slug, seo, service)}
 ${renderBreadcrumbJsonLd(slug, seo)}
-${renderFaqJsonLd(seo)}
+${renderFaqJsonLd(faqEntries(seo, service))}
 
 <style>
 :root{color-scheme:dark}
@@ -854,7 +855,7 @@ ${renderIncidents(service)}
 ${renderReportFeed(reports, seo)}
 ${renderDescription(seo, service)}
 ${renderErrors(seo)}
-${renderFAQ(seo)}
+${renderFAQ(faqEntries(seo, service))}
 ${renderFallbacks(seo, fallbacks, service?.id, fallbackCapabilityLabel, fallbacksUnavailable, fallbackGroups)}
 ${renderShareButtons(seo, service, canonical, ogImageUrl, aiInsight)}
 ${renderBadgeEmbed(slug, seo)}
@@ -991,11 +992,18 @@ export function linkifyFaqAnswer(text: string): string {
   return out
 }
 
-function renderFaqJsonLd(seo: ServiceSEO): string {
+/** The live entry exists only when its data does, so it never stands in for a static answer (#1742). */
+export function faqEntries(seo: ServiceSEO, service: ServiceData | null): ServiceSEO['faqs'] {
+  const q = seo.outageFrequencyFaq
+  const a = q ? buildDataSummary(service, seo.displayName) : ''
+  return q && a ? [...seo.faqs, { q, a }] : seo.faqs
+}
+
+function renderFaqJsonLd(faqs: ServiceSEO['faqs']): string {
   const data = {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
-    'mainEntity': seo.faqs.map(f => ({
+    'mainEntity': faqs.map(f => ({
       '@type': 'Question',
       'name': f.q,
       'acceptedAnswer': { '@type': 'Answer', 'text': f.a },
@@ -1916,31 +1924,29 @@ function buildDataSummary(service: ServiceData | null, displayName: string): str
   if (service.incidentSourceStale || isStatusUnknown(service)) return ''
   const recent = incidentsWithin30d(service)
   const count = recent.length
-  // #591 — don't surface a stale-source service's frozen uptime in the narrative either (mirrors the
-  // same gate in buildMetaDescription; exposed by #654's "30-day uptime" → "Uptime" wording unification).
-  const uptime = typeof service.uptime30d === 'number' && !Number.isNaN(service.uptime30d) && !service.incidentSourceStale
+  const uptime = typeof service.uptime30d === 'number' && !Number.isNaN(service.uptime30d)
     ? `${service.uptime30d.toFixed(2)}%` : null
 
-  if (count === 0) {
-    // #654 — lead with uptime as its OWN sentence so the "last 30 days" frame (which scopes only the
-    // incident count) doesn't make the source-window-varying uptime read as a 30-day figure.
-    return uptime
-      ? `${displayName}'s reported uptime is ${uptime}. Based on AIWatch data from the last 30 days, it has maintained a clean record with zero incidents.`
-      : `Based on AIWatch data from the last 30 days, ${displayName} has maintained a clean record with zero incidents.`
-  }
-
-  // MTTR: only resolved incidents with parseable duration.
-  // #1292 — a `status_history`-derived incident is excluded: its `duration` is one DAY'S downtime,
-  // not a time to recover, so averaging it publishes a fabricated recovery figure on the SEO answer
-  // surface — two sections above the header that already says the start time is not published.
+  // #1292 — `averageRecoveryMinutes` leaves out `status_history` entries: their `duration` is one day's
+  // downtime, not a time to recover.
   const avg = averageRecoveryMinutes(recent)
-  const mttrText = avg !== null ? ` with an average recovery time of ${formatRecoveryMinutes(avg)}` : ''
+  const incidents = count === 0
+    ? 'no incidents'
+    : `${count} incident${count > 1 ? 's' : ''}${avg !== null ? ` with an average recovery time of ${formatRecoveryMinutes(avg)}` : ''}`
 
-  // #654 — uptime leads as its own sentence (see the count===0 branch); "last 30 days" scopes only
-  // the incident count + MTTR, not the source-window-varying uptime.
-  return uptime
-    ? `${displayName}'s reported uptime is ${uptime}. Based on AIWatch data from the last 30 days, it experienced ${count} incident${count > 1 ? 's' : ''}${mttrText}.`
-    : `Based on AIWatch data from the last 30 days, ${displayName} experienced ${count} incident${count > 1 ? 's' : ''}${mttrText}.`
+  const days = service.uptimeWindowDays
+  if (uptime && service.uptimeSource === 'official') {
+    return days == null
+      ? `Over the last 30 days, ${displayName} had ${uptime} uptime, as computed by AIWatch from official status records, and ${incidents}.`
+      : `${displayName} had ${uptime} uptime over the last ${days} day${days === 1 ? '' : 's'} of official status records, as computed by AIWatch. Over the last 30 days, it had ${incidents}.`
+  }
+  // Better Stack monitors each cover their own number of days, so this figure gets no window (#1110).
+  if (uptime && service.uptimeSource === 'platform_avg') {
+    return `${displayName}'s uptime is ${uptime}, averaged across its status page's monitors. Over the last 30 days, it had ${incidents}.`
+  }
+  return count === 0
+    ? `Based on AIWatch data from the last 30 days, ${displayName} has maintained a clean record with zero incidents.`
+    : `Based on AIWatch data from the last 30 days, ${displayName} experienced ${incidents}.`
 }
 
 function renderDescription(seo: ServiceSEO, service: ServiceData | null): string {
@@ -1983,9 +1989,9 @@ export function renderErrors(seo: ServiceSEO): string {
 <div class="card">${renderErrorList(seo.errors)}</div>`
 }
 
-function renderFAQ(seo: ServiceSEO): string {
-  if (seo.faqs.length === 0) return ''
-  const items = seo.faqs.map(f => {
+function renderFAQ(faqs: ServiceSEO['faqs']): string {
+  if (faqs.length === 0) return ''
+  const items = faqs.map(f => {
     return `<div class="faq-item">
 <p class="faq-q">${esc(f.q)}</p>
 <p class="faq-a">${linkifyFaqAnswer(f.a)}</p>

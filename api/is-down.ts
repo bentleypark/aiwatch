@@ -105,7 +105,7 @@ export default async function handler(req: Request) {
         const data = statusFetch.data as {
           services: Array<{
             id: string; name: string; category: string; status: string
-            latency: number | null; uptime30d: number | null; uptimeSource?: string
+            latency: number | null; uptime30d: number | null; uptimeSource?: string; uptimeWindowDays?: number
             lastChecked: string; incidents: unknown[]; aiwatchScore?: number | null
             scoreGrade?: string | null; scoreConfidence?: string; incidentSourceStale?: boolean
             partialCount?: number // #722 — BetterStack sub-threshold affected-resource count

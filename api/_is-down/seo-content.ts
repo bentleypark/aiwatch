@@ -9,6 +9,7 @@ export interface ServiceSEO {
   insight?: string
   whenDown: string
   faqs: Array<{ q: string; a: string }>
+  outageFrequencyFaq?: string
   errors?: {
     source: { label: string; url: string }
     items: Array<{ message: string; side?: 'provider' | 'yours'; meaning: string; fix: string }>
@@ -26,11 +27,11 @@ const SEO_CONTENT: Record<string, ServiceSEO> = {
     displayName: 'Claude',
     description: 'Claude is a large language model API developed by Anthropic. It powers applications ranging from chatbots to code generation tools, offering multiple model tiers for different performance and cost trade-offs.',
     whenDown: 'When Claude API is down, developers may experience API request failures, increased latency, or model unavailability. Applications built on the Claude API will be unable to generate responses.',
+    outageFrequencyFaq: 'How often does Claude API go down?',
     faqs: [
       { q: 'Is Claude API down right now?', a: 'Check the live status indicator at the top of this page. AIWatch monitors Claude API every 5 minutes and shows real-time operational status, uptime percentage, and recent incidents.' },
       { q: 'How do I check Claude API status?', a: 'You can check Claude API status on this page (updated every 5 minutes), on the official Anthropic status page at status.claude.com, or on the AIWatch dashboard at ai-watch.dev.' },
       { q: 'What should I do when Claude API is down?', a: 'Consider switching to an alternative LLM API such as OpenAI or Gemini. AIWatch provides real-time fallback recommendations based on which services are currently operational and reliable.' },
-      { q: 'How often does Claude API go down?', a: 'Claude API uptime and incident history are tracked on this page. Check the recent incidents section and uptime percentage for current reliability data.' },
       { q: 'What does Claude API error 529 overloaded_error mean?', a: 'A 529 overloaded_error means the API is temporarily overloaded. Anthropic\'s documentation says it can occur when the API has high traffic across all users, so it is not a rate limit on your account (that is a 429). Retry with exponential backoff, and check the live status at the top of this page.' },
     ],
     errors: {
@@ -53,11 +54,11 @@ const SEO_CONTENT: Record<string, ServiceSEO> = {
     description: 'ChatGPT is a conversational AI assistant by OpenAI, available on web, iOS, Android, and desktop. Used by millions for writing, research, coding, and creative tasks, it is powered by OpenAI\'s latest language models.',
     insight: 'ChatGPT and OpenAI API are tracked separately by AIWatch. A ChatGPT outage does not always mean the API is down — and vice versa.',
     whenDown: 'When ChatGPT is down, users cannot access the web interface for conversations, file uploads, or image generation. Mobile apps and API integrations through the OpenAI platform may also be affected.',
+    outageFrequencyFaq: 'How often does ChatGPT go down?',
     faqs: [
       { q: 'Is ChatGPT down right now?', a: 'Check the live status indicator at the top of this page. AIWatch monitors ChatGPT every 5 minutes and shows real-time operational status, uptime percentage, and recent incidents.' },
       { q: 'Why is ChatGPT not working?', a: 'ChatGPT may be experiencing server issues, high traffic, or a planned maintenance. Check the recent incidents section on this page for details on any ongoing issues.' },
       { q: 'What are alternatives to ChatGPT?', a: 'When ChatGPT is down, claude.ai, Grok, or the DeepSeek App are other AI chat apps that AIWatch monitors. AIWatch shows which AI chat services are currently operational.' },
-      { q: 'How long do ChatGPT outages usually last?', a: 'ChatGPT outage durations vary. Check the recent incidents section on this page for average resolution times and incident history.' },
       { q: 'What does "Something went wrong" mean in ChatGPT?', a: 'OpenAI describes it as a general error that may indicate a temporary server issue or a problem with your local setup. Refresh the page or start a new chat, and check the live status at the top of this page for a known outage.' },
     ],
     errors: {
@@ -670,7 +671,7 @@ const SEO_CONTENT: Record<string, ServiceSEO> = {
     faqs: [
       { q: 'Is Codex down right now?', a: 'Check the live status indicator at the top of this page. AIWatch monitors Codex every 5 minutes across its published surfaces and shows real-time operational status.' },
       { q: 'Is this the old Codex code-generation API?', a: 'No. This page tracks the current OpenAI Codex coding agent. The older code-generation API was retired in 2023 and is not what AIWatch monitors here.' },
-      { q: 'Why is Codex not working?', a: 'Check the Recent Incidents section for current context.' },
+      { q: 'Why is Codex not working?', a: 'If this page shows an open incident, the problem is on OpenAI\'s side.' },
       { q: 'What are alternatives to Codex?', a: 'When Codex is down, Claude Code, GitHub Copilot, Grok Build (Cursor), or Windsurf (Devin Desktop) are alternative coding agents. AIWatch shows which are currently operational.' },
     ],
   },
@@ -720,11 +721,12 @@ const SEO_CONTENT: Record<string, ServiceSEO> = {
     description: 'Twelve Labs is a video understanding AI platform that provides search, embed, and analyze capabilities over video using the Marengo and Pegasus foundation models. It enables developers to build applications that can search within videos, generate embeddings, and analyze video content.',
     insight: 'Twelve Labs is a video understanding API focused on search, embed, and analyze workflows — not video generation. It uses an Atlassian Statuspage (status.twelvelabs.io).',
     whenDown: 'When Twelve Labs API is down, applications relying on video search, embedding, or analysis capabilities will be unable to process video content. Video indexing tasks and search queries will fail or timeout.',
+    outageFrequencyFaq: 'How often does Twelve Labs go down?',
     faqs: [
       { q: 'Is Twelve Labs API down right now?', a: 'Check the live status indicator at the top of this page. AIWatch monitors Twelve Labs every 5 minutes and shows real-time operational status, uptime percentage, and recent incidents.' },
       { q: 'How do I check Twelve Labs status?', a: 'You can check Twelve Labs status on this page (updated every 5 minutes), on the official status page at status.twelvelabs.io, or on the AIWatch dashboard at ai-watch.dev.' },
       { q: 'What should I do when Twelve Labs API is down?', a: 'If Twelve Labs is experiencing downtime, consider checking the official status page for updates. For video understanding workflows, you may need to wait for the service to recover or implement retry logic with exponential backoff.' },
-      { q: 'How often does Twelve Labs go down?', a: 'Twelve Labs uptime and incident history are tracked on this page. Check the recent incidents section and uptime percentage for current reliability data.' },
+      { q: 'Does Twelve Labs generate video?', a: 'No. Twelve Labs is a video understanding API for searching, embedding, and analyzing existing video.' },
     ],
   },
 }

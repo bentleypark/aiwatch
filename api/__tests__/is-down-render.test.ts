@@ -1071,14 +1071,14 @@ describe('Recent Incidents window (#2193)', () => {
     const old = { ...longOutage(3_600_000), startedAt: new Date(Date.now() - 35 * day).toISOString() }
     const html = render([old])
     expect(html).toContain('Third-party connectors unavailable')
-    expect(html).toContain('it experienced 1 incident')
+    expect(html).toMatch(/AIWatch Data:.*(had|experienced|and) 1 incident\b/)
     expect(html).not.toContain('zero incidents')
     expect(html).toContain('1 incidents tracked (30d)')
   })
 
   it('counts an open incident that started before the 30 days', () => {
     const open = { id: 'open30', title: 'Month-long degradation', status: 'investigating', impact: 'minor', duration: null, timeline: [], startedAt: new Date(Date.now() - 35 * day).toISOString() }
-    expect(render([open])).toContain('it experienced 1 incident')
+    expect(render([open])).toMatch(/AIWatch Data:.*(had|experienced|and) 1 incident\b/)
   })
 
   it('CONTROL — a resolution older than 30 days is not counted', () => {

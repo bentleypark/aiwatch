@@ -45,16 +45,9 @@ export function extractKoJs(src) {
   return out
 }
 
-/** _methodology / _intro Edge templates, part 1 of 2: the `i18n = { ko: { … } }` map. ctx is prefixed
+/** _methodology / _intro Edge templates: the `i18n = { ko: { … } }` map. ctx is prefixed
  *  so R1 can tell methodology/intro apart.
- *
- *  This is NOT the whole reader-facing surface. The templates ALSO carry inline Korean defaults in the
- *  HTML (`<a data-i18n="nav.cta">대시보드 열기 →</a>`), and they are not duplicates of the map: on
- *  `_intro`, 7 keys diverge (`nav.cta` inline `대시보드 열기 →` vs map `장애 확인하기 →`, plus
- *  `how.4.desc`, `compare.title`/`.sub`/`.r6b`, `cta.sub`/`.btn1`). The inline text is the SSR default
- *  paint — what a crawler and a no-JS reader see — so it must be scanned too; `extractEdgeInlineKo`
- *  below does that and SURFACES unions the two. (An earlier draft asserted the two were exact
- *  duplicates and scanned only the map; that left the more externally-visible half unguarded.) */
+ */
 export function extractI18nKo(src, ctxPrefix) {
   const koBlock = sliceKoBlock(src)
   if (!koBlock) return []
@@ -76,42 +69,6 @@ export function sliceKoBlock(src) {
     const c = src[i]
     if (c === '{') depth++
     else if (c === '}') { depth--; if (depth === 0) return src.slice(open, i + 1) }
-  }
-  return null
-}
-
-/** _methodology / _intro Edge templates, part 2 of 2: the INLINE HTML defaults, anchored on
- *  `data-i18n="key"` so only translated copy elements are read — never the `<script>` blocks, whose JS
- *  would otherwise contribute identifiers that read as leaks. The element's full inner HTML is taken
- *  (depth-matched, so `<div data-i18n><strong>…</strong>…</div>` is captured whole, not truncated at
- *  the first nested tag), then `unescape` strips the markup.
- *
- *  KNOWN LIMIT: a Korean HTML node with NO `data-i18n` is not scanned (e.g. the methodology
- *  `<div class="formula">` card). Those are untranslated-copy bugs in their own right, and anchoring on
- *  `data-i18n` is what keeps the script blocks out; widening to every `>…<` run pulls JS in. Recorded
- *  on #1094 rather than papered over. */
-export function extractEdgeInlineKo(src, ctxPrefix) {
-  const out = []
-  for (const m of src.matchAll(/<(\w+)\b[^>]*\bdata-i18n="([\w.]+)"[^>]*>/g)) {
-    const inner = sliceElementInner(src, m[1], m.index + m[0].length)
-    if (inner === null) continue
-    const text = unescape(inner)
-    if (HANGUL.test(text)) out.push({ text, ctx: `${ctxPrefix}.inline.${m[2]}` })
-  }
-  return out
-}
-
-/** Inner HTML of the element whose open tag ends at `from`, by depth-matching `<tag`/`</tag`.
- *  Returns null if the element is never closed (a malformed template — the surface then contributes
- *  nothing for that key rather than swallowing the rest of the file). */
-export function sliceElementInner(src, tag, from) {
-  const re = new RegExp(`<(/?)${tag}\\b`, 'g')
-  re.lastIndex = from
-  let depth = 1
-  let m
-  while ((m = re.exec(src)) !== null) {
-    depth += m[1] ? -1 : 1
-    if (depth === 0) return src.slice(from, m.index)
   }
   return null
 }
@@ -191,21 +148,11 @@ export function findTermDrift(text, ctx, rules = TERM_RULES) {
 // this list, so a surface deleted from it shrinks the loop and every test stays green (verified by
 // mutation). A literal pin is what makes adding/removing a surface a deliberate two-file edit.
 // The hook `.claude/hooks/korean-copy-trigger.sh` mirrors these paths; that sync is pinned by a test.
-// Each surface lists its extractors SEPARATELY rather than pre-unioning them. An Edge template is read
-// by two independent extractors (the i18n map and the inline HTML), and a single per-surface count
-// hides the death of either half: converting the map to double quotes zeroes `extractI18nKo` while the
-// 118 inline strings keep the surface's total comfortably non-zero, so a leak planted in the map goes
-// unreported with CI green. Coverage is therefore per (file, extractor).
+// Coverage is per (file, extractor).
 export const SURFACES = [
   { file: 'src/locales/ko.js', extractors: [['ko.js map', (s) => extractKoJs(s)]] },
-  { file: 'api/_methodology/html-template.ts', extractors: [
-    ['i18n map', (s) => extractI18nKo(s, 'methodology')],
-    ['inline html', (s) => extractEdgeInlineKo(s, 'methodology')],
-  ] },
-  { file: 'api/_intro/html-template.ts', extractors: [
-    ['i18n map', (s) => extractI18nKo(s, 'intro')],
-    ['inline html', (s) => extractEdgeInlineKo(s, 'intro')],
-  ] },
+  { file: 'api/_methodology/html-template.ts', extractors: [['i18n map', (s) => extractI18nKo(s, 'methodology')]] },
+  { file: 'api/_intro/html-template.ts', extractors: [['i18n map', (s) => extractI18nKo(s, 'intro')]] },
   { file: 'src/components/LegalContent.jsx', extractors: [['jsx', (s) => extractJsxText(s, 'legal')]] },
   { file: 'src/components/AnalysisModal.jsx', extractors: [['jsx', (s) => extractJsxText(s, 'analysis')]] },
 ]

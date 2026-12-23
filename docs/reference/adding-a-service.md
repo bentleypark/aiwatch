@@ -122,7 +122,7 @@ A service is only worth adding if its source carries real signal. **Fetch the ca
 > see a stale copy, by construction.
 >
 > It checks **every** occurrence of each anchored sentence, not just the first — the Edge templates
-> carry each KO string twice (inline default + `ko` i18n map) and the map copy is what renders after a
+> carry each EN string twice (inline default + `en` i18n map) and the map copy is what renders after a
 > language toggle. Twinned strings also assert a minimum occurrence count, so **deleting or rewording**
 > one copy fails too (deliberately: the guard must be told where to look).
 >
@@ -164,7 +164,7 @@ A service is only worth adding if its source carries real signal. **Fetch the ca
     - i18n strings KO/EN with service count (~12+ occurrences)
 
 ## Methodology page (`/methodology`, #673)
-17. `api/_methodology/html-template.ts` — self-contained Edge SSR, **KO + EN i18n duplicated TWICE** (inline `data-i18n` defaults AND the `i18n` JS maps), so each count appears ~4×. Update ALL:
+17. `api/_methodology/html-template.ts` — self-contained Edge SSR, the EN copy sits twice (inline `data-i18n` defaults AND the `en` i18n map) and the KO copy once (the `ko` map). Update ALL:
     - `hero.meta` service count ("N services · polled every 5 min") + the `<meta name="description">` count
     - **`s1.lead` category breakdown** — "N AI services — X LLM APIs, Y coding agents, Z voice, … inference & infra, … observability, … video, … AI apps" (KO `…개` + EN). The sub-counts MUST sum to the total; update the right bucket(s) for the new service's category.
     - **probe count** (only if the new service is probed — search the page for the probe phrasings: "directly-probed" / "are probed" / `probe 세트(N개)` / "N AI services … health-check probes") — kept in **LOCKSTEP with `PROBE_TARGETS.length`** — every occurrence, on this page and in CLAUDE.md, by `api/__tests__/service-count-lockstep.test.ts` (#1074). (`html-template.test.ts`'s #678 check is existence-only and would pass with most of them wrong.)

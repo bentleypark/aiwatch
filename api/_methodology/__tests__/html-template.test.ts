@@ -207,7 +207,7 @@ describe('renderMethodologyPage', () => {
     // §2 must match the dashboard service BADGE (availability axis): Operational / Partial / Degraded
     // / Down (status.* labels; Partial added #722), and the worst-of priority is stated in those terms.
     expect(html).toContain('Operational · Partial · Degraded · Down · Unknown')
-    expect(html).toContain('Down &gt; Degraded &gt; Operational')
+    expect(html).toContain('Down > Degraded > Operational')
     // #674 — the badge axis must NOT carry the calendar's impact-scale words ("Partial Outage" /
     // "Major Outage" are the OLD colliding labels; the calendar impact axis is now Minor/Major/Critical).
     expect(html).not.toContain('Partial Outage')
@@ -287,8 +287,8 @@ describe('renderMethodologyPage', () => {
     const nonProbedApi = SERVICES.filter((s) => s.category === 'api' && !probed.has(s.id)).map((s) => s.name)
     expect(nonProbedApi).toEqual(['Azure OpenAI', 'Modal'])
     const lists = [
-      ['s4.resp.na1 KO inline', inline('s4.resp.na1', 'p')], ['s4.resp.na1 KO', entry(koBlock, 's4.resp.na1')], ['s4.resp.na1 EN', entry(enBlock, 's4.resp.na1')],
-      ['s5.limit.probe KO inline', inline('s5.limit.probe', 'p')], ['s5.limit.probe KO', entry(koBlock, 's5.limit.probe')], ['s5.limit.probe EN', entry(enBlock, 's5.limit.probe')],
+      ['s4.resp.na1 EN inline', inline('s4.resp.na1', 'p')], ['s4.resp.na1 KO', entry(koBlock, 's4.resp.na1')], ['s4.resp.na1 EN', entry(enBlock, 's4.resp.na1')],
+      ['s5.limit.probe EN inline', inline('s5.limit.probe', 'p')], ['s5.limit.probe KO', entry(koBlock, 's5.limit.probe')], ['s5.limit.probe EN', entry(enBlock, 's5.limit.probe')],
     ] as const
     for (const [where, text] of lists) {
       for (const svc of nonProbedApi) expect(text, `${where} should name ${svc}`).toContain(svc)
@@ -304,29 +304,26 @@ describe('renderMethodologyPage', () => {
   it('keeps the reconstruction bounds in LOCKSTEP with the betterstack parser (#1498)', () => {
     // The reconstruction paragraph publishes two bounds the parser owns. Derive both from the source
     // of truth so changing 600s or the 30-day window fails HERE instead of leaving the public page
-    // asserting a rule the worker no longer applies. Assert inside the paragraph's OWN text in all
-    // three homes: a page-wide `toContain` is satisfied by unrelated copy \u2014 `s3.officialDesc`
-    // already says `\ucd5c\uadfc 30\uc77c\uce58`, which survived deleting this paragraph's window sentence.
+    // asserting a rule the worker no longer applies. Assert inside the paragraph's
+    // OWN text: a page-wide `toContain` is satisfied by unrelated copy \u2014 `s3.officialDesc` already says
+    // `\ucd5c\uadfc 30\uc77c\uce58`, which survived deleting this paragraph's window sentence.
     const key = 's6.counting.reconstructed'
-    const ko = [['inline', inline(key, 'p')], ['ko map', entry(koBlock, key)]] as const
+    const ko = entry(koBlock, key)
     const en = entry(enBlock, key)
 
     const minutes = BS_HISTORY_MIN_DOWNTIME_SEC / 60
     expect(Number.isInteger(minutes), 'floor is no longer a whole number of minutes \u2014 reword the copy').toBe(true)
-    for (const [where, text] of ko) {
-      expect(text, `KO ${where}: downtime floor`).toContain(`${minutes}\ubd84 \ubbf8\ub9cc`)          // "N분 미만"
-      expect(text, `KO ${where}: fill window`).toContain(`\ucd5c\uadfc ${BS_HISTORY_WINDOW_DAYS}\uc77c`) // "최근 N일"
-    }
+    expect(ko, 'KO: downtime floor').toContain(`${minutes}\ubd84 \ubbf8\ub9cc`)          // "N분 미만"
+    expect(ko, 'KO: fill window').toContain(`\ucd5c\uadfc ${BS_HISTORY_WINDOW_DAYS}\uc77c`) // "최근 N일"
     expect(en, 'EN: downtime floor').toContain(`${minutes} minutes`)
     expect(en, 'EN: fill window').toContain(`last ${BS_HISTORY_WINDOW_DAYS} days`)
   })
 
   it('states the impact-window rule and cites no merged-at-source provider as inflated (#1665)', () => {
     const key = 's6.counting.overlap'
-    for (const [where, text] of [['inline', inline(key, 'p')], ['ko map', entry(koBlock, key)]] as const) {
-      expect(text, `KO ${where}: overlap counted once`).toContain('한 번만')
-      expect(text, `KO ${where}: reconstructed entries are the exception`).toContain('재구성 기록은 하루 합계라서 합치지 않고')
-    }
+    const ko = entry(koBlock, key)
+    expect(ko, 'KO: overlap counted once').toContain('한 번만')
+    expect(ko, 'KO: reconstructed entries are the exception').toContain('재구성 기록은 하루 합계라서 합치지 않고')
     expect(entry(enBlock, key), 'EN: overlap counted once').toContain('counted once')
     expect(entry(enBlock, key), 'EN: reconstructed entries are the exception').toContain('Reconstructed entries (below) are daily totals')
     for (const text of [inline('s6.counting.body', 'p'), entry(koBlock, 's6.counting.body'), entry(enBlock, 's6.counting.body')]) {
@@ -351,11 +348,10 @@ describe('renderMethodologyPage', () => {
     const key = 's6.detection.body'
     const hours = DEGRADATION_DEDUP_TTL_SEC / 3600
     expect(hours).toBe(1)
-    for (const [where, text] of [['inline', inline(key, 'p')], ['ko map', entry(koBlock, key)]] as const) {
-      expect(text, `KO ${where}: run length`).toContain(`${SPIKE_MIN_CONSECUTIVE}회 연속`)
-      expect(text, `KO ${where}: slow threshold`).toContain(`중앙값의 ${SPIKE_RTT_MULTIPLIER}배`)
-      expect(text, `KO ${where}: hourly dedup`).toContain(`${hours}시간에 최대 1건`)
-    }
+    const ko = entry(koBlock, key)
+    expect(ko, 'KO: run length').toContain(`${SPIKE_MIN_CONSECUTIVE}회 연속`)
+    expect(ko, 'KO: slow threshold').toContain(`중앙값의 ${SPIKE_RTT_MULTIPLIER}배`)
+    expect(ko, 'KO: hourly dedup').toContain(`${hours}시간에 최대 1건`)
     const en = entry(enBlock, key)
     expect(en, 'EN: run length').toContain(`${SPIKE_MIN_CONSECUTIVE} times in a row`)
     expect(en, 'EN: slow threshold').toContain(`more than ${SPIKE_RTT_MULTIPLIER}× their usual median`)
@@ -399,7 +395,7 @@ describe('renderMethodologyPage', () => {
     const ko = rule('장애를 보고하면', `${threshold} 미만`, '정상으로 두고', `${threshold} 이상`)
     const en = rule('reports a problem', `Below ${threshold}`, 'stays operational', `${threshold} or more`)
     for (const [where, text] of partials) {
-      expect(text, `${where}: Partial below the threshold, Degraded/Down at or above it`).toMatch(where === 'en' ? en : ko)
+      expect(text, `${where}: Partial below the threshold, Degraded/Down at or above it`).toMatch(where === 'ko' ? ko : en)
     }
   })
 
