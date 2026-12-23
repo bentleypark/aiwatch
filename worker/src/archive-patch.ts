@@ -268,6 +268,91 @@ export interface RowReplacement {
 }
 
 export const ROW_REPLACEMENTS: Record<string, RowReplacement> = {
+  '2026-09-mistral-out-of-scope': {
+    period: '2026-09',
+    service: 'mistral',
+    source: 'https://status.mistral.ai/incidents/fcc64184-7c9a-45d8-9fb4-e2c862f7e195 read 2026-12-23: Impacted: Vibe only (#2217)',
+    remove: ['fcc64184-7c9a-45d8-9fb4-e2c862f7e195'],
+    add: [],
+  },
+  '2026-10-mistral': {
+    period: '2026-10',
+    service: 'mistral',
+    source: 'https://status.mistral.ai/incidents/060f69a5-9a64-484b-8e09-074e33cb5956 read 2026-12-23: Impacted: Agents API, Vibe; "Vibe Code Web sessions were failing between 16:15 and 16:21 UTC". https://status.mistral.ai/incidents/bcf097c1-a8d5-4b91-936d-4824c4c001b7: "unavailable from 2026-10-12 12:48:31 UTC to 2026-10-12 13:01:10 UTC" (#2217)',
+    remove: ['bcf097c1-a8d5-4b91-936d-4824c4c001b7'],
+    add: [{
+      id: '060f69a5-9a64-484b-8e09-074e33cb5956',
+      title: 'Vibe Code Web sessions failing',
+      startedAt: '2026-10-19T16:15:00.000Z',
+      resolvedAt: '2026-10-19T16:21:00.000Z',
+      impact: 'minor',
+    }, {
+      id: 'bcf097c1-a8d5-4b91-936d-4824c4c001b7',
+      title: 'Total Unavailability on ML4 GLM5.2 and GLM5.3',
+      startedAt: '2026-10-12T12:48:31.000Z',
+      resolvedAt: '2026-10-12T13:01:10.000Z',
+      impact: 'minor',
+    }],
+  },
+  '2026-09-assemblyai-stated-window': {
+    period: '2026-09',
+    service: 'assemblyai',
+    source: 'https://status.assemblyai.com/incidents/qmqsf2bvtv42.json read 2026-12-23, its one update: "Between 23:30 and 23:37 UTC on September 13, 2026" (#2217)',
+    remove: ['qmqsf2bvtv42'],
+    add: [{
+      id: 'qmqsf2bvtv42',
+      title: 'Elevated turnaround times for async transcription',
+      startedAt: '2026-09-13T23:30:00.000Z',
+      resolvedAt: '2026-09-13T23:37:00.000Z',
+      impact: null,
+    }],
+  },
+  '2026-10-elevenlabs-test': {
+    period: '2026-10',
+    service: 'elevenlabs',
+    source: 'https://status.elevenlabs.io/proxy/status.elevenlabs.io/incidents read 2026-12-23: 01M52GCS3NC5PXPV1JHCZSSPH2 is titled "Test" and its one update reads "up" (#2217)',
+    remove: ['01M52GCS3NC5PXPV1JHCZSSPH2'],
+    add: [],
+  },
+  '2026-11-assemblyai-stated-window': {
+    period: '2026-11',
+    service: 'assemblyai',
+    source: 'https://status.assemblyai.com/incidents/12vrf6ym227h.json read 2026-12-23, its one update: "From 7:35-8:15am PT" on 2026-11-20 (PST, UTC-8) (#2217)',
+    remove: ['12vrf6ym227h'],
+    add: [{
+      id: '12vrf6ym227h',
+      title: 'Increase in errors on new connects for Real-time STT sessions in the US region',
+      startedAt: '2026-11-20T15:35:00.000Z',
+      resolvedAt: '2026-11-20T16:15:00.000Z',
+      impact: 'minor',
+    }],
+  },
+  '2026-11-claude-stated-window': {
+    period: '2026-11',
+    service: 'claude',
+    source: 'https://status.claude.com/incidents/yl30wkjblcm6.json read 2026-12-23, its one update: "from 20:52 PT on November 24 / 04:52 UTC on November 25 to 21:16 PT on November 24 / 05:16 UTC on November 25" (#2217)',
+    remove: ['yl30wkjblcm6'],
+    add: [{
+      id: 'yl30wkjblcm6',
+      title: 'Elevated errors for multiple models',
+      startedAt: '2026-11-25T04:52:00.000Z',
+      resolvedAt: '2026-11-25T05:16:00.000Z',
+      impact: null,
+    }],
+  },
+  '2026-11-cerebras-stated-window': {
+    period: '2026-11',
+    service: 'cerebras',
+    source: 'https://status.cerebras.ai/incidents/09117tynqxw2.json read 2026-12-23, its one update: "between 7:23 AM and 7:25 AM UTC on 17th Nov \'26" (#2217)',
+    remove: ['09117tynqxw2'],
+    add: [{
+      id: '09117tynqxw2',
+      title: 'Partial Service Disruption',
+      startedAt: '2026-11-17T07:23:00.000Z',
+      resolvedAt: '2026-11-17T07:25:00.000Z',
+      impact: null,
+    }],
+  },
   '2026-09-azureopenai': {
     period: '2026-09',
     service: 'azureopenai',
