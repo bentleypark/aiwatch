@@ -1053,12 +1053,13 @@ describe('#2140 — timeline backfill of rows archived without one', () => {
 
 })
 
+const specArchiveWith = (spec: RowReplacement, rows: MonthlyIncidentEntry[]) => {
+  const window = monthWindow(spec.period)
+  const svc: Record<string, unknown> = { incidentList: rows, officialUptime: null }
+  return { window, archive: { services: { [spec.service]: { ...svc, ...figuresFrom(spec.service, svc, rows, window) } } } as PatchableArchive }
+}
+
 describe('#2217 — Mistral rows the title filter mis-scoped', () => {
-  const archiveWith = (spec: RowReplacement, rows: MonthlyIncidentEntry[]) => {
-    const window = monthWindow(spec.period)
-    const svc: Record<string, unknown> = { incidentList: rows, officialUptime: null }
-    return { window, archive: { services: { [spec.service]: { ...svc, ...figuresFrom(spec.service, svc, rows, window) } } } as PatchableArchive }
-  }
   const bystander = (period: string): MonthlyIncidentEntry => ({
     id: 'bystander', title: 'Completion API Degraded', startedAt: `${period}-05T10:00:00.000Z`,
     resolvedAt: `${period}-05T10:20:00.000Z`, durationMin: 20, finalStatus: 'resolved', impact: 'minor',
@@ -1071,7 +1072,7 @@ describe('#2217 — Mistral rows the title filter mis-scoped', () => {
       startedAt: '2026-09-29T12:54:00.000Z', resolvedAt: '2026-09-29T15:34:00.000Z',
       durationMin: 160, finalStatus: 'resolved', impact: null,
     }
-    const { window, archive } = archiveWith(spec, [vibeOnly, bystander('2026-09')])
+    const { window, archive } = specArchiveWith(spec, [vibeOnly, bystander('2026-09')])
     const { changes, refusals } = planRowReplacement(archive, window, spec)
     expect(refusals).toEqual([])
     expect(changes[0].keptList.map((e) => e.id)).toEqual(['bystander'])
@@ -1085,7 +1086,7 @@ describe('#2217 — Mistral rows the title filter mis-scoped', () => {
       startedAt: '2026-10-12T13:19:00.000Z', resolvedAt: '2026-10-12T13:19:00.000Z', durationMin: 0,
       finalStatus: 'resolved', impact: 'minor', startUnknown: true, zeroLengthRecord: true,
     }
-    const { window, archive } = archiveWith(spec, [zeroLength, bystander('2026-10')])
+    const { window, archive } = specArchiveWith(spec, [zeroLength, bystander('2026-10')])
     const { changes, refusals } = planRowReplacement(archive, window, spec)
     expect(refusals).toEqual([])
     const kept = Object.fromEntries(changes[0].keptList.map((e) => [e.id.slice(0, 8), e]))
@@ -1094,5 +1095,42 @@ describe('#2217 — Mistral rows the title filter mis-scoped', () => {
     expect(kept.bcf097c1).toMatchObject({ startedAt: '2026-10-12T12:48:31.000Z', resolvedAt: '2026-10-12T13:01:10.000Z', durationMin: 13, finalStatus: 'resolved', impact: 'minor' })
     expect(kept.bcf097c1).not.toHaveProperty('zeroLengthRecord')
     expect(changes[0].after).toMatchObject({ incidents: 3, totalDowntimeMin: 39 })
+  })
+})
+
+describe('#2217 — single-update rows given the window their one update states', () => {
+  const stored = (id: string, title: string, at: string, endAt: string, durationMin: number, impact: MonthlyIncidentEntry['impact'], zeroLength: boolean): MonthlyIncidentEntry => ({
+    id, title, startedAt: at, resolvedAt: endAt, durationMin, finalStatus: 'resolved', impact,
+    ...(zeroLength ? { startUnknown: true, zeroLengthRecord: true } : {}),
+  })
+  const cases: Array<[string, MonthlyIncidentEntry, string, string, number]> = [
+    ['2026-09-assemblyai-stated-window', stored('qmqsf2bvtv42', 'Elevated turnaround times for async transcription', '2026-09-13T23:30:00.000Z', '2026-09-13T23:30:00.000Z', 0, null, true), '2026-09-13T23:30:00.000Z', '2026-09-13T23:37:00.000Z', 7],
+    ['2026-11-assemblyai-stated-window', stored('12vrf6ym227h', 'Increase in errors on new connects for Real-time STT sessions in the US region', '2026-11-20T15:30:00.000Z', '2026-11-20T15:30:00.000Z', 0, 'minor', true), '2026-11-20T15:35:00.000Z', '2026-11-20T16:15:00.000Z', 40],
+    ['2026-11-claude-stated-window', stored('yl30wkjblcm6', 'Elevated errors for multiple models', '2026-11-25T05:32:26.193Z', '2026-11-25T05:32:26.264Z', 1, null, false), '2026-11-25T04:52:00.000Z', '2026-11-25T05:16:00.000Z', 24],
+    ['2026-11-cerebras-stated-window', stored('09117tynqxw2', 'Partial Service Disruption', '2026-11-17T08:00:20.746Z', '2026-11-17T08:00:20.802Z', 1, null, false), '2026-11-17T07:23:00.000Z', '2026-11-17T07:25:00.000Z', 2],
+  ]
+
+  it.each(cases)('%s replaces the stored row with its stated window', (name, row, startedAt, resolvedAt, durationMin) => {
+    const spec = ROW_REPLACEMENTS[name]
+    const { window, archive } = specArchiveWith(spec, [row])
+    const { changes, refusals } = planRowReplacement(archive, window, spec)
+    expect(refusals).toEqual([])
+    expect(changes[0].keptList).toHaveLength(1)
+    const kept = changes[0].keptList[0]
+    expect(kept).toMatchObject({ id: row.id, title: row.title, startedAt, resolvedAt, durationMin, finalStatus: 'resolved', impact: row.impact })
+    expect(kept).not.toHaveProperty('startUnknown')
+    expect(kept).not.toHaveProperty('zeroLengthRecord')
+    expect(changes[0].after).toMatchObject({ incidents: 1, totalDowntimeMin: durationMin })
+  })
+
+  it('2026-10 drops the ElevenLabs "Test" incident and nothing else', () => {
+    const spec = ROW_REPLACEMENTS['2026-10-elevenlabs-test']
+    const test = stored('01M52GCS3NC5PXPV1JHCZSSPH2', 'Test', '2026-10-16T14:03:29.268Z', '2026-10-16T14:04:22.448Z', 1, 'minor', false)
+    const real = stored('real', 'Increased Error Rate in US Region', '2026-10-05T10:00:00.000Z', '2026-10-05T10:30:00.000Z', 30, 'minor', false)
+    const { window, archive } = specArchiveWith(spec, [test, real])
+    const { changes, refusals } = planRowReplacement(archive, window, spec)
+    expect(refusals).toEqual([])
+    expect(changes[0].keptList.map((e) => e.id)).toEqual(['real'])
+    expect(changes[0].after).toMatchObject({ incidents: 1, totalDowntimeMin: 30 })
   })
 })
