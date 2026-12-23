@@ -178,12 +178,12 @@ describe('renderLandingPage — dashboard preview wording (#2031)', () => {
 })
 
 // #2030 — landing copy that names a dashboard feature uses the dashboard's own term, in both languages.
-// The Korean copy sits twice (the default markup and the ko map); the English copy once, in the en map.
+// The English copy sits twice (the default markup and the en map); the Korean copy once, in the ko map.
 const SHARED_TERMS: Array<[label: string, text: (en: Strings, ko: Strings) => string, copies: number]> = [
-  ['shared cause, en', (e) => e['overview.banner.sharedUpstream'].split(' — ')[0], 1],
-  ['shared cause, ko', (_e, k) => k['overview.banner.sharedUpstream'].split(' — ')[0], 2],
-  ['maintenance alerts, en', (e) => e['settings.alert.maintenance'], 1],
-  ['maintenance alerts, ko', (_e, k) => k['settings.alert.maintenance'], 2],
+  ['shared cause, en', (e) => e['overview.banner.sharedUpstream'].split(' — ')[0], 2],
+  ['shared cause, ko', (_e, k) => k['overview.banner.sharedUpstream'].split(' — ')[0], 1],
+  ['maintenance alerts, en', (e) => e['settings.alert.maintenance'], 2],
+  ['maintenance alerts, ko', (_e, k) => k['settings.alert.maintenance'], 1],
   ['badges link, en', (e) => `'footer.badges': '${e['nav.badges']}'`, 1],
   ['badges link, ko', (_e, k) => `'footer.badges': '${k['nav.badges']}'`, 1],
   ['statusline link, en', (e) => `'footer.statusline': '${e['nav.statusline']}'`, 1],

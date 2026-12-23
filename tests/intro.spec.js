@@ -51,6 +51,15 @@ test.describe('Landing page (/intro)', () => {
     await expect(page.locator('.hero-left h1')).toContainText('what to switch to')
   })
 
+  test.describe('Korean browser (#2220)', () => {
+    test.use({ locale: 'ko-KR' })
+    test('opens in Korean', async ({ page }) => {
+      await page.goto('/intro', { waitUntil: 'domcontentloaded' })
+      await expect(page.locator('.hero-left h1')).toContainText('갈아탈 대안까지')
+      await expect(page.locator('.lang-btn.active')).toHaveText('KO')
+    })
+  })
+
   test('flow animation elements exist', async ({ page }) => {
     await page.goto('/intro', { waitUntil: 'domcontentloaded' })
     for (const id of ['fw1', 'fw2', 'fw3', 'fw4']) {
