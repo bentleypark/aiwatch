@@ -389,6 +389,8 @@ Heed both; they exist precisely because a prose rule gets only probabilistic com
    fails on a leaked fence — treat a red lint as a real defect, not flakiness. Merge → Jekyll auto-deploys.
    If you touched any script, run the suite the way CI does (a bare `node scripts/*.test.js` runs only
    the FIRST file): `for t in scripts/*.test.js; do node "$t"; done`.
+   After the merge, add `/reports/NNNN-NN/` to `STATIC_PATHS` in the aiwatch repo's `api/_sitemap/build.ts`,
+   in its own PR: `/sitemap.xml` is what `robots.txt` names, and it lists report pages only from there.
 
 ## Companions
 - **aiwatch-reports#54** — generate-time RECURRENCE CHECK block (authoring-time surfacing + MoM auto-draft).
