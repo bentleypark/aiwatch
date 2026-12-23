@@ -1052,3 +1052,47 @@ describe('#2140 — timeline backfill of rows archived without one', () => {
   })
 
 })
+
+describe('#2217 — Mistral rows the title filter mis-scoped', () => {
+  const archiveWith = (spec: RowReplacement, rows: MonthlyIncidentEntry[]) => {
+    const window = monthWindow(spec.period)
+    const svc: Record<string, unknown> = { incidentList: rows, officialUptime: null }
+    return { window, archive: { services: { [spec.service]: { ...svc, ...figuresFrom(spec.service, svc, rows, window) } } } as PatchableArchive }
+  }
+  const bystander = (period: string): MonthlyIncidentEntry => ({
+    id: 'bystander', title: 'Completion API Degraded', startedAt: `${period}-05T10:00:00.000Z`,
+    resolvedAt: `${period}-05T10:20:00.000Z`, durationMin: 20, finalStatus: 'resolved', impact: 'minor',
+  })
+
+  it('2026-09 drops the Vibe-only incident and nothing else', () => {
+    const spec = ROW_REPLACEMENTS['2026-09-mistral-out-of-scope']
+    const vibeOnly: MonthlyIncidentEntry = {
+      id: 'fcc64184-7c9a-45d8-9fb4-e2c862f7e195', title: 'Elevated error rate on some of our services',
+      startedAt: '2026-09-29T12:54:00.000Z', resolvedAt: '2026-09-29T15:34:00.000Z',
+      durationMin: 160, finalStatus: 'resolved', impact: null,
+    }
+    const { window, archive } = archiveWith(spec, [vibeOnly, bystander('2026-09')])
+    const { changes, refusals } = planRowReplacement(archive, window, spec)
+    expect(refusals).toEqual([])
+    expect(changes[0].keptList.map((e) => e.id)).toEqual(['bystander'])
+    expect(changes[0].after).toMatchObject({ incidents: 1, totalDowntimeMin: 20 })
+  })
+
+  it('2026-10 adds the Agents API incident and gives the zero-length row the window Mistral states', () => {
+    const spec = ROW_REPLACEMENTS['2026-10-mistral']
+    const zeroLength: MonthlyIncidentEntry = {
+      id: 'bcf097c1-a8d5-4b91-936d-4824c4c001b7', title: 'Total Unavailability on ML4 GLM5.2 and GLM5.3',
+      startedAt: '2026-10-12T13:19:00.000Z', resolvedAt: '2026-10-12T13:19:00.000Z', durationMin: 0,
+      finalStatus: 'resolved', impact: 'minor', startUnknown: true, zeroLengthRecord: true,
+    }
+    const { window, archive } = archiveWith(spec, [zeroLength, bystander('2026-10')])
+    const { changes, refusals } = planRowReplacement(archive, window, spec)
+    expect(refusals).toEqual([])
+    const kept = Object.fromEntries(changes[0].keptList.map((e) => [e.id.slice(0, 8), e]))
+    expect(Object.keys(kept).sort()).toEqual(['060f69a5', 'bcf097c1', 'bystande'].sort())
+    expect(kept['060f69a5']).toMatchObject({ startedAt: '2026-10-19T16:15:00.000Z', resolvedAt: '2026-10-19T16:21:00.000Z', durationMin: 6, finalStatus: 'resolved', impact: 'minor' })
+    expect(kept.bcf097c1).toMatchObject({ startedAt: '2026-10-12T12:48:31.000Z', resolvedAt: '2026-10-12T13:01:10.000Z', durationMin: 13, finalStatus: 'resolved', impact: 'minor' })
+    expect(kept.bcf097c1).not.toHaveProperty('zeroLengthRecord')
+    expect(changes[0].after).toMatchObject({ incidents: 3, totalDowntimeMin: 39 })
+  })
+})

@@ -268,6 +268,32 @@ export interface RowReplacement {
 }
 
 export const ROW_REPLACEMENTS: Record<string, RowReplacement> = {
+  '2026-09-mistral-out-of-scope': {
+    period: '2026-09',
+    service: 'mistral',
+    source: 'https://status.mistral.ai/incidents/fcc64184-7c9a-45d8-9fb4-e2c862f7e195 read 2026-12-23: Impacted: Vibe only (#2217)',
+    remove: ['fcc64184-7c9a-45d8-9fb4-e2c862f7e195'],
+    add: [],
+  },
+  '2026-10-mistral': {
+    period: '2026-10',
+    service: 'mistral',
+    source: 'https://status.mistral.ai/incidents/060f69a5-9a64-484b-8e09-074e33cb5956 read 2026-12-23: Impacted: Agents API, Vibe; "Vibe Code Web sessions were failing between 16:15 and 16:21 UTC". https://status.mistral.ai/incidents/bcf097c1-a8d5-4b91-936d-4824c4c001b7: "unavailable from 2026-10-12 12:48:31 UTC to 2026-10-12 13:01:10 UTC" (#2217)',
+    remove: ['bcf097c1-a8d5-4b91-936d-4824c4c001b7'],
+    add: [{
+      id: '060f69a5-9a64-484b-8e09-074e33cb5956',
+      title: 'Vibe Code Web sessions failing',
+      startedAt: '2026-10-19T16:15:00.000Z',
+      resolvedAt: '2026-10-19T16:21:00.000Z',
+      impact: 'minor',
+    }, {
+      id: 'bcf097c1-a8d5-4b91-936d-4824c4c001b7',
+      title: 'Total Unavailability on ML4 GLM5.2 and GLM5.3',
+      startedAt: '2026-10-12T12:48:31.000Z',
+      resolvedAt: '2026-10-12T13:01:10.000Z',
+      impact: 'minor',
+    }],
+  },
   '2026-09-azureopenai': {
     period: '2026-09',
     service: 'azureopenai',
