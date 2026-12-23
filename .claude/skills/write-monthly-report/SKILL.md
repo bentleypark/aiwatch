@@ -64,15 +64,17 @@ Heed both; they exist precisely because a prose rule gets only probabilistic com
    retracts the post (`Erroneous outage status`). For each row, read the provider's own record and run the
    `gh search issues` line it prints (closed issues included), then write the outcome per row in the report
    PR body:
-   - **kept** — the provider has not said the post was not an incident. A title, a post time or a length
-     alone does not make a row suppressible: ElevenLabs `Test` (2026-10, #1757) was published with a
-     53-second Speech to Text impact and is kept. Cerebras `Resolved` (2026-08) described a real incident;
-   - **suppressed** — only when the provider itself says the post was not an incident, e.g. OpenRouter
-     `rNB9qLkp-dOw` "Erroneous outage status" (2026-07): "This was in error". From the aiwatch checkout,
+   - **kept** — the provider has not said the post was not an incident and the title is not `Test`. A
+     status-word title, a post time or a length alone does not make a row suppressible: Cerebras
+     `Resolved` (2026-08) described a real incident;
+   - **suppressed** — when the provider itself says the post was not an incident, e.g. OpenRouter
+     `rNB9qLkp-dOw` "Erroneous outage status" (2026-07): "This was in error"; or when the whole title is
+     `Test` (case-insensitive, with or without a trailing period), e.g. ElevenLabs
+     `01M52GCS3NC5PXPV1JHCZSSPH2` (2026-10, #1757). From the aiwatch checkout,
      `node scripts/suppress-incident.mjs add --scope incident --incId <id> --svc <svc> --reason "..."`, then
      apply it to the archive as `docs/reference/operator-tools.md` describes ("After adding a suppression
      for a month already archived"), and start this report again from step 0;
-   - **already decided** — link the issue that holds the decision (ElevenLabs `Test`, 2026-10: #1757).
+   - **already decided** — link the issue that holds the decision.
 
 1.5. **List the month's status-source changes (interim, until the archive records them).** The archive
    has no field saying a provider moved its status page, so the generated tables show the effect (a
