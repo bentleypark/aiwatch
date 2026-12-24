@@ -17,6 +17,7 @@ import { AUDIENCE_SOURCES, AUDIENCE_SURFACES, AUDIENCE_SURFACE_UNKNOWN, type Aud
 import { ALERTED_NEW_TTL_S, FAMILY_OF_SERVICE, parseAlertedRoster } from './alerts'
 import type { ClickRateCounts, HistoryClickCounts } from './history-click'
 import type { SlackCtaCounts } from './slack-cta-click'
+import type { ReportClickCounts } from './report-click'
 import { clientMinutesFromPolls, formatClientTime, EXT_POLL_PERIOD_MINUTES, PLUGIN_POLL_PERIOD_SECONDS } from './api-traffic'
 import type { StatuslineTrafficCounts, StatuslineTrafficDelta, BadgeTrafficCounts, FeedTrafficCounts, FeedPollsByTarget } from './api-traffic'
 import { BADGE_UNKNOWN_SERVICE, FEED_UNKNOWN_TARGET, rollupByClient, subscriberFeeds, type AllFeedState } from './api-traffic'
@@ -157,6 +158,8 @@ export interface DailySummaryData {
   deviceChecks?: ClickRateCounts | null
   // #2129 — Slack alert-button clicks and the views of the pages that carry them (WAE). null when unconfigured or either read failed.
   slackCtaClicks?: SlackCtaCounts | null
+  // #2224 — last-24h monthly report link clicks per screen (WAE). null when unconfigured or unread.
+  reportClicks?: ReportClickCounts | null
   /** #1257 — `null` = not read (no credentials, or the query failed); the line says so. */
   drops?: DropCount[] | null
   // #837 — Chrome-extension activity (consent-free engagement proxy): last-24h poll volume (WAE
@@ -332,6 +335,7 @@ export function buildDailySummaryGroups(data: DailySummaryData): Array<{ key: Da
   push(growth, formatHistoryClickLine(data.historyClicks))
   push(growth, formatDeviceCheckLine(data.deviceChecks))
   push(growth, formatSlackCtaLine(data.slackCtaClicks))
+  push(growth, formatReportClickLine(data.reportClicks))
   push(growth, formatFeedTrafficSection(data.feedTraffic))
   push(growth, formatBadgeTrafficSection(data.badgeTraffic))
   push(growth, formatExtActivitySection(data.extActivity))
@@ -660,6 +664,13 @@ export function formatSlackCtaLine(counts: SlackCtaCounts | null | undefined): s
   const part = (label: string, copy: { clicks: number; views: number }, install: { clicks: number }) =>
     `${label} ${copy.clicks} /feed copy · ${install.clicks} Add to Slack / ${copy.views} views`
   return `💬 **Slack Alert Buttons** (24h): ${part('during outages', counts.copy.active, counts.install.active)} · ${part('clear', counts.copy.clear, counts.install.clear)}`
+}
+
+/** #2224 — monthly report link clicks per screen, and how many were on a link showing the NEW badge. */
+export function formatReportClickLine(counts: ReportClickCounts | null | undefined): string {
+  if (!counts) return ''
+  const part = (label: string, c: { total: number; badge: number }, unit = '') => `${label} ${c.total}${unit} (${c.badge} with NEW)`
+  return `📊 **Monthly Report Links** (24h): ${part('dashboard', counts.dashboard, ' clicks')} · ${part('service pages', counts.service)} · ${part('group pages', counts.group)}`
 }
 
 /** #1083 — flagged-bot views as a share of each number above. `''` until a tagged row exists. */

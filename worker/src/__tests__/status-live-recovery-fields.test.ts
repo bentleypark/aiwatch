@@ -19,13 +19,14 @@ function env(store: Map<string, string>) {
   } as unknown as Parameters<typeof workerModule.fetch>[1]
 }
 
-async function pollLive(recoveryValue?: unknown) {
+async function pollLive(recoveryValue?: unknown, reportSummary?: unknown) {
   const store = new Map<string, string>([[CACHE_KEY, JSON.stringify({
     services: [{ id: 'claude', name: 'Claude API', status: 'operational', incidents: [], lastChecked: new Date(Date.now() - 60_000).toISOString() }],
     upstreamFeeds: [],
     cachedAt: new Date(Date.now() - 60_000).toISOString(),
   })]])
   if (recoveryValue !== undefined) store.set('incident:recovery-baseline', JSON.stringify(recoveryValue))
+  if (reportSummary !== undefined) store.set('report:latest-summary', JSON.stringify(reportSummary))
   const pending: Promise<unknown>[] = []
   const ctx = { waitUntil: (p: Promise<unknown>) => { pending.push(p) }, passThroughOnException: () => {} } as unknown as ExecutionContext
   const res = await workerModule.fetch(new Request('https://aiwatch.test/api/status'), env(store), ctx)
@@ -53,6 +54,13 @@ describe('/api/status (live) carries the recovery figures the dashboard polls fo
     const body = await pollLive({ claude: BASELINE })
     expect(body.recoveryBaseline).toEqual({ claude: BASELINE })
     expect(body).not.toHaveProperty('estimateAccuracy')
+  }, TEST_TIMEOUT_MS)
+
+  it('emits the newest report month (#2224)', async () => {
+    healthy()
+    const services = [{ id: 'claude', incidents: 1, downtimeMin: 1 }]
+    const body = await pollLive(undefined, { month: '2026-11', url: 'https://ai-watch.dev/reports/2026-11/', services, seenAt: '2026-12-23T09:00:00.000Z' })
+    expect(body.latestReport).toEqual({ month: '2026-11', seenAt: '2026-12-23T09:00:00.000Z' })
   }, TEST_TIMEOUT_MS)
 
   it('emits neither key when there is no value', async () => {

@@ -51,7 +51,7 @@ import { corsHeaders, matchOrigin } from './cors'
 import { buildSitemapFeed, isSitemapRequest } from './sitemap-feed'
 import { buildStatuslinePayload, isStatuslineRequest, isStatuslinePreset, renderStatuslineBrief, buildStatuslineDownResponse, buildStatuslinePresetResponse, STATUSLINE_BRIEF_UNKNOWN } from './statusline'
 import { buildExtClaudePayload, isExtClaudeRequest, EXT_CLAUDE_IDS } from './ext-claude'
-import { readLatestReportSummary, refreshLatestReportSummary, isReportPublished } from './latest-report'
+import { readLatestReportSummary, readReportNotice, refreshLatestReportSummary, isReportPublished } from './latest-report'
 import { writeLastGoodCopy } from './last-good-copy'
 import type { FeedTrafficCounts, StatuslineTrafficCounts } from './api-traffic'
 import { EXT_INDEX, PLUGIN_MONITOR_INDEX, PLUGIN_BRIEF_INDEX, recordCacheReadOutcome, recordV1Traffic, queryV1Traffic, recordFeedTraffic, queryFeedTraffic, readFeedPolls, readExtPolls, readPluginPolls, readStatuslinePolls, recordBadgeTraffic, queryBadgeTraffic, queryExtTraffic, queryStatuslineTraffic, queryPluginTraffic, countNewFeedItems, computeStatuslineDelta, serializeStatuslineSnapshot } from './api-traffic'
@@ -2280,6 +2280,7 @@ import { parsePageviewBody, recordOutageView, queryOutageAudience, classifyAgent
 import { parseHistoryClickBody, recordHistoryClick, queryHistoryClicks } from './history-click'
 import { parseDeviceCheckBody, recordDeviceCheck, queryDeviceChecks } from './device-check-click'
 import { parseSlackCtaBody, recordSlackCtaClick, querySlackCtaClicks } from './slack-cta-click'
+import { parseReportClickBody, recordReportClick, queryReportClicks } from './report-click'
 import { parseCspViolationBody, recordCspViolation, queryCspViolations } from './csp-violation'
 import { recordDrop, queryDrops } from './drop-log'
 import { archiveProbeDaily, cacheProbeSummaries, getCachedProbeSummaries, probeDailyForDate, type ProbeDailyData } from './probe-archival'
@@ -3293,6 +3294,7 @@ export async function buildCachedStatusPayload(
   const reportFeedRead = track('report-feed', buildReportFeedMap(env.STATUS_CACHE!, cached.services))
   const probeSummariesRead = track('probe-summaries', readProbeSummaries(env.STATUS_CACHE, 'status-cached'))
   const recoveryBaselineRead = track('recovery-baseline', readRecoveryValue(env.STATUS_CACHE!))
+  const latestReportRead = track('latest-report', readReportNotice(env.STATUS_CACHE!))
 
   const probeRaw = await seriesRead
   await analysesRead
@@ -3301,6 +3303,7 @@ export async function buildCachedStatusPayload(
   const reportFeed = await reportFeedRead
   const cachedProbeSummaries = await probeSummariesRead
   const { baselines: recoveryBaseline, estimateAccuracy } = await recoveryBaselineRead
+  const latestReport = await latestReportRead
   if (probeRaw) {
     try { probe24h = JSON.parse(probeRaw).snapshots ?? [] } catch (err) { console.warn('[kv] cached probe24h parse failed:', err instanceof Error ? err.message : err) }
   }
@@ -3343,6 +3346,7 @@ export async function buildCachedStatusPayload(
     ...(supplyChainBanner ? { supplyChainBanner } : {}),
     ...(Object.keys(recoveryBaseline).length > 0 ? { recoveryBaseline } : {}),
     ...(estimateAccuracy ? { estimateAccuracy } : {}),
+    ...(latestReport ? { latestReport } : {}),
     upstreamLinks,
   }
   return payload
@@ -4549,6 +4553,7 @@ const workerExport = {
             const historyClicks = await queryHistoryClicks(env.CF_ACCOUNT_ID, env.CF_ANALYTICS_TOKEN)
             const deviceChecks = await queryDeviceChecks(env.CF_ACCOUNT_ID, env.CF_ANALYTICS_TOKEN)
             const slackCtaClicks = await querySlackCtaClicks(env.CF_ACCOUNT_ID, env.CF_ANALYTICS_TOKEN)
+            const reportClicks = await queryReportClicks(env.CF_ACCOUNT_ID, env.CF_ANALYTICS_TOKEN)
             const drops = await queryDrops(env.CF_ACCOUNT_ID, env.CF_ANALYTICS_TOKEN)
 
             // #837 — Chrome-extension activity (consent-free): last-24h poll volume (WAE `ext-claude`
@@ -4879,6 +4884,7 @@ const workerExport = {
               historyClicks,
               deviceChecks,
               slackCtaClicks,
+              reportClicks,
               drops,
               extActivity,
               statuslineTraffic,
@@ -5091,6 +5097,27 @@ const workerExport = {
         } catch (err) {
           if (err instanceof SyntaxError) return new Response(null, { status: 400, headers: cors })
           console.error('[slack-cta] ingest error:', err instanceof Error ? err.message : err)
+          return new Response(null, { status: 500, headers: cors })
+        }
+      }
+    }
+
+    // #2224 — consent-free click on a monthly report link (dashboard sidebar or an is-down page) → WAE.
+    if (url.pathname === '/api/report-click') {
+      if (request.method === 'POST') {
+        if (!matchOrigin(origin, env.ALLOWED_ORIGIN)) return new Response(null, { status: 403, headers: cors })
+        try {
+          const parsed = parseReportClickBody(await request.json())
+          if (!parsed) return new Response(null, { status: 400, headers: cors })
+          const agent = classifyAgent(
+            (request.cf as { verifiedBotCategory?: unknown } | undefined)?.verifiedBotCategory,
+            request.headers.get('User-Agent'),
+          )
+          recordReportClick(env.ANALYTICS, parsed.surface, parsed.badge, agent)
+          return new Response(null, { status: 204, headers: cors })
+        } catch (err) {
+          if (err instanceof SyntaxError) return new Response(null, { status: 400, headers: cors })
+          console.error('[report-click] ingest error:', err instanceof Error ? err.message : err)
           return new Response(null, { status: 500, headers: cors })
         }
       }
@@ -6530,6 +6557,7 @@ const workerExport = {
       const reportFeed = env.STATUS_CACHE ? await buildReportFeedMap(env.STATUS_CACHE, servicesWithScore) : {}
       // #1697 — both endpoints emit it.
       const { baselines: recoveryBaseline, estimateAccuracy } = env.STATUS_CACHE ? await readRecoveryValue(env.STATUS_CACHE) : { baselines: {}, estimateAccuracy: null }
+      const latestReport = env.STATUS_CACHE ? await readReportNotice(env.STATUS_CACHE) : null
       // #574 — supply-chain banner (AWS region degraded + dependent AI service also degraded).
       const supplyChainBanner = buildSupplyChainBanner(servicesWithScore)
       // #1053 — cross-provider upstream links (a dependent's own incident blames a provider that is
@@ -6549,6 +6577,7 @@ const workerExport = {
         ...(supplyChainBanner ? { supplyChainBanner } : {}),
         ...(Object.keys(recoveryBaseline).length > 0 ? { recoveryBaseline } : {}),
         ...(estimateAccuracy ? { estimateAccuracy } : {}),
+        ...(latestReport ? { latestReport } : {}),
         upstreamLinks,
       }), {
         status: 200,

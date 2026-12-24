@@ -5,6 +5,7 @@ import { getSEOContent } from './_is-down/seo-content'
 import { renderPage } from './_is-down/html-template'
 import type { EstimateAccuracy, RecoveryBaseline } from '../worker/src/recovery-baseline-text'
 import { EXCLUDE_FALLBACK } from '../worker/src/fallback'
+import { parseReportNotice, type ReportNotice } from './_shared/report-notice'
 import { cspForHtml } from './_shared/csp-hash'
 import { deviceCheckConnectSrc } from './_shared/device-check'
 import { notifyEdgeFallback } from './_shared/edge-fallback-alert'
@@ -88,6 +89,7 @@ export default async function handler(req: Request) {
     let sharedUpstreamNotes: SharedUpstreamNote[] = []
     let recoveryBaseline: RecoveryBaseline | null = null
     let estimateAccuracy: EstimateAccuracy | null = null
+    let reportNotice: ReportNotice | null = null
     // Track the precise reason for the fallback render so the Discord alert can
     // distinguish operational classes (timeout vs HTTP failure vs missing service
     // vs JSON parse error). Defaults to a generic label that should never ship —
@@ -131,6 +133,7 @@ export default async function handler(req: Request) {
           sharedUpstream?: SharedUpstreamGroupLike[]
           recoveryBaseline?: Record<string, RecoveryBaseline>
           estimateAccuracy?: EstimateAccuracy
+          latestReport?: unknown
           fallbacks?: typeof fallbacks
           fallbackGroups?: typeof fallbackGroups
           fallbackCapabilityLabel?: string
@@ -190,6 +193,7 @@ export default async function handler(req: Request) {
         sharedUpstreamNotes = buildSharedUpstreamNotes(data.sharedUpstream, entry.id, upstreamNote)
         recoveryBaseline = data.recoveryBaseline?.[entry.id] ?? null
         estimateAccuracy = data.estimateAccuracy ?? null
+        reportNotice = parseReportNotice(data.latestReport)
       } catch (parseErr) {
         fallbackReason = 'parse_error'
         console.error(`[is-down/${slug}] status payload unreadable:`, parseErr instanceof Error ? parseErr.message : parseErr)
@@ -242,7 +246,7 @@ export default async function handler(req: Request) {
       }
     }
 
-    const html = renderPage(slug, serviceData as Parameters<typeof renderPage>[1], seo, fallbacks, aiInsight, regionRec, reports, ogStatusHint, supplyChainNote, ogIncidentToken, aiInsights, upstreamNote, fallbackCapabilityLabel, recoveryBaseline, (serviceData === null || viewMissing) && !EXCLUDE_FALLBACK.includes(entry.id), fallbackGroups, estimateAccuracy, sharedUpstreamNotes)
+    const html = renderPage(slug, serviceData as Parameters<typeof renderPage>[1], seo, fallbacks, aiInsight, regionRec, reports, ogStatusHint, supplyChainNote, ogIncidentToken, aiInsights, upstreamNote, fallbackCapabilityLabel, recoveryBaseline, (serviceData === null || viewMissing) && !EXCLUDE_FALLBACK.includes(entry.id), fallbackGroups, estimateAccuracy, sharedUpstreamNotes, reportNotice)
 
     // #378: when the upstream Worker fetch failed and we're rendering the
     // "Status data is temporarily unavailable" fallback, the response must NOT

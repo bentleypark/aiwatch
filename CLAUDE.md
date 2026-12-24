@@ -253,7 +253,7 @@ src/                 # React 19 SPA (Vite, no router — hash routing in App.jsx
   components/        # StatusPill, SkeletonUI, EmptyState, Modal, Sidebar, Topbar, CookieBanner, AnalysisModal
   pages/             # Overview, Latency, Incidents, Uptime, ServiceDetails, Settings, Ranking, Statusline
   hooks/             # usePolling, useTheme, useLang, useSettings, useGitHubStars, useModalDialog
-  utils/             # analytics, calendar, time, pageContext, constants, hashRoute, webhookSubscription, liveIncident (#1104 — the one "is this service still carrying a live incident?" rule the SPA's resolved-claims share), reportGuard (#1369 — one crowd report per service per UTC day; the Edge is-down page carries the same rule as inline source), referenceIncidents (#1669), affectedServices (#1959)
+  utils/             # analytics, calendar, time, pageContext, constants, hashRoute, webhookSubscription, liveIncident (#1104 — the one "is this service still carrying a live incident?" rule the SPA's resolved-claims share), reportGuard (#1369 — one crowd report per service per UTC day; the Edge is-down page carries the same rule as inline source), referenceIncidents (#1669), affectedServices (#1959), reportNotice (#2224)
   locales/           # ko.js, en.js — flat key→string maps
   sw/                # PWA service worker → /sw.js (#1386); policy.js = cache decisions
 worker/src/          # Cloudflare Worker: status polling, KV cache, cron, alerts, AI analysis
@@ -290,7 +290,7 @@ worker/src/          # Cloudflare Worker: status polling, KV cache, cron, alerts
   duration-audit.ts  # Daily read-only audit of approved duration overrides against the public monthly/live responses (#2176)
   probe.ts probe-archival.ts degradation-count.ts # Direct RTT probing (42 targets) + daily archival + degradation count
   daily-summary.ts weekly-briefing.ts monthly-archive.ts monthly-narrative.ts  # Discord reports + archives
-  api-traffic.ts outage-audience.ts history-click.ts slack-cta-click.ts x-reply-mark.ts referral.ts vitals.ts mistral-feed-observation.ts mistral-public-api.ts status-fetch-run.ts drop-log.ts csp-violation.ts # WAE/KV instrumentation
+  api-traffic.ts outage-audience.ts history-click.ts slack-cta-click.ts report-click.ts x-reply-mark.ts referral.ts vitals.ts mistral-feed-observation.ts mistral-public-api.ts status-fetch-run.ts drop-log.ts csp-violation.ts # WAE/KV instrumentation
   mistral-email.ts   # email() handler — Mistral notification mail triggers a scrape (#1510)
   kv-read-census.ts  # KV READ attribution (#1224) — every read bucketed by key
   stage-watchdog.ts stage-stall-log.ts # Stalled /api/status/cached stage: log+WAE (#1531/#1934)
