@@ -53,3 +53,4 @@ Review round 3 then caught that rule 3 and its corollary were still written in t
 2026-12-11 update: service-candidates.md — re-checked MiniMax (now Flashduty), Midjourney, Qdrant (declined #1972), Kimi (added), DeepInfra, and added the AI app builder candidates.
 2026-12-11 update: service-candidates.md, fallback-tiers.md, api-endpoints.md — Lovable and v0 added as the builder type (#2175).
 2026-12-14 update: service-candidates.md, fallback-tiers.md, directory-map.md — AI Studio added as the third builder, read from the AI Studio status feed (#2179).
+2026-12-24 update: service-candidates.md — Lovable's page now publishes uptime (#2226).
