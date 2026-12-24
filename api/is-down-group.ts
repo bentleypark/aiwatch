@@ -6,6 +6,7 @@
 
 import { FAMILY_GROUPS, SERVICE_ID_TO_SLUG, SLUG_TO_SERVICE, type ServiceFamily } from './_is-down/slug-map'
 import { buildShareUrl } from './_is-down/share-url'
+import { parseReportNotice, reportLinkHtml, REPORT_NEW_CSS, REPORT_NEW_CLIENT_JS, reportClickBeacon, type ReportNotice } from './_shared/report-notice'
 import { audienceBeaconScript } from './_shared/audience-beacon'
 import { historyLinkAttrs, historyClickBeacon } from './_shared/history-link'
 import { slackCtaAttr, slackCtaClickBeacon } from './_shared/slack-cta-click'
@@ -234,6 +235,7 @@ function renderGroupPage(
   /** #1669 — the family's console/dashboard components: not services, listed apart from members. */
   referenceComponents: Array<{ name: string; status: MemberStatus['status'] }> = [],
   maintenances: NonNullable<ServiceData['scheduledMaintenances']> = [],
+  reportNotice: ReportNotice | null = null,
 ): string {
   const headline = worstStatus(members)
   const outageActive = headline === 'down' || headline === 'degraded'
@@ -359,7 +361,7 @@ function renderGroupPage(
   const monthlyReportSection = `<section class="monthly-report" aria-label="Monthly AI reliability reports">
   <strong>Monthly AI reliability reports</strong>
   <span>Compare uptime, incidents, and reliability across AI services each month.</span>
-  <a href="/reports/" data-ga="click_reports" data-ga-loc="is_down_group_page" data-ga-source="family_summary">View monthly reports &rarr;</a>
+  ${reportLinkHtml({ notice: reportNotice, badge: members.every((m) => m.status === 'operational' && !(m.partialCount ?? 0)), fallbackLabel: 'View monthly reports', location: 'is_down_group_page', source: 'family_summary' })}
 </section>`
 
   // #1164 review — a lightweight alternative-service nudge for an ONGOING incident's AI card: not the
@@ -589,6 +591,8 @@ ${INCIDENT_TIMELINE_CSS}
   .monthly-report { display:flex; flex-wrap:wrap; gap:6px 10px; margin:12px 0 0; padding:12px 16px; border-left:3px solid #58a6ff; border-radius:4px; background:#161b22; color:#c9d1d9; font-size:0.9rem; }
   .monthly-report span { color:#9ca3af; flex-basis:100%; }
   .monthly-report a { color:#58a6ff; text-decoration:none; }
+  .monthly-report a .report-new { color:#080c10; flex-basis:auto; }
+  ${REPORT_NEW_CSS}
   .incident-ai { padding:12px 16px; border-top:1px solid #1f2937; background:#0d1420; }
   .incident-ai-badge { font-size:0.8rem; color:#9ca3af; }
   .incident-ai p { margin:6px 0 0; font-size:0.9rem; }
@@ -645,6 +649,7 @@ ${errorsSection}
 ${shareSection}
 ${otherFamiliesSection}
 ${reportSection}
+<script>${REPORT_NEW_CLIENT_JS}</script>
 <script>
 // #842-B / #1193 — consent-free outage-moment audience beacon, the same one the per-service is-down
 // pages fire (api/_shared/audience-beacon.ts). It has to be here because the operator Reddit block
@@ -658,6 +663,7 @@ ${reportSection}
 ${audienceBeaconScript(beaconSvcId, outageActive, 'group')}
 // #2129 — consent-free count of the two Slack alert buttons (GA is the consent-gated floor).
 ${slackCtaClickBeacon(outageActive, 'group')}
+${reportClickBeacon('group')}
 // #1243 — hold the BUTTON in a variable instead of reading e.currentTarget inside the async callback.
 // The DOM resets currentTarget to null once dispatch finishes, and the clipboard promise resolves
 // after that, so the old code threw a TypeError in .then(): the copy succeeded but the confirmation
@@ -754,6 +760,7 @@ document.addEventListener('click', function(e){
   // instead, since a click that fails to copy is not a share (two would also double-count).
   if (g.dataset.gaMethod) { p.method = g.dataset.gaMethod; p.content_type = 'is_x_down' }
   if (g.dataset.gaItem) p.item_id = g.dataset.gaItem
+  if (g.dataset.gaBadge) p.badge = g.dataset.gaBadge
   gtag('event', g.dataset.ga, p)
 })
 </script>
@@ -810,6 +817,7 @@ export default async function handler(req: Request) {
     let copyReason: string | null = null
     let fallbackReason = 'unexpected_error'
     let missingMembers: string[] = []
+    let reportNotice: ReportNotice | null = null
     try {
       // #1831 — this family's members in full; the other families' members for their status only.
       const statusOnlyIds = Object.values(FAMILY_GROUPS).filter((f) => f.slug !== family.slug).flatMap((f) => f.members)
@@ -824,6 +832,7 @@ export default async function handler(req: Request) {
       }
       if (statusFetch.ok) {
         const data = statusFetch.data as {
+          latestReport?: unknown
           services: Array<{
             id: string; name: string; status: string; lastChecked?: string
             uptime30d?: number | null; aiwatchScore?: number | null; scoreGrade?: string | null
@@ -1027,6 +1036,7 @@ export default async function handler(req: Request) {
           }
         }))
         communityReports = reportResults.flat().sort((a, b) => b.timestamp - a.timestamp)
+        reportNotice = parseReportNotice(data.latestReport)
         isFallback = false
       }
     } catch (err) {
@@ -1038,7 +1048,7 @@ export default async function handler(req: Request) {
     else if (copyReason) await notifyEdgeFallback(WORKER_API, { surface: 'is-down-group', slug: familyKey, reason: `${copyReason}_served_copy` }, `is-down-group/${familyKey}`)
     else if (memberMissing) await notifyEdgeFallback(WORKER_API, { surface: 'is-down-group', slug: familyKey, reason: 'service_missing' }, `is-down-group/${familyKey}`)
 
-    const html = renderGroupPage(family, members, incidents, summary, communityReports, otherFamilies, ogStatusHint, ogIncidentToken, shareIncidentToken, referenceComponents, maintenances)
+    const html = renderGroupPage(family, members, incidents, summary, communityReports, otherFamilies, ogStatusHint, ogIncidentToken, shareIncidentToken, referenceComponents, maintenances, reportNotice)
     const csp = await cspForHtml(html, { enforce: true, extraConnectSrc: deviceCheckGroupConnectSrc(members) })
     // Mirrors is-down.ts's fallback semantics: a fetch failure renders "unknown" for every member
     // (never a fabricated status), and the 503 + no-store tells caches/crawlers not to trust or cache

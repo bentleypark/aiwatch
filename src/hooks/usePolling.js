@@ -830,6 +830,7 @@ function usePollingInternal() {
     estimateAccuracy: null,
     securityAlerts: [],
     reportFeed: {},
+    latestReport: null,
     supplyChainBanner: null, // #574/#1000 — AWS region degraded + a dependent degraded that NAMES that region; null otherwise
   })
   const cancelledRef = useRef(false)
@@ -924,6 +925,7 @@ function usePollingInternal() {
           securityAlerts: data.securityAlerts ?? [],
           reportFeed: data.reportFeed ?? {},
           supplyChainBanner: data.supplyChainBanner ?? null,
+          latestReport: data.latestReport ?? null,
         })
       }
     } catch (err) {

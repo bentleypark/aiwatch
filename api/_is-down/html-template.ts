@@ -17,6 +17,7 @@ import { clarityInitScript } from '../_shared/clarity'
 import { cookieBannerHtml } from '../_shared/cookie-banner'
 import { lastedLine, resolvedDurationMin } from '../../worker/src/prediction-accuracy'
 import { EXTENSION_STORES, renderExtInstallCta, isClaudeSurface } from '../_shared/extension-cta'
+import { reportLinkHtml, REPORT_NEW_CSS, REPORT_NEW_CLIENT_JS, reportClickBeacon, type ReportNotice } from '../_shared/report-notice'
 import { renderDeviceCheck, DEVICE_CHECK_CSS } from '../_shared/device-check'
 import { slackInstallUrl, slackLogoSvg } from '../_shared/slack-install'
 import type { RegionStatusResult } from './region-status'
@@ -293,15 +294,6 @@ function statusAnswer(status: string): { yesno: string; phrase: string } {
   // #1233 — unrecognised → the same honest non-answer, never a "Yes … is down right now" we cannot back.
   return { yesno: 'Unknown', phrase: "status can't be confirmed — AIWatch can't read the provider's status page right now" }
 }
-
-// #572: the is-down header links the monthly reports. Was hardcoded to /reports/2026-03/
-// "March 2026 Report" (stale). Reports publish on a LAGGING, variable cadence — as of
-// 2026-06-04 the latest live report is April (May not generated yet) — so a date-derived
-// "previous month" link 404s. Determining the latest *existing* report reliably would need a
-// per-render network probe of the reports site (bad for fast SSR) or a worker-cached
-// latest-month, both overkill for a header link. Instead link the /reports/ index, which is
-// always live and lists reports newest-first → the reader lands on the latest published one.
-const REPORTS_INDEX_HREF = '/reports/'
 
 // #575 — crowd-report collect endpoint (worker). Hardcoded like the OG image URL above; a one-line
 // swap to http://localhost:8788/api/report-issue is the only change needed for local verification.
@@ -608,6 +600,8 @@ export function renderPage(
   fallbackGroups?: Array<{ use: string; items: Fallback[] }>,
   estimateAccuracy?: EstimateAccuracy | null,
   sharedUpstreamNotes: SharedUpstreamNote[] = [],
+  // #2224 — null when the worker has no published month recorded.
+  reportNotice: ReportNotice | null = null,
 ): string {
   // #566: lead the SERP title with the live status answer (falls back to "Live Status"
   // when status data is unavailable) so the result answers the query before the click.
@@ -819,6 +813,7 @@ textarea.report-input{min-height:72px;resize:vertical}
 .rep-toggle:checked~.rep-more-label .rep-more-close{display:inline}
 .rep-toggle:focus-visible~.rep-more-label{outline:2px solid #58a6ff;outline-offset:2px}
 ${DEVICE_CHECK_CSS}
+${REPORT_NEW_CSS}
 .links{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .links a{font-size:13px;padding:6px 12px;background:#161b22;border:1px solid rgba(255,255,255,0.07);border-radius:4px;color:#8b949e}
 .links a:hover{color:#e6edf3;text-decoration:none}
@@ -839,7 +834,8 @@ ${DEVICE_CHECK_CSS}
 <body>
 <div class="container">
 
-${renderStatusHeader(service, seo)}
+${renderStatusHeader(service, seo, reportNotice)}
+<script>${REPORT_NEW_CLIENT_JS}</script>
 ${renderCTA(seo, service ? assertableStatus(service) : 'operational', slug, service?.id ?? slug)}
 ${isClaudeSurface(service?.id ?? slug) ? renderExtInstallCta(EXTENSION_STORES, { loc: 'is_down_page', variant: 'is-down' }) : ''}
 ${renderDeviceCheck(resolveBeaconSvcId(slug, service), outageActive)}
@@ -901,6 +897,7 @@ export function renderDelegatedListeners(svcId: string, active: boolean): string
 ${audienceBeaconScript(svcId, active, 'service')}
 // #2129 — consent-free count of the two Slack alert buttons (GA below is the consent-gated floor).
 ${slackCtaClickBeacon(active, 'service')}
+${reportClickBeacon('service')}
 document.addEventListener('click', function (e) {
   var g = e.target.closest('[data-ga]');
   if (g) {
@@ -924,6 +921,7 @@ document.addEventListener('click', function (e) {
       if (d.gaMethod) { p.method = d.gaMethod; p.content_type = 'is_x_down'; }
       if (d.gaItem) p.item_id = d.gaItem;
       if (d.gaDest) p.destination = d.gaDest;
+      if (d.gaBadge) p.badge = d.gaBadge;
       gtag('event', d.ga, p);
     }
   }
@@ -1306,7 +1304,7 @@ ${docsHref ? `<br><a href="${docsHref}" target="_blank" rel="noopener noreferrer
 </div>`
 }
 
-function renderStatusHeader(service: ServiceData | null, seo: ServiceSEO): string {
+function renderStatusHeader(service: ServiceData | null, seo: ServiceSEO, reportNotice: ReportNotice | null): string {
   if (!service) {
     return `<div class="header">
 <h1>Is ${esc(seo.displayName)} Down?</h1>
@@ -1394,7 +1392,7 @@ ${'' /* #857 — this meta line always renders. When the service is ranked it le
    `s.scoreConfidence === target.scoreConfidence`), never a combined high+medium count — so a medium-
    confidence service's "#N of M" must say what M actually counts, or a small M (e.g. "of 4") reads as an
    unexplained shrink for a reader who just saw a much larger number on the dashboard's high table. */}
-<p class="meta">${service.rank ? `${esc(seo.displayName)} is ranked <strong>#${service.rank}${service.rankTied ? ' (tied)' : ''}</strong> of ${service.totalRanked} AI services${service.scoreConfidence === 'medium' ? ' with no official uptime metric (scored on incidents, recovery, and responsiveness only)' : ''} by <a href="https://ai-watch.dev/#ranking" data-ga="click_ranking" data-ga-loc="is_down_page" data-ga-source="header">AIWatch reliability score</a>` : `See how AI services rank on reliability, uptime, and incidents each month`} &middot; <a href="${REPORTS_INDEX_HREF}" data-ga="click_reports" data-ga-loc="is_down_page" data-ga-source="header">${REPORTS_INDEX_LABEL} &rarr;</a></p>
+<p class="meta">${service.rank ? `${esc(seo.displayName)} is ranked <strong>#${service.rank}${service.rankTied ? ' (tied)' : ''}</strong> of ${service.totalRanked} AI services${service.scoreConfidence === 'medium' ? ' with no official uptime metric (scored on incidents, recovery, and responsiveness only)' : ''} by <a href="https://ai-watch.dev/#ranking" data-ga="click_ranking" data-ga-loc="is_down_page" data-ga-source="header">AIWatch reliability score</a>` : `See how AI services rank on reliability, uptime, and incidents each month`} &middot; ${reportLinkHtml({ notice: reportNotice, badge: displayStatus === 'operational', fallbackLabel: REPORTS_INDEX_LABEL, location: 'is_down_page', source: 'header' })}</p>
 </div>`
 }
 

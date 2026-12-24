@@ -384,7 +384,8 @@ Heed both; they exist precisely because a prose rule gets only probabilistic com
    A pre-written note can be invalidated by the very data it comments on (cf. aiwatch#563: a "scores dropped"
    note was wrong once the scores actually rose). Read the final tables, then write the note.
 
-8. **Commit + publish** (only after the user confirms) — flip `published: false → true`, commit on the
+8. **Commit + publish** (only after the user confirms) — flip `published: false → true`, set
+   `date` to the publish day (the PR lint fails when it is more than a day off, aiwatch-reports#218), commit on the
    `report/NNNN-NN` branch with the issue/footer, open/return the PR. The **aiwatch-reports#55 lint runs on the PR** and
    fails on a leaked fence — treat a red lint as a real defect, not flakiness. Merge → Jekyll auto-deploys.
    If you touched any script, run the suite the way CI does (a bare `node scripts/*.test.js` runs only

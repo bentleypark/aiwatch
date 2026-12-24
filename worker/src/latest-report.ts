@@ -2,6 +2,7 @@
 //
 // The archive (`archive:monthly:{YYYY-MM}`) is built on the 1st, but the report page is published
 // later by hand, so a month is only offered once its GitHub Pages origin page answers 200 (#2022).
+// #2224 — the dashboard and the is-down pages name the same month, through `readReportNotice`.
 
 import type { KVLike } from './utils'
 import { kvPut, fetchWithTimeout } from './utils'
@@ -14,6 +15,13 @@ export interface LatestReportSummary {
   month: string
   url: string
   services: Array<{ id: string; incidents: number | null; downtimeMin: number | null }>
+  /** ISO time of the hourly run that recorded this month. Absent on a record written before #2224. */
+  seenAt?: string
+}
+
+export interface ReportNotice {
+  month: string
+  seenAt: string
 }
 
 /** The two most recent closed UTC months, newest first. */
@@ -72,6 +80,11 @@ export async function readLatestReportSummary(kv: KVLike): Promise<LatestReportS
   }
 }
 
+export async function readReportNotice(kv: KVLike): Promise<ReportNotice | null> {
+  const s = await readLatestReportSummary(kv)
+  return s?.seenAt ? { month: s.month, seenAt: s.seenAt } : null
+}
+
 export type RefreshOutcome = 'current' | 'written' | 'none-published' | 'unreadable' | 'write-failed'
 
 /**
@@ -94,7 +107,10 @@ export async function refreshLatestReportSummary(
     return 'unreadable'
   }
   for (const month of reportCandidates(now)) {
-    if (stored?.month === month) return 'current'
+    if (stored?.month === month) {
+      if (stored.seenAt) return 'current'
+      return (await kvPut(kv, LATEST_REPORT_KEY, JSON.stringify({ ...stored, seenAt: now.toISOString() }))) ? 'written' : 'write-failed'
+    }
     const published = await isPublished(`${REPORT_ORIGIN}/${month}/`)
     if (published === null) return 'unreadable'
     if (!published) continue
@@ -107,7 +123,7 @@ export async function refreshLatestReportSummary(
     }
     const summary = buildLatestReportSummary(archive, month, ids)
     if (!summary) continue
-    return (await kvPut(kv, LATEST_REPORT_KEY, JSON.stringify(summary))) ? 'written' : 'write-failed'
+    return (await kvPut(kv, LATEST_REPORT_KEY, JSON.stringify({ ...summary, seenAt: now.toISOString() }))) ? 'written' : 'write-failed'
   }
   return 'none-published'
 }

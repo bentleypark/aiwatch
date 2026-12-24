@@ -1877,6 +1877,17 @@ describe('is-down-group.ts — delegated [data-ga] listener, executed (#1243)', 
     expect(gtag).toHaveBeenCalledWith('event', 'click_reports', { location: 'is_down_group_page', source: 'family_summary' })
   })
 
+  it('forwards the NEW badge flag of the monthly reports link (#2224)', async () => {
+    const gtag = vi.fn()
+    vi.stubGlobal('gtag', gtag)
+    await mountListener()
+
+    const link = document.querySelector('.monthly-report a[data-ga="click_reports"]') as HTMLAnchorElement
+    link.dataset.gaBadge = 'new'
+    link.click()
+    expect(gtag).toHaveBeenCalledWith('event', 'click_reports', { location: 'is_down_group_page', source: 'family_summary', badge: 'new' })
+  })
+
   it('stays silent on the copy button, which reports from its own success path', async () => {
     const gtag = vi.fn()
     vi.stubGlobal('gtag', gtag)

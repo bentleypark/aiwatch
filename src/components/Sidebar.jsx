@@ -1,7 +1,7 @@
 // Sidebar — Dashboard menu + 13 AI service list with live polling data.
 // Layout matches design mockup: section titles, nav items with icons/badges, uptime badges.
 
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { usePage } from '../utils/pageContext'
 import { useLang } from '../hooks/useLang'
 import { usePolling } from '../hooks/usePolling'
@@ -10,6 +10,7 @@ import { SERVICE_CATEGORIES, ALL_SERVICES_FEED_URL, sortByCategory } from '../ut
 import { isUnreliableUptime } from '../utils/serviceReliability'
 import { displayStatusOf, isDisplayAffected } from '../utils/statusDisplay'
 import { unresolvedIncidentCount } from '../utils/liveIncidentRows'
+import { isReportNew, markReportRead, reportMonthName, sendReportClick } from '../utils/reportNotice'
 import RssCopyIcon from './RssCopyIcon'
 import SlackInstallLink from './SlackInstallLink'
 
@@ -182,8 +183,10 @@ const CATEGORY_KEYS = Object.keys(SERVICE_CATEGORIES)
 
 export default function Sidebar({ visibleServiceIds, onNavigate }) {
   const { page, setPage, categoryFilter, setCategoryFilter } = usePage()
-  const { t } = useLang()
-  const { services: rawServices } = usePolling()
+  const { t, lang } = useLang()
+  const { services: rawServices, latestReport } = usePolling()
+  const [openedReport, setOpenedReport] = useState(null)
+  const reportNew = !!latestReport && openedReport !== latestReport.month && isReportNew(latestReport)
   const services = rawServices ?? EMPTY
 
   const visibleServices = visibleServiceIds
@@ -242,13 +245,19 @@ export default function Sidebar({ visibleServiceIds, onNavigate }) {
           )
         })}
         <a
-          href="/reports/"
-          onClick={() => { trackEvent('click_reports', {}); onNavigate?.() }}
+          href={latestReport ? `/reports/${latestReport.month}/` : '/reports/'}
+          onClick={() => {
+            trackEvent('click_reports', reportNew ? { badge: 'new' } : {})
+            sendReportClick(reportNew)
+            if (latestReport) { markReportRead(latestReport.month); setOpenedReport(latestReport.month) }
+            onNavigate?.()
+          }}
           className="w-full text-left flex items-center transition-all cursor-pointer text-[var(--text1)] hover:bg-[var(--bg3)] hover:text-[var(--text0)]"
           style={navItemStyle}
         >
           <span className="shrink-0"><IconReport /></span>
-          {t('nav.reports')}
+          {latestReport ? t('nav.reports.month').replace('{month}', reportMonthName(latestReport.month, lang)) : t('nav.reports')}
+          {reportNew && <span className="bg-[var(--blue)] text-[var(--on-accent)] font-semibold" style={badgeStyle}>NEW</span>}
         </a>
         {/* #673 — external link to the public /methodology page (Edge route, not a SPA page) */}
         <a

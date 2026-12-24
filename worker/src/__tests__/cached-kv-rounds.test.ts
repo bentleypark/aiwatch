@@ -41,6 +41,7 @@ function makeEnv() {
     ['security:seen:osv:X', '1'],
     ['probe:summaries', JSON.stringify([])],
     ['probe:24h', JSON.stringify({ snapshots: [] })],
+    ['report:latest-summary', JSON.stringify({ month: '2026-09', url: 'https://ai-watch.dev/reports/2026-09/', services: [{ id: 'claude', incidents: 1, downtimeMin: 1 }], seenAt: '2026-10-17T03:00:00.000Z' })],
     ['incident:recovery-baseline', JSON.stringify({ claude: BASELINE, _estimateAccuracy: ACCURACY })],
   ])
   let rounds = 0
@@ -82,7 +83,7 @@ async function get(query: string) {
 }
 
 const WAVE_READS = [
-  'ai:analysis:claude:inc-live', 'alert:feed:recent', 'incident:recovery-baseline', 'list:security:seen:', 'probe:summaries', 'report:feed:claude',
+  'ai:analysis:claude:inc-live', 'alert:feed:recent', 'incident:recovery-baseline', 'list:security:seen:', 'probe:summaries', 'report:feed:claude', 'report:latest-summary',
 ]
 const DEPENDENT_READS = [
   'ai:analysis:gemini:inc-marker', 'ai:analysis:openai:inc-done',
@@ -101,6 +102,7 @@ describe('/api/status/cached sequential KV round trips (#1531 part 3)', () => {
     expect(body.recentlyRecovered).toEqual({ gemini: ['inc-marker'], openai: ['inc-done'] })
     expect(body.recoveryBaseline).toEqual({ claude: BASELINE })
     expect(body.estimateAccuracy).toEqual(ACCURACY)
+    expect(body.latestReport).toEqual({ month: '2026-09', seenAt: '2026-10-17T03:00:00.000Z' })
   }, 60_000)
 
   it('the default response reads its time series in the same wave', async () => {
@@ -110,5 +112,6 @@ describe('/api/status/cached sequential KV round trips (#1531 part 3)', () => {
     expect(inRound(3)).toEqual(DEPENDENT_READS)
     expect(body.recoveryBaseline).toEqual({ claude: BASELINE })
     expect(body.estimateAccuracy).toEqual(ACCURACY)
+    expect(body.latestReport).toEqual({ month: '2026-09', seenAt: '2026-10-17T03:00:00.000Z' })
   }, 60_000)
 })

@@ -1260,6 +1260,13 @@ describe('formatAudienceLine (#842-B)', () => {
     expect(out).toContain('💬 **Slack Alert Buttons** (24h): during outages 1 /feed copy · 0 Add to Slack / 3 views · clear 4 /feed copy · 1 Add to Slack / 50 views')
     expect(buildDailySummary({ ...minimal })).not.toContain('Slack Alert Buttons')
   })
+
+  it('#2224 — the monthly report link line reaches the assembled summary, and is absent when the read was not made', () => {
+    const minimal = { services: [makeSvc()], aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 }, redditCount: 0 }
+    const none = { total: 0, badge: 0 }
+    expect(buildDailySummary({ ...minimal, reportClicks: { dashboard: { total: 3, badge: 1 }, service: none, group: none } })).toContain('📊 **Monthly Report Links** (24h): dashboard 3 clicks (1 with NEW)')
+    expect(buildDailySummary({ ...minimal })).not.toContain('Monthly Report Links')
+  })
 })
 
 describe('formatAudienceScreenRow (#1280 — which screen the views landed on)', () => {

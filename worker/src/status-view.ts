@@ -38,6 +38,7 @@ export interface LeanStatusPayload<S extends ViewService = ViewService> {
   upstreamLinks?: unknown[]
   recoveryBaseline?: Record<string, unknown>
   estimateAccuracy?: unknown
+  latestReport?: unknown
 }
 
 // #787 — competition ranking by ROUNDED score: tied services share the first position.
@@ -109,6 +110,7 @@ export interface IsDownView<S extends ViewService = ViewService> {
   sharedUpstream: SharedUpstreamGroup[]
   recoveryBaseline?: Record<string, unknown>
   estimateAccuracy?: unknown
+  latestReport?: unknown
 }
 
 const sharedUpstream = (services: ViewService[]): SharedUpstreamGroup[] =>
@@ -137,6 +139,7 @@ export function buildIsDownView<S extends ViewService>(payload: LeanStatusPayloa
     sharedUpstream: sharedUpstream(payload.services),
     ...(baseline ? { recoveryBaseline: { [id]: baseline } } : {}),
     ...(payload.estimateAccuracy ? { estimateAccuracy: payload.estimateAccuracy } : {}),
+    ...(payload.latestReport ? { latestReport: payload.latestReport } : {}),
   }
 }
 
@@ -153,6 +156,7 @@ export function buildIsDownGroupView<S extends ViewService>(payload: LeanStatusP
     cached: payload.cached,
     services: [...full, ...statusOnly],
     ...(Object.keys(aiAnalysis).length > 0 ? { aiAnalysis } : {}),
+    ...(payload.latestReport ? { latestReport: payload.latestReport } : {}),
   }
 }
 

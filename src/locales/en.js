@@ -14,6 +14,7 @@ const en = {
   'nav.settings': 'Settings',
   'nav.dashboard': 'Dashboard',
   'nav.reports': 'Reports',
+  'nav.reports.month': '{month} report',
   'nav.methodology': 'Methodology',
   'nav.badges': 'Status Badges',
   'nav.requestService': 'Request a Service',

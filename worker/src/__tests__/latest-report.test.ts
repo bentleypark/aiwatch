@@ -3,6 +3,7 @@ import {
   reportCandidates,
   buildLatestReportSummary,
   readLatestReportSummary,
+  readReportNotice,
   refreshLatestReportSummary,
   isReportPublished,
   LATEST_REPORT_KEY,
@@ -29,7 +30,8 @@ const archive = (n: number) => JSON.stringify({ services: {
   openai: { incidents: 3, totalDowntimeMin: 1 },
 } })
 
-const stored = (month: string) => JSON.stringify(buildLatestReportSummary(JSON.parse(archive(18)), month, IDS))
+const SEEN = '2026-10-02T03:00:00.000Z'
+const stored = (month: string) => JSON.stringify({ ...buildLatestReportSummary(JSON.parse(archive(18)), month, IDS), seenAt: SEEN })
 
 const published = (months: string[]) => async (url: string) => months.some((m) => url.endsWith(`/${m}/`))
 
@@ -144,5 +146,27 @@ describe('readLatestReportSummary', () => {
     expect((await readLatestReportSummary(kv))!.month).toBe('2026-08')
     expect(await readLatestReportSummary(makeKV({ [LATEST_REPORT_KEY]: JSON.stringify({ month: '2026-08', url: 'https://evil.example/', services: [{}] }) }))).toBeNull()
     expect(await readLatestReportSummary(makeKV({ [LATEST_REPORT_KEY]: '{' }))).toBeNull()
+  })
+})
+
+describe('readReportNotice (#2224)', () => {
+  it('a newly recorded month carries the time of the run that recorded it', async () => {
+    const kv = makeKV({ 'archive:monthly:2026-09': archive(9) })
+    expect(await refreshLatestReportSummary(kv, NOW, IDS, published(['2026-09']))).toBe('written')
+    expect(await readReportNotice(kv)).toEqual({ month: '2026-09', seenAt: NOW.toISOString() })
+  })
+
+  it('a record without the time gets it once, and a later run keeps it', async () => {
+    const legacy = JSON.stringify(buildLatestReportSummary(JSON.parse(archive(9)), '2026-09', IDS))
+    const kv = makeKV({ [LATEST_REPORT_KEY]: legacy })
+    expect(await readReportNotice(kv)).toBeNull()
+    expect(await refreshLatestReportSummary(kv, NOW, IDS, published(['2026-09']))).toBe('written')
+    expect(await refreshLatestReportSummary(kv, new Date(NOW.getTime() + 3_600_000), IDS, published(['2026-09']))).toBe('current')
+    expect(await readReportNotice(kv)).toEqual({ month: '2026-09', seenAt: NOW.toISOString() })
+    expect((await readLatestReportSummary(kv))!.services).toHaveLength(3)
+  })
+
+  it('is null when nothing is recorded', async () => {
+    expect(await readReportNotice(makeKV())).toBeNull()
   })
 })
