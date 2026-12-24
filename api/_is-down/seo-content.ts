@@ -675,16 +675,16 @@ const SEO_CONTENT: Record<string, ServiceSEO> = {
       { q: 'What are alternatives to Codex?', a: 'When Codex is down, Claude Code, GitHub Copilot, Grok Build (Cursor), or Windsurf (Devin Desktop) are alternative coding agents. AIWatch shows which are currently operational.' },
     ],
   },
-  // #2175 — sources: docs.lovable.dev/introduction/welcome (product) and status.lovable.dev (components,
-  // no uptime figure), read 2026-12-11.
+  // #2175 — sources: docs.lovable.dev/introduction/welcome (product), read 2026-12-11, and
+  // status.lovable.dev (components and outage windows), read 2026-12-24.
   lovable: {
     displayName: 'Lovable',
-    description: 'Lovable is a development platform for building and deploying web applications from natural-language prompts. Its status page lists the editor, published customer sites, an API, an MCP server, and desktop and mobile apps.',
-    insight: 'Lovable\'s status page publishes no uptime figure, so AIWatch shows none for it. This page\'s status follows the worst of all the components Lovable lists there.',
-    whenDown: 'When Lovable is down, building and editing apps may fail. Lovable lists published customer sites and preview links as their own components, so an editor problem does not necessarily affect a site that is already published.',
+    description: 'Lovable is a development platform for building and deploying web applications from natural-language prompts. Its status page lists chat, app hosting, a built-in backend, an API, an MCP server, and desktop and mobile apps.',
+    insight: 'AIWatch computes Lovable\'s uptime from the outage times on its status page. This page\'s status follows the worst of the components Lovable lists there, except Credits and billing.',
+    whenDown: 'When Lovable is down, building and editing apps may fail. Lovable lists hosting for published apps and preview links as their own components, so a problem with chat or building does not necessarily affect a site that is already published.',
     faqs: [
       { q: 'Is Lovable down right now?', a: 'Check the live status indicator at the top of this page. AIWatch checks Lovable\'s official status page every 5 minutes.' },
-      { q: 'Are my published Lovable sites down too?', a: 'Not necessarily. Lovable\'s status page lists published customer sites separately from the editor, so check which component the incident names.' },
+      { q: 'Are my published Lovable sites down too?', a: 'Not necessarily. Lovable\'s status page lists Hosting, which covers published apps, separately from Chat, where apps are built, so check which component the incident names.' },
       { q: 'What are alternatives to Lovable?', a: 'v0 and AI Studio are the other AI app builders AIWatch monitors. AIWatch shows their current availability.' },
       { q: 'How do I check Lovable status?', a: 'You can check Lovable status on this page, on the official status page at status.lovable.dev, or on the AIWatch dashboard at ai-watch.dev.' },
     ],

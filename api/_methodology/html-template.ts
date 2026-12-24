@@ -367,7 +367,7 @@ ${clarityInitScript(nonce)}
       <table class="tbl">
         <thead><tr><th data-i18n="s3.limits.col1">Service</th><th data-i18n="s3.limits.col2">Reason</th></tr></thead>
         <tbody>
-          <tr><td>Amazon Bedrock · Azure OpenAI · Gemini · AI Studio · Replicate · Lovable</td><td data-i18n="s3.limits.none">Publishes no official rolling 30-day uptime</td></tr>
+          <tr><td>Amazon Bedrock · Azure OpenAI · Gemini · AI Studio · Replicate</td><td data-i18n="s3.limits.none">Publishes no official rolling 30-day uptime</td></tr>
           <tr><td>Grok Build (Cursor) · Grok Bot · SpaceXSI API · Grok</td><td data-i18n="s3.limits.nonComparable">Exposed only in a form that cannot be compared with a 30-day figure — one status label per day, with no duration</td></tr>
         </tbody>
       </table>

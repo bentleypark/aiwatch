@@ -729,7 +729,7 @@ export const MOCK_SERVICES = [
   // ── AI App Builders ──
   {
     id: 'lovable', category: 'builder', name: 'Lovable', provider: 'Lovable', status: 'operational',
-    latency: 210, uptime30d: null,
+    latency: 210, uptime30d: 99.89,
     history30d: hist([]),
     history3m: [],
     incidents: [],

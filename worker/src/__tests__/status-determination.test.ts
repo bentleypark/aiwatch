@@ -953,6 +953,37 @@ describe('displayComponentIds config sanity (#606)', () => {
     expect(svc.rosterAuditExclude).toEqual([billing])
   })
 
+  it('#2226 — lovable counts every component on its page except Credits and billing, which is Reference', () => {
+    // status.lovable.dev/api/v2/components.json, 2026-12-24, in page order.
+    const page: [string, string][] = [
+      ['01JQBEWCXMKCZ3CN39AHT6CCMB', 'Chat'],
+      ['01JQBFBXXERB2YG7A1XT5XC4NA', 'Preview'],
+      ['01MAJ40QYRMZR6MBR64HYRKT5W', 'Publishing'],
+      ['01JQBEWCXMKPX59YG9EHYW13QW', 'Hosting'],
+      ['01K2KVNKRDJZ1G7TPHRQ8YX01E', 'Built-in backend'],
+      ['01MAJ40QYRV5D20EAWY0PEEDVF', 'Backend management'],
+      ['01MAJ40QYRESVBX72QD6PAJZ41', 'AI Gateway'],
+      ['01K4A0QXD8ABAV9VK0KE23N18T', 'Login'],
+      ['01JQBEWCXM1Y6NFC4WWRX24Y9E', 'Projects and workspaces'],
+      ['01MAJ40QYR919TATWK3AB005HA', 'Custom domains'],
+      ['01MAJ40QYR4PMYJ049MXNS28HS', 'Emails'],
+      ['01MAJ40QYRJ6RQ1VDES6W1A2C8', 'Connectors'],
+      ['01MAJ40QYR9YF3Q9NV5K83YWAR', 'Credits and billing'],
+      ['01M2866WD7ASFDP7E7ERPXZMM6', 'Desktop app'],
+      ['01M2866WD7FJSMBYD7A8TGXQQW', 'Mobile app'],
+      ['01KXZXYVW1VK32Q6WWXNC4HF5R', 'API'],
+      ['01KWMEZQXNYSW3MR0PERJRZF4K', 'MCP server'],
+    ]
+    const billing = page.find(([, name]) => name === 'Credits and billing')![0]
+    const counted = page.map(([id]) => id).filter((id) => id !== billing)
+    const svc = SERVICES.find((s) => s.id === 'lovable')!
+    expect(svc.displayComponentIds).toEqual(counted)
+    expect(svc.statusComponentIds).toEqual(counted)
+    expect(svc.referenceComponentIds).toEqual([billing])
+    expect(svc.rosterAuditExclude).toEqual([billing])
+    expect(svc.uptimeKnownAbsent).toBeUndefined()
+  })
+
   it('pins the non-obvious official-group assignments (the ones the comments justify)', () => {
     const has = (id: string, compId: string) => SERVICES.find((s) => s.id === id)!.displayComponentIds!.includes(compId)
     // Agent is ChatGPT (not API) per the official grouping.

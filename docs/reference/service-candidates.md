@@ -182,7 +182,7 @@ Measured 2026-12-11; AI Studio 2026-12-13.
 
 | Candidate | Status page | Platform | Monitorable |
 |---|---|---|---|
-| ~~Lovable~~ | status.lovable.dev | incident.io ✅ | **ADDED** (#2175) — publishes no uptime |
+| ~~Lovable~~ | status.lovable.dev | incident.io ✅ | **ADDED** (#2175) — publishes uptime (read 2026-12-24, #2226) |
 | ~~v0~~ | v0-status.com (`status.v0.dev` redirects here) | incident.io ✅ | **ADDED** (#2175) — publishes uptime |
 | ~~AI Studio~~ | aistudio.google.com/status (the Gemini API card's feed, component 3 = the whole Google AI Studio) | MakerSuite RPC | **ADDED** (#2179) — publishes no uptime, no representative probe |
 | Bolt | status.bolt.new | incident.io ✅ | Held — publishes no uptime, no public API found to probe, and 23 of its latest 25 incidents are titled "Features → … Degraded" |
