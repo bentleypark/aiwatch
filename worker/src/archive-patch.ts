@@ -28,7 +28,7 @@ export { normalizeSuppressionsCounted, SUPPRESSIONS_KEY } from './suppression'
 import type { Incident, ProbeSummary, TimelineEntry } from './types'
 import { parseIncidentIoDetailUpdates } from './parsers/incident-io'
 import type { AIWatchScore } from './score'
-import { formatDuration } from './utils'
+import { formatDuration, isZeroLengthResolvedInterval } from './utils'
 
 /** STATUS_CACHE (worker/wrangler.toml). Pinned against the toml by the test beside this file. */
 export const NAMESPACE_ID = 'e49508d80bb144e9a7ff872f2be771a4'
@@ -256,6 +256,8 @@ export interface ProviderEvent {
   resolvedAt: string
   impact: MonthlyIncidentEntry['impact']
   timeline?: CompactTimelineEntry[]
+  /** #2219 — the provider's record carries no duration; refused unless `isZeroLengthResolvedInterval` agrees. */
+  zeroLengthRecord?: true
 }
 
 /** #1664 — one service's archived rows replaced with the provider's own record of the same event. */
@@ -351,6 +353,49 @@ export const ROW_REPLACEMENTS: Record<string, RowReplacement> = {
       startedAt: '2026-11-17T07:23:00.000Z',
       resolvedAt: '2026-11-17T07:25:00.000Z',
       impact: null,
+    }],
+  },
+  '2026-09-windsurf-zero-length': {
+    period: '2026-09',
+    service: 'windsurf',
+    source: 'https://status.windsurf.com/incidents/550t8qt2ms4h.json read 2026-12-23: created_at and resolved_at both 2026-09-11T08:00:00.000Z, one update (#2219)',
+    remove: ['550t8qt2ms4h'],
+    add: [{
+      id: '550t8qt2ms4h',
+      title: 'GPT 5.6 Sol Partial Degradation',
+      startedAt: '2026-09-11T08:00:00.000Z',
+      resolvedAt: '2026-09-11T08:00:00.000Z',
+      impact: null,
+      zeroLengthRecord: true,
+    }],
+  },
+  '2026-10-claude-posted-resolved': {
+    period: '2026-10',
+    service: 'claude',
+    source: 'https://status.claude.com/incidents/vmys9qn874h4.json read 2026-12-23: created_at 21:23:29.603Z, resolved_at 21:23:29.656Z, one update, status resolved, states no window (#2219)',
+    remove: ['vmys9qn874h4'],
+    add: [{
+      id: 'vmys9qn874h4',
+      title: 'Issue with spend limits',
+      startedAt: '2026-10-07T21:23:29.603Z',
+      resolvedAt: '2026-10-07T21:23:29.656Z',
+      impact: null,
+      timeline: [{ at: '2026-10-07T21:23:29.656Z', stage: 'resolved', text: 'We have identified an issue which resulted in some organizations to be incorrectly paused for having reached their spend limit, resulting in refused requests on the Claude API, Claude.ai, Claude Code, Claude Security, and Claude Cowork. This is now resolved.' }],
+      zeroLengthRecord: true,
+    }],
+  },
+  '2026-11-claude-posted-resolved': {
+    period: '2026-11',
+    service: 'claude',
+    source: 'https://status.claude.com/incidents/pgz8r13pk4sm.json read 2026-12-23: created_at 21:47:48.748Z, resolved_at 21:47:48.885Z, one update, status resolved: "for four minutes", no clock time (#2219)',
+    remove: ['pgz8r13pk4sm'],
+    add: [{
+      id: 'pgz8r13pk4sm',
+      title: 'Elevated errors on Fable 52 and Mythos 52',
+      startedAt: '2026-11-10T21:47:48.748Z',
+      resolvedAt: '2026-11-10T21:47:48.885Z',
+      impact: null,
+      zeroLengthRecord: true,
     }],
   },
   '2026-09-azureopenai': {
@@ -671,7 +716,7 @@ export function planRowReplacement(
   for (const e of spec.add) {
     if (!isCanonicalUtc(e.startedAt) || !isCanonicalUtc(e.resolvedAt)) return refuse(`${e.id} timestamps are not canonical UTC`)
     const start = Date.parse(e.startedAt)
-    if (Date.parse(e.resolvedAt) <= start) return refuse(`${e.id} does not end after it starts`)
+    if (!e.zeroLengthRecord && Date.parse(e.resolvedAt) <= start) return refuse(`${e.id} does not end after it starts`)
     if (start < lo || start >= hi) return refuse(`${e.id} starts outside ${window.startISO.slice(0, 7)}`)
   }
 
@@ -694,11 +739,13 @@ export function planRowReplacement(
   for (const e of spec.add) {
     if (next.some((k) => k.id === e.id)) return refuse(`added id collides with another row — ${e.id}`)
     const timeline = mergeCompactTimelines(entries.find((k) => k.id === e.id)?.timeline, e.timeline ?? [])
+    if (e.zeroLengthRecord && !isZeroLengthResolvedInterval({ ...e, timeline })) return refuse(`${e.id} is not a zero-length record`)
     next.push({
       ...e,
-      durationMin: parseDurationMin(formatDuration(new Date(e.startedAt), new Date(e.resolvedAt))),
+      durationMin: e.zeroLengthRecord ? 0 : parseDurationMin(formatDuration(new Date(e.startedAt), new Date(e.resolvedAt))),
       finalStatus: 'resolved',
       ...(timeline.length ? { timeline } : {}),
+      ...(e.zeroLengthRecord ? { startUnknown: true } : {}),
     })
   }
   return {

@@ -38,8 +38,8 @@
 // patched files. The question here is neither precision nor freshness: it is **is an elapsed time, or a
 // real start instant, derivable from this incident at all?**
 //
-// #1480 adds a SECOND population to this same axis — a record whose source carries one instant for both
-// ends (`utils.ts` `markZeroLengthResolvedIncidentsUnknown`, over every parser's output) — because the
+// #1480 adds a SECOND population to this same axis — a record whose source carries its two ends under a
+// second apart (`utils.ts` `markZeroLengthResolvedIncidentsUnknown`, over every parser's output) — because the
 // answer to that question is the same for both, so every file classified below treats them alike. The
 // one place they must NOT be treated alike is the reader-facing note: #1390's says which end the shown
 // instant marks is unestablished, and a zero-length source never said that. That population therefore

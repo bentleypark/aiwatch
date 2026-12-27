@@ -59,13 +59,14 @@ export interface Incident {
    *  outages inside the Score's 30-day window; `score.ts` filters on `startedAt`).
    *
    *  **#1480 (`markZeroLengthResolvedIncidentsUnknown`, over every parser's output)** — the record
-   *  resolved at exactly the instant it started. No page is consulted and BOTH timestamps are left as
+   *  resolved at exactly the instant it started, or (#2219) was posted already resolved — its first update
+   *  `resolved`, its end under a second after its start. No page is consulted and BOTH timestamps are left as
    *  published.
    *
    *  Readers that need a real elapsed time must check this: `buildHistoryRecord` refuses such a record
    *  outright, since `durationMin` would be a fabricated 0 in a corpus with no TTL. */
   startUnknown?: boolean
-  /** #1480 — narrows the `startUnknown` above: this record carries ONE instant for both ends, so the
+  /** #1480 — narrows the `startUnknown` above: this record carries its two ends under a second apart, so the
    *  absence of a duration is a property of the record's shape rather than of two unreliable
    *  timestamps. Read by the reader-facing note ONLY. */
   zeroLengthRecord?: boolean

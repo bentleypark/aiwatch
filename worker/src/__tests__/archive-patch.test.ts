@@ -451,6 +451,63 @@ describe('#1664 — planRowReplacement (2026-09 azureopenai)', () => {
   })
 })
 
+describe('#2219 — a row replacement that marks a zero-length record', () => {
+  const NOV = monthWindow('2026-11')
+  const spec = ROW_REPLACEMENTS['2026-11-claude-posted-resolved']
+  const storedTimeline = [{ at: '2026-11-10T21:47:48.885Z', stage: 'resolved' as const, text: 'Overloaded errors on Fable 5.2 and Mythos 5.2 for four minutes. Incident has been mitigated.' }]
+  const stored: MonthlyIncidentEntry = {
+    id: 'pgz8r13pk4sm', title: 'Elevated errors on Fable 52 and Mythos 52', startedAt: '2026-11-10T21:47:48.748Z', resolvedAt: '2026-11-10T21:47:48.885Z',
+    durationMin: 1, finalStatus: 'resolved', impact: null, timeline: storedTimeline,
+  }
+  const real: MonthlyIncidentEntry = {
+    id: 'real', title: 'Elevated errors', startedAt: '2026-11-08T08:00:00.000Z', resolvedAt: '2026-11-08T08:40:00.000Z',
+    durationMin: 40, finalStatus: 'resolved', impact: 'minor',
+  }
+  const archive = (rows: MonthlyIncidentEntry[]): PatchableArchive => {
+    const svc: Record<string, unknown> = { incidentList: rows, officialUptime: 99.8 }
+    return { services: { claude: { ...svc, ...figuresFrom('claude', svc, rows, NOV) } } }
+  }
+
+  it('flags the row, leaves both published times, and takes it out of the recovery figures', () => {
+    const { changes, refusals } = planRowReplacement(archive([real, stored]), NOV, spec)
+    expect(refusals).toEqual([])
+    expect(changes[0].keptList.find((e) => e.id === 'pgz8r13pk4sm')).toEqual({
+      ...stored, durationMin: 0, startUnknown: true, zeroLengthRecord: true,
+    })
+    expect(changes[0].before).toMatchObject({ incidents: 2, countedIncidents: 2, avgResolutionMin: 21 })
+    expect(changes[0].after).toMatchObject({ incidents: 2, countedIncidents: 1, avgResolutionMin: 40 })
+  })
+
+  it('the applied document reproduces under its own gate', () => {
+    const arch = archive([real, stored])
+    const out = applyArchivePatch(arch, planRowReplacement(arch, NOV, spec).changes).services!.claude
+    expect(figureDiff(storedFigures(out), figuresFrom('claude', out, out.incidentList as MonthlyIncidentEntry[], NOV))).toEqual([])
+  })
+
+  it('REFUSES a record the ingest rule would not mark', () => {
+    const opened = { ...stored, timeline: [{ at: stored.startedAt, stage: 'investigating' as const }, ...storedTimeline] }
+    const wide = { ...spec, add: [{ ...spec.add[0], startedAt: '2026-11-10T21:47:47.885Z' }] }
+    const reversed = { ...spec, add: [{ ...spec.add[0], startedAt: '2026-11-10T21:47:49.385Z', resolvedAt: '2026-11-10T21:47:48.885Z' }] }
+    expect(planRowReplacement(archive([real, opened]), NOV, spec).refusals.join(' | ')).toMatch(/not a zero-length record/)
+    expect(planRowReplacement(archive([real, stored]), NOV, wide).refusals.join(' | ')).toMatch(/not a zero-length record/)
+    expect(planRowReplacement(archive([real, stored]), NOV, reversed).refusals.join(' | ')).toMatch(/not a zero-length record/)
+  })
+
+  it('accepts equal endpoints, which an ordinary replacement refuses', () => {
+    const SEPT = monthWindow('2026-09')
+    const ws = ROW_REPLACEMENTS['2026-09-windsurf-zero-length']
+    const row: MonthlyIncidentEntry = { ...ws.add[0], durationMin: 1, finalStatus: 'resolved', impact: null }
+    delete (row as { zeroLengthRecord?: true }).zeroLengthRecord
+    const svc: Record<string, unknown> = { incidentList: [row], officialUptime: null }
+    const arch: PatchableArchive = { services: { windsurf: { ...svc, ...figuresFrom('windsurf', svc, [row], SEPT) } } }
+    const { changes, refusals } = planRowReplacement(arch, SEPT, ws)
+    expect(refusals).toEqual([])
+    expect(changes[0].keptList[0]).toMatchObject({ durationMin: 0, startUnknown: true, zeroLengthRecord: true })
+    const plain = { ...ws, add: [{ ...ws.add[0], zeroLengthRecord: undefined }] }
+    expect(planRowReplacement(arch, SEPT, plain).refusals.join(' | ')).toMatch(/end after it starts/)
+  })
+})
+
 describe('#1735 — planSuppressionPatch', () => {
   const SEPT = monthWindow('2026-09')
   const row = (id: string, title: string, day: string, durationMin: number): MonthlyIncidentEntry => ({

@@ -96,7 +96,7 @@ describe('archiveIncidentToLive', () => {
 
   it('#1480 — carries zeroLengthRecord back onto the live shape, or the row is told the #1390 story', () => {
     // The dashboard's 30/90-day list is served from the archive for short-window sources. Both
-    // populations store `startedAt === resolvedAt` (#1390 collapses them), so the frozen row cannot
+    // populations store `startedAt` and `resolvedAt` under a second apart (#1390 collapses them), so the frozen row cannot
     // re-derive which it is — dropping the flag here makes an archive-served zero-length incident
     // read "the provider published a recovery before it started", which its source never said.
     const zeroLength = {

@@ -477,6 +477,15 @@ start is discredited and `score.ts` windows incidents on `startedAt` (`score.ts:
 start would bank an old outage into this month. An equality pair needs no such move: its two timestamps
 are the same instant already.
 
+**#2219 — a record posted already resolved is marked the same way.** A Statuspage incident whose first
+update is `resolved` and whose end is under a second after its start (`POSTED_RESOLVED_MAX_SPAN_MS`) carries
+no duration either: claude `pgz8r13pk4sm` and cerebras `ylx4fjc1by5d` came 137 ms and 63 ms apart while their
+one update states a longer window. The span alone does not decide it — Fireworks' automated rows and Deepgram
+`s5h5nk80k8s5` are real windows of 1–58 s — and neither does the update count, since an update appended later
+would unmark a record the first update already identified. Frozen months are corrected with a
+`ROW_REPLACEMENTS` entry carrying `zeroLengthRecord: true`, which `planRowReplacement` refuses unless
+`isZeroLengthResolvedInterval` agrees.
+
 It also sets **`zeroLengthRecord`**, which only the reader-facing note reads. Every other consumer gates
 on `startUnknown` and treats the two populations alike, because no elapsed time is derivable from
 either; `derived-consumer-registry.test.js`'s `SU_*` registries are the list, and they are derived.

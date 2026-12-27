@@ -94,11 +94,16 @@ export function isEntryWithoutEnd(e: { finalStatus: string; resolvedAt: string |
   return isResolvedWithoutEnd({ status: e.finalStatus, resolvedAt: e.resolvedAt, duration: e.durationMin > 0 ? String(e.durationMin) : null })
 }
 
-function isZeroLengthResolvedInterval(startedAt: string | undefined, resolvedAt: string | null | undefined): boolean {
-  if (!startedAt || !resolvedAt) return false
-  const start = Date.parse(startedAt)
-  const end = Date.parse(resolvedAt)
-  return start === end
+/** #2219 — the widest span of a record posted already resolved. */
+const POSTED_RESOLVED_MAX_SPAN_MS = 1000
+
+export function isZeroLengthResolvedInterval(inc: { startedAt?: string; resolvedAt?: string | null; timeline?: { stage: string }[] }): boolean {
+  if (!inc.startedAt || !inc.resolvedAt) return false
+  const start = Date.parse(inc.startedAt)
+  const end = Date.parse(inc.resolvedAt)
+  if (start === end) return true
+  return inc.timeline?.[0]?.stage === 'resolved'
+    && end > start && end - start < POSTED_RESOLVED_MAX_SPAN_MS
 }
 
 /**
@@ -111,7 +116,7 @@ function isZeroLengthResolvedInterval(startedAt: string | undefined, resolvedAt:
 export function markZeroLengthResolvedIncidentsUnknown(incidents: Incident[]): Incident[] {
   let changed = false
   const marked = incidents.map((inc) => {
-    if (inc.status !== 'resolved' || inc.startUnknown || !isZeroLengthResolvedInterval(inc.startedAt, inc.resolvedAt)) return inc
+    if (inc.status !== 'resolved' || inc.startUnknown || !isZeroLengthResolvedInterval(inc)) return inc
     changed = true
     return { ...inc, startUnknown: true, zeroLengthRecord: true, duration: null }
   })
