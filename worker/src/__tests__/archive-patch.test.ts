@@ -493,6 +493,21 @@ describe('#2219 — a row replacement that marks a zero-length record', () => {
     expect(planRowReplacement(archive([real, stored]), NOV, reversed).refusals.join(' | ')).toMatch(/not a zero-length record/)
   })
 
+  it('marks a stored row that has no timeline from the update the entry carries', () => {
+    const cb = ROW_REPLACEMENTS['2026-07-cerebras-posted-resolved']
+    const row: MonthlyIncidentEntry = {
+      id: '0b1z10b9b7wn', title: 'Partial Service Disruption', startedAt: '2026-07-29T14:14:25.906Z', resolvedAt: '2026-07-29T14:14:25.948Z',
+      durationMin: 1, finalStatus: 'resolved', impact: 'minor',
+    }
+    const { window, archive: arch } = specArchiveWith(cb, [row])
+    const { changes, refusals } = planRowReplacement(arch, window, cb)
+    expect(refusals).toEqual([])
+    expect(changes[0].keptList).toEqual([{ ...row, durationMin: 0, startUnknown: true, zeroLengthRecord: true, timeline: cb.add[0].timeline }])
+    expect(changes[0].after).toMatchObject({ incidents: 1, countedIncidents: 0, avgResolutionMin: null })
+    const bare = { ...cb, add: [{ ...cb.add[0], timeline: undefined }] }
+    expect(planRowReplacement(arch, window, bare).refusals.join(' | ')).toMatch(/not a zero-length record/)
+  })
+
   it('accepts equal endpoints, which an ordinary replacement refuses', () => {
     const SEPT = monthWindow('2026-09')
     const ws = ROW_REPLACEMENTS['2026-09-windsurf-zero-length']
@@ -1162,6 +1177,7 @@ describe('#2217 — single-update rows given the window their one update states'
   })
   const cases: Array<[string, MonthlyIncidentEntry, string, string, number]> = [
     ['2026-09-assemblyai-stated-window', stored('qmqsf2bvtv42', 'Elevated turnaround times for async transcription', '2026-09-13T23:30:00.000Z', '2026-09-13T23:30:00.000Z', 0, null, true), '2026-09-13T23:30:00.000Z', '2026-09-13T23:37:00.000Z', 7],
+    ['2026-08-cerebras-stated-window', stored('sv05qtgc6m9w', 'Resolved', '2026-08-27T12:05:37.817Z', '2026-08-27T12:05:37.876Z', 1, 'minor', false), '2026-08-27T11:00:00.000Z', '2026-08-27T11:15:00.000Z', 15],
     ['2026-11-assemblyai-stated-window', stored('12vrf6ym227h', 'Increase in errors on new connects for Real-time STT sessions in the US region', '2026-11-20T15:30:00.000Z', '2026-11-20T15:30:00.000Z', 0, 'minor', true), '2026-11-20T15:35:00.000Z', '2026-11-20T16:15:00.000Z', 40],
     ['2026-11-claude-stated-window', stored('yl30wkjblcm6', 'Elevated errors for multiple models', '2026-11-25T05:32:26.193Z', '2026-11-25T05:32:26.264Z', 1, null, false), '2026-11-25T04:52:00.000Z', '2026-11-25T05:16:00.000Z', 24],
     ['2026-11-cerebras-stated-window', stored('09117tynqxw2', 'Partial Service Disruption', '2026-11-17T08:00:20.746Z', '2026-11-17T08:00:20.802Z', 1, null, false), '2026-11-17T07:23:00.000Z', '2026-11-17T07:25:00.000Z', 2],
