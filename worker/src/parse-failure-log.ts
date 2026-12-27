@@ -68,7 +68,7 @@ export type SourceParseFailure = InstatusParseFailure | AwsRssParseFailure | Aws
 export type ScrapeLegParseFailure =
   | 'rss-unreadable'          // the RSS scrape fetch failed or returned non-ok
   | 'gcloud-unreadable'       // the gcloud incidents.json scrape fetch failed or returned non-ok
-  | 'betterstack-unreadable'  // the BetterStack index.json fetch failed or returned non-ok
+  | 'betterstack-unreadable'  // the BetterStack index.json was not read
   | 'aistudio-unreadable'     // the AI Studio feed, the only source of the AI Studio card, was not read
 
 /** 30d — long enough that a weekly check sees the whole window, unlike `fetch-fail:daily`'s 48h. */

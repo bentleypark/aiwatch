@@ -34,7 +34,7 @@ import {
   synthesizeAistudioComponents,
 } from './parsers/aistudio'
 import { parseInstatusIncidentsResult, type InstatusParseFailure, parseInstatusUptime, parseInstatusReportedUptime, parseInstatusUptimeDays, parseInstatusComponents } from './parsers/instatus'
-import { parseRssIncidents, parseXaiRssIncidents, type BetterStackIndex, parseBetterStackStatus, parseBetterStackUptime, parseBetterStackUptimeWindowDays, parseBetterStackReportedUptime, parseBetterStackDailyImpact, parseBetterStackDowntimeIncidents, parseBetterStackResolvedIds, betterStackResourceNames, resolveBetterStackTimeZone, zonedDayOf, parseBetterStackMaintenanceIds, parseBetterStackScheduledMaintenances, parseBetterStackPartialCount, parseBetterStackComponents, withoutDeniedBetterStackResources } from './parsers/betterstack'
+import { parseRssIncidents, parseXaiRssIncidents, type BetterStackIndex, parseBetterStackStatus, parseBetterStackUptime, parseBetterStackUptimeWindowDays, parseBetterStackReportedUptime, parseBetterStackDailyImpact, parseBetterStackDowntimeIncidents, parseBetterStackResolvedIds, betterStackResourceNames, resolveBetterStackTimeZone, zonedDayOf, parseBetterStackMaintenanceIds, parseBetterStackDeclaredOutages, parseBetterStackScheduledMaintenances, parseBetterStackPartialCount, parseBetterStackComponents, withoutDeniedBetterStackResources } from './parsers/betterstack'
 import { mergeSameIdIncidents, parseAwsRssIncidentsResult, parseAwsHealthEventsResult, parseAwsRegionHealth, decodeAwsHealthJson, deriveAwsStatus } from './parsers/aws'
 import { parseCloudflareStatusSummary } from './parsers/cloudflare-status'
 import { parseDatadogStatusPage, parseDatadogScheduledMaintenances } from './parsers/datadog'
@@ -3688,6 +3688,7 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
       const latency = Date.now() - start
 
       let incidents: Incident[] = []
+      let feedXml = ''
       let incidentHistoryStart: string | undefined
       let instatusUptime: number | null = null // #627 — Instatus per-component official uptime%
       // #1017 — MUST stay assigned together with instatusUptime above (both read off the same
@@ -3795,6 +3796,7 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
             // only to keep the #940 call visually intact.
             ? mergeXaiGrokSurfaceIncidents(mergeXaiRegionalIncidents(parseXaiRssIncidents(rssText)))
             : parseRssIncidents(rssText)
+          feedXml = rssText
         } else if (config.gcloudProduct) {
           const data: GCloudIncident[] = await scrapeRes.json()
           const vertexIncidents = parseGCloudIncidents(data, config.gcloudProduct, config.gcloudProductId)
@@ -3899,6 +3901,10 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
           // Catches custom-titled maintenance events like "Authorization System Restart" (#503)
           // where the title contains no maintenance keyword (signal 1) and pubDate is not future (signal 2).
           const maintenanceIds = parseBetterStackMaintenanceIds(bsData)
+          const declaredOutages = parseBetterStackDeclaredOutages(bsData)
+          if (declaredOutages.size > 0) {
+            incidents = parseRssIncidents(feedXml, Date.now(), new Set(declaredOutages.keys()))
+          }
           betterStackMaintenances = parseBetterStackScheduledMaintenances(bsData)
           if (maintenanceIds.size > 0) {
             const before = incidents.length
@@ -3946,9 +3952,9 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
           // change exists to end.
           //
           // Claiming is keyed by (RESOURCE, page-local day). A monitor-style title names its
-          // resource ("eu.api.helicone.ai — down") and claims only that one; a HAND-WRITTEN title
+          // resource ("eu.api.helicone.ai — down") and claims that one; a HAND-WRITTEN title
           // (modal, huggingface) names none, so it claims the whole day rather than risk duplicating
-          // a declared incident.
+          // a declared incident. Either also claims the resources its report affects (#2228).
           //
           // The day is the PAGE-LOCAL one, because that is the bucket `status_history` is cut on. An
           // earlier version keyed on the UTC date and padded ±1 day to absorb the mismatch — which
@@ -3989,12 +3995,13 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
             // Step in half-days so every local day the incident touches is covered without needing
             // calendar arithmetic, and clamp the walk so a malformed far-future date cannot spin.
             const end = Math.min(Math.max(to, from), from + 366 * 86_400_000)
+            const claimants = new Set([named, ...(declaredOutages.get(inc.id) ?? [])])
             for (let at = from; at < end; at += 43_200_000) {
-              claimedDays.add(`${named}\u0000${zonedDayOf(at, pageTz)}`)
+              for (const c of claimants) claimedDays.add(`${c}\u0000${zonedDayOf(at, pageTz)}`)
             }
             // The loop stops short of `end`, so claim its day explicitly rather than stepping PAST
             // it — an extra half-day of slack silently claims the following day too.
-            claimedDays.add(`${named}\u0000${zonedDayOf(end, pageTz)}`)
+            for (const c of claimants) claimedDays.add(`${c}\u0000${zonedDayOf(end, pageTz)}`)
           }
           // Every item falling through is the schema-drift signature, not the hand-written-incident one.
           if (unmatchedTitles > 0 && unmatchedTitles === incidents.length && bsResourceNames.length > 0) {
@@ -4051,7 +4058,7 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
               // it, which does sort, showed a newer one.
               //
               // ONGOING FIRST, then newest. Sorting by `startedAt` alone is not what those two prefix
-              // consumers need: a feed item's claim walk credits only the ONE resource its title names,
+              // consumers need: a feed item's claim walk credits only the resources it names or affects,
               // so other resources' buckets on later days survive beside a live incident and outrank it
               // by start time. The is-down header would then read "Last incident: <yesterday's bucket>"
               // directly under a "Yes — down" answer, while the incident LIST on the same page — which
@@ -4066,7 +4073,7 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
           }
         } catch (err) {
           console.warn(`[fetchService] ${config.id} BetterStack parse failed:`, err instanceof Error ? err.message : err)
-          parseErrors++
+          betterStackLegFailure = 'betterstack-unreadable'
         }
       }
 
@@ -4136,7 +4143,7 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
           : { source: config.rssFeedUrl ? 'rss' : 'gcloud', phase: 'transport', errorKind: statusSourceTransportErrorKind(scrapeTransportError) })
         : legFailure === betterStackLegFailure && betterStackLegFailure
           ? betterStackRes
-            ? { source: 'betterstack', phase: 'http', httpStatus: betterStackRes.status }
+            ? { source: 'betterstack', phase: betterStackRes.ok ? 'decode' : 'http', httpStatus: betterStackRes.status }
             : { source: 'betterstack', phase: 'transport', errorKind: statusSourceTransportErrorKind(betterStackTransportError) }
           : undefined
       let legShouldDegrade = false
