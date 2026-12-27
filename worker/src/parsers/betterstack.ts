@@ -34,7 +34,7 @@ export function mapBetterStackImpact(text: string): Incident['impact'] {
 
 // #331 / #503: BetterStack RSS carries planned-maintenance announcements alongside real incidents.
 // Detect and skip them via three signals (any one is sufficient):
-//   1. Title pattern — three alternations:
+//   1. Title pattern, unless index.json declares the report an outage (#2228) — three alternations:
 //      a) "scheduled ... maintenance" (e.g., "Scheduled Network Maintenance")
 //      b) "maintenance ... scheduled" (e.g., "Maintenance — scheduled for tonight")
 //      c) title ENDS with "maintenance" (e.g., "Network maintenance", "Volume version 2 maintenance")
@@ -68,7 +68,7 @@ export function isFeedEventTitle(title: string): boolean {
   return / — (recovered|down)$/.test(title)
 }
 
-export function parseRssIncidents(xml: string, now = Date.now()): Incident[] {
+export function parseRssIncidents(xml: string, now = Date.now(), declaredOutageIds?: ReadonlySet<string>): Incident[] {
   const items = xml.match(/<item>([\s\S]*?)<\/item>/g)
   if (!items) return []
 
@@ -109,7 +109,8 @@ export function parseRssIncidents(xml: string, now = Date.now()): Incident[] {
 
     // #331 / #503: planned-maintenance title filter (signal 1 of 3).
     // Signal 2 (future pubDate) and signal 3 (index.json report_type) are below.
-    if (MAINTENANCE_TITLE.test(first.title)) {
+    const id = groupKey.split('/').pop() ?? groupKey
+    if (MAINTENANCE_TITLE.test(first.title) && !declaredOutageIds?.has(id)) {
       console.debug(`[parseRssIncidents] skipped maintenance title (#331/#503): ${groupKey} ("${first.title}")`)
       continue
     }
@@ -134,7 +135,7 @@ export function parseRssIncidents(xml: string, now = Date.now()): Incident[] {
     const severityText = events.map((e) => `${e.title} ${e.desc}`).join(' ')
 
     incidents.push({
-      id: groupKey.split('/').pop() ?? groupKey,
+      id,
       title: feedEventTitle(component, resolved),
       status: resolved ? 'resolved' : 'investigating',
       impact: mapBetterStackImpact(severityText),
@@ -303,7 +304,9 @@ export interface BetterStackIndex {
       public_name?: string
       status_page_section_id?: string | number
       name?: string
+      affected_resources?: Array<{ status_page_resource_id?: string | number; status?: string }>
     }
+    relationships?: { status_updates?: { data?: Array<{ id?: string }> } }
   }>
 }
 
@@ -430,6 +433,25 @@ export function parseBetterStackMaintenanceIds(data: BetterStackIndex): Set<stri
     }
   }
   return ids
+}
+
+/** #2228 — reports that put a resource at `downtime` or `degraded`, as report id → the
+ *  names of those resources. The updates are read too: a resolved report lists its resources as `resolved`. */
+export function parseBetterStackDeclaredOutages(data: BetterStackIndex): Map<string, string[]> {
+  const included = data.included ?? []
+  const names = new Map(included.flatMap((r) =>
+    r.type === 'status_page_resource' && r.id && r.attributes?.public_name ? [[r.id, r.attributes.public_name] as const] : []))
+  const updates = new Map(included.flatMap((r) => (r.type === 'status_update' && r.id ? [[r.id, r] as const] : [])))
+  const outages = new Map<string, string[]>()
+  for (const r of included) {
+    if (r.type !== 'status_report' || !r.id) continue
+    const hit = [r, ...(r.relationships?.status_updates?.data ?? []).map((u) => updates.get(u.id ?? ''))]
+      .flatMap((x) => x?.attributes?.affected_resources ?? [])
+      .filter((a) => a.status === 'downtime' || a.status === 'degraded')
+    if (hit.length === 0) continue
+    outages.set(r.id, hit.flatMap((a) => names.get(String(a.status_page_resource_id)) ?? []))
+  }
+  return outages
 }
 
 export function parseBetterStackScheduledMaintenances(data: BetterStackIndex) {
