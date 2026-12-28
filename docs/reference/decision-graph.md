@@ -318,6 +318,7 @@ Neither present, or the path missing, or the directory holding no pages — all 
 The bundle is a git clone. `scripts/memory-autocommit.mjs` (#2006) commits and pushes it when the
 structural lint passes; it runs from the SessionEnd hook in `.claude/settings.json`, at the end of `memory-ingest`,
 and from a daily `launchd` job. Both the hook and the job append to `~/Library/Logs/memory-autocommit.log`.
+With nothing to push it still fetches and fast-forwards, so `clean` means level with the remote (#2234).
 A conflict with the remote leaves the folder as it was and is merged by hand; once syncing has failed for about a
 day, the next run of any kind starts the bundle repo's `sync-alert.yml` workflow through `gh`, which posts to
 Discord (#2234). The job
