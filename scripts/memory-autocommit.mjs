@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process'
 import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync, statSync } from 'node:fs'
 import { join, dirname } from 'node:path'
-import { parseEnv } from 'node:util'
+import { hostname } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { resolveMemoryDir, pointerPathFor } from './lint-decision-graph.mjs'
 import { isMain } from './is-main.mjs'
@@ -126,34 +126,37 @@ export function autocommit({ dir, trigger, lint, auditSync, git = gitRunner(dir)
 }
 
 /** Pure. */
-export function failureMessage(since, { status, cause = status }) {
-  return `**AIWatch memory:** ${new Date(since).toLocaleDateString('sv')}부터 동기화되지 않았습니다. 원인: ${CAUSES[cause] ?? cause}. 로그: \`~/Library/Logs/memory-autocommit.log\``
+export function failureMessage(since, { status, cause = status }, host = hostname()) {
+  return `**AIWatch memory (${host.replace(/\.local$/, '')}):** ${new Date(since).toLocaleDateString('sv')}부터 동기화되지 않았습니다. 원인: ${CAUSES[cause] ?? cause}. 로그: \`~/Library/Logs/memory-autocommit.log\``
 }
 
-/** Remembers since when syncing has failed; the daily run notifies once that is ALERT_AFTER_MS old. */
-export function trackFailure({ dir, trigger, result, notify, now = Date.now() }) {
-  const file = join(dir, '.git', 'autocommit-failing-since')
+/** Remembers since when syncing has failed; notifies once that is ALERT_AFTER_MS old, then at most once per ALERT_AFTER_MS. */
+export function trackFailure({ dir, result, notify, now = Date.now() }) {
+  const sinceFile = join(dir, '.git', 'autocommit-failing-since')
+  const notifiedFile = join(dir, '.git', 'autocommit-notified-at')
+  const read = (file) => (existsSync(file) ? Number(readFileSync(file, 'utf8')) : NaN)
   if (result.status === 'locked') return
-  if (result.status === 'clean' || result.status === 'pushed') return rmSync(file, { force: true })
-  const since = existsSync(file) ? Number(readFileSync(file, 'utf8')) : NaN
-  if (!(since > 0)) return writeFileSync(file, String(now))
-  if (trigger === 'daily' && now - since >= ALERT_AFTER_MS) {
-    return notify(failureMessage(since, result))
+  if (result.status === 'clean' || result.status === 'pushed') {
+    rmSync(sinceFile, { force: true })
+    rmSync(notifiedFile, { force: true })
+    return
   }
+  const since = read(sinceFile)
+  if (!(since > 0)) return writeFileSync(sinceFile, String(now))
+  if (now - since < ALERT_AFTER_MS || now - read(notifiedFile) < ALERT_AFTER_MS) return
+  notify(failureMessage(since, result))
+  writeFileSync(notifiedFile, String(now))
 }
 
-/** Rejects with a message that never carries the webhook address. */
-async function notifyDiscord(text) {
-  const vars = join(dirname(fileURLToPath(import.meta.url)), '..', 'worker', '.dev.vars')
-  const webhook = process.env.DISCORD_WEBHOOK_URL ?? (existsSync(vars) ? parseEnv(readFileSync(vars, 'utf8')).DISCORD_WEBHOOK_URL : '')
-  if (!webhook) throw new Error('DISCORD_WEBHOOK_URL is not set in worker/.dev.vars')
-  const res = await fetch(webhook, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ content: text, allowed_mentions: { parse: [] } }),
-    signal: AbortSignal.timeout(NETWORK_TIMEOUT_MS),
-  }).catch((e) => { throw new Error(e.cause?.code ?? e.name) })
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+/** Starts the bundle repo's own workflow, which holds the Discord webhook. */
+function notifyThroughGitHub(dir, text) {
+  const r = spawnSync('gh', ['workflow', 'run', 'sync-alert.yml', '-f', `message=${text}`], {
+    cwd: dir,
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${process.env.PATH}:/opt/homebrew/bin:/usr/local/bin`, GH_PROMPT_DISABLED: '1' },
+    timeout: NETWORK_TIMEOUT_MS,
+  })
+  if (r.status !== 0) throw new Error(`${r.stderr ?? ''}${r.error?.message ?? ''}`.trim())
 }
 
 function runNode(script, dir) {
@@ -179,9 +182,9 @@ if (isMain(import.meta.url)) {
   })
   console.error(`memory-autocommit (${trigger}): ${r.status}${r.detail ? ` — ${r.detail.split('\n').slice(-3).join(' | ')}` : ''}`)
   try {
-    await trackFailure({ dir, trigger, result: r, notify: notifyDiscord })
+    trackFailure({ dir, result: r, notify: (text) => notifyThroughGitHub(dir, text) })
   } catch (e) {
-    console.error(`memory-autocommit: Discord notification failed: ${e.message}`)
+    console.error(`memory-autocommit: notification failed: ${e.message}`)
   }
   process.exit(r.status === 'clean' || r.status === 'pushed' || r.status === 'locked' ? 0 : 1)
 }

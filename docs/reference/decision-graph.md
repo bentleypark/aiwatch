@@ -319,7 +319,8 @@ The bundle is a git clone. `scripts/memory-autocommit.mjs` (#2006) commits and p
 structural lint passes; it runs from the SessionEnd hook in `.claude/settings.json`, at the end of `memory-ingest`,
 and from a daily `launchd` job. Both the hook and the job append to `~/Library/Logs/memory-autocommit.log`.
 A conflict with the remote leaves the folder as it was and is merged by hand; once syncing has failed for about a
-day, the daily job posts to the `DISCORD_WEBHOOK_URL` in `worker/.dev.vars` (#2234). The job
+day, the next run of any kind starts the bundle repo's `sync-alert.yml` workflow through `gh`, which posts to
+Discord (#2234). The job
 and the written exception to the commit-on-command rule (`~/.claude/CLAUDE.md`) live in the operator's user-level
 config, not in this repo.
 
