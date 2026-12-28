@@ -5,7 +5,7 @@
 // accumulation guard deployed, so it froze the duplicated rows into a permanent, TTL-less key. The
 // accumulator has since been pruned; this is the same correction applied to the published copy.
 //
-// **Nothing here is a mirror.** Every figure is produced by the functions that built the archive —
+// Except under `countedBy: 'row-sum'`, every figure is produced by the functions that built the archive —
 // `aggregateIncidentDurations` for the downtime statistics and `computeMonthlyScore` for the monthly
 // Score — and the collision rule is `derivedDayAlreadyBankedFromFeed`, the guard that shipped in the
 // same issue. A node-side reimplementation was the first design and was abandoned: `computeMonthlyScore`
@@ -129,7 +129,7 @@ function summariesFor(id: string, svc: Record<string, unknown>): Map<string, Pro
   return out
 }
 
-/** Every figure this patch writes, computed by the archive's own functions from a given entry list. */
+/** The figures of a given entry list, computed by the archive's own functions. */
 export function figuresFrom(
   id: string,
   svc: Record<string, unknown>,
@@ -176,6 +176,19 @@ export function storedFigures(svc: Record<string, unknown>): ArchiveServiceFigur
     monthlyScore: num(svc.monthlyScore),
     monthlyGrade: str(svc.monthlyGrade),
     monthlyScoreConfidence: str(svc.monthlyScoreConfidence),
+  }
+}
+
+/** #2231 — every row, summed. The Score stays as stored. */
+function rowSumFigures(svc: Record<string, unknown>, list: MonthlyIncidentEntry[]): PatchedFigures {
+  const total = list.reduce((sum, e) => sum + e.durationMin, 0)
+  return {
+    ...storedFigures(svc),
+    incidents: list.length,
+    totalDowntimeMin: total || null,
+    longestIncidentMin: Math.max(0, ...list.map((e) => e.durationMin)) || null,
+    avgResolutionMin: total ? Math.round(total / list.length) : null,
+    monthlyScoreBreakdown: svc.monthlyScoreBreakdown as PatchedFigures['monthlyScoreBreakdown'],
   }
 }
 
@@ -244,7 +257,7 @@ export function applyArchivePatch(archive: PatchableArchive, changes: ArchivePat
     svc.totalDowntimeMin = c.after.totalDowntimeMin
     svc.longestIncidentMin = c.after.longestIncidentMin
     svc.avgResolutionMin = c.after.avgResolutionMin
-    svc.countedIncidents = c.after.countedIncidents
+    if (c.after.countedIncidents != null) svc.countedIncidents = c.after.countedIncidents
     if (hasMonthScore(svc)) {
       svc.monthlyScore = c.after.monthlyScore
       svc.monthlyGrade = c.after.monthlyGrade
@@ -276,6 +289,8 @@ export interface RowReplacement {
   source: string
   remove: string[]
   add: ProviderEvent[]
+  /** #2231 — count the month as it was archived, by the plain row sum, and keep its Score. */
+  countedBy?: 'row-sum'
 }
 
 export const ROW_REPLACEMENTS: Record<string, RowReplacement> = {
@@ -406,6 +421,26 @@ export const ROW_REPLACEMENTS: Record<string, RowReplacement> = {
       title: '[Deepgram EU API] Flux-Multi STT Outage',
       startedAt: '2026-08-25T07:13:00.000Z',
       resolvedAt: '2026-08-25T09:00:00.000Z',
+      impact: null,
+    }],
+  },
+  '2026-06-deepgram-stated-windows': {
+    period: '2026-06',
+    service: 'deepgram',
+    source: 'https://status.deepgram.com/incidents/{id}.json read 2026-12-28, one update each: qg53y7vm34nj, dated 2026-06-18T13:00Z, "between 13:00 - 16:00 UTC"; 2pb9mdjfsqth, dated 2026-06-24T01:00Z, "Incident time: 01:10 - 01:52 UTC" (#2231)',
+    countedBy: 'row-sum',
+    remove: ['qg53y7vm34nj', '2pb9mdjfsqth'],
+    add: [{
+      id: 'qg53y7vm34nj',
+      title: 'Degraded performance on Nova streaming STT',
+      startedAt: '2026-06-18T13:00:00.000Z',
+      resolvedAt: '2026-06-18T16:00:00.000Z',
+      impact: null,
+    }, {
+      id: '2pb9mdjfsqth',
+      title: 'ISP Network-Related Issue',
+      startedAt: '2026-06-24T01:10:00.000Z',
+      resolvedAt: '2026-06-24T01:52:00.000Z',
       impact: null,
     }],
   },
@@ -780,7 +815,7 @@ const isCanonicalUtc = (s: string) => {
 /**
  * Plan a row replacement. Pure, and behind the same reproduction gate as `planArchivePatch`: the
  * service's stored figures must come back identical from its stored list, or it is refused unless
- * `acceptDrift` names the service. Every id in `remove` must be present, and no resulting id may repeat. An added event must be canonical UTC, end
+ * `acceptDrift` names the service, which a row-sum correction ignores. Every id in `remove` must be present, and no resulting id may repeat. An added event must be canonical UTC, end
  * after it starts, and start inside the month.
  */
 export function planRowReplacement(
@@ -811,8 +846,15 @@ export function planRowReplacement(
   const missing = spec.remove.filter((id) => !present.has(id))
   if (missing.length) return refuse(`rows to remove are not in the archive — ${missing.join(', ')}`)
 
-  const drift = figureDiff(storedFigures(svc), plannedFigures(spec.service, svc, entries, window))
-  const accepted = acceptDrift.has(spec.service)
+  if (spec.countedBy === 'row-sum') {
+    if ('countedIncidents' in svc) return refuse('a row-sum correction needs a service archived without countedIncidents')
+    const scored = [...entries.filter((e) => spec.remove.includes(e.id)), ...spec.add].find((e) => e.impact != null)
+    if (scored) return refuse(`${scored.id} has an impact level, so a row-sum correction would leave a stale Score`)
+  }
+  const figures = (rows: MonthlyIncidentEntry[]) =>
+    spec.countedBy === 'row-sum' ? rowSumFigures(svc, rows) : plannedFigures(spec.service, svc, rows, window)
+  const drift = figureDiff(storedFigures(svc), figures(entries))
+  const accepted = spec.countedBy !== 'row-sum' && acceptDrift.has(spec.service)
   if (drift.length && !accepted) return refuse(`stored figures do not reproduce from the stored list — ${drift.join(', ')}`)
   if (!drift.length && accepted) return refuse('named to accept drift, but its stored figures reproduce')
 
@@ -835,7 +877,7 @@ export function planRowReplacement(
       id: spec.service,
       removed: [...drop],
       before: storedFigures(svc),
-      after: plannedFigures(spec.service, svc, next, window),
+      after: figures(next),
       keptList: next,
       ...(drift.length ? { acceptedDrift: drift } : {}),
     }],

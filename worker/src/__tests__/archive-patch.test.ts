@@ -1248,3 +1248,86 @@ describe('#2217 — single-update rows given the window their one update states'
     expect(changes[0].after).toMatchObject({ incidents: 1, totalDowntimeMin: 30 })
   })
 })
+
+describe('#2231 — a correction counted by the plain row sum the month was archived with', () => {
+  const row = (id: string, title: string, startedAt: string, resolvedAt: string, durationMin: number, impact: MonthlyIncidentEntry['impact']): MonthlyIncidentEntry =>
+    ({ id, title, startedAt, resolvedAt, durationMin, finalStatus: 'resolved', impact })
+  // The production 2026-06 Deepgram rows, read 2026-12-28.
+  const nova = row('qg53y7vm34nj', 'Degraded performance on Nova streaming STT', '2026-06-18T13:00:00.000Z', '2026-06-18T13:00:00.000Z', 1, null)
+  const isp = row('2pb9mdjfsqth', 'ISP Network-Related Issue', '2026-06-24T01:00:00.000Z', '2026-06-24T01:00:00.000Z', 1, null)
+  const others = [
+    row('ywx3rwsxqk41', 'Degraded performance — Flux streaming Speech-to-Text', '2026-06-17T19:02:15.073Z', '2026-06-16T14:00:00.000Z', 1620, 'minor'),
+    row('q42y5d4s41d9', 'Elevated errors when using Google Gemini models with Voice Agent', '2026-06-17T19:17:31.232Z', '2026-06-18T04:00:42.000Z', 601, 'minor'),
+    row('t2shc5vnp2jy', 'Voice Agent third-party provider Instability (Anthropic LLMs)', '2026-06-23T15:06:23.880Z', '2026-06-23T17:22:41.064Z', 137, 'minor'),
+    row('28p5w85q9q6c', '400 errors with PreRecorded STT ("REMOTE_CONTENT_ERROR" / "failed to return valid data") when passing a URL', '2026-06-23T20:38:10.408Z', '2026-06-17T19:47:56.000Z', 373, 'minor'),
+  ]
+  const june = (over: Record<string, unknown> = {}): PatchableArchive => ({ services: { deepgram: {
+    officialUptime: null, score: 43, incidents: 6, avgResolutionMin: 456, totalDowntimeMin: 2733, longestIncidentMin: 1620,
+    monthlyScore: 45, monthlyGrade: 'degrading', monthlyScoreConfidence: 'medium', incidentList: [...others, nova, isp], ...over,
+  } } })
+  const spec = ROW_REPLACEMENTS['2026-06-deepgram-stated-windows']
+  const window = monthWindow('2026-06')
+
+  it('gives both rows their stated window and changes only the downtime and average recovery', () => {
+    const archive = june()
+    const { changes, refusals } = planRowReplacement(archive, window, spec)
+    expect(refusals).toEqual([])
+    expect(changes[0].acceptedDrift).toBeUndefined()
+    expect(figureDiff(changes[0].before, changes[0].after)).toEqual(['totalDowntimeMin 2733→2953', 'avgResolutionMin 456→492'])
+    const { incidentList, ...figures } = JSON.parse(JSON.stringify(applyArchivePatch(archive, changes))).services.deepgram
+    const { incidentList: _, ...stored } = june().services!.deepgram
+    expect(figures).toEqual({ ...stored, totalDowntimeMin: 2953, avgResolutionMin: 492 })
+    expect(new Map(incidentList.map((e: MonthlyIncidentEntry) => [e.id, e]))).toEqual(new Map([
+      ...others.map((e) => [e.id, e] as const),
+      [nova.id, { ...nova, resolvedAt: '2026-06-18T16:00:00.000Z', durationMin: 180 }],
+      [isp.id, { ...isp, startedAt: '2026-06-24T01:10:00.000Z', resolvedAt: '2026-06-24T01:52:00.000Z', durationMin: 42 }],
+    ]))
+  })
+
+  it('moves the longest incident when a corrected row becomes the longest', () => {
+    const short = row('short', 'short', '2026-06-02T00:00:00.000Z', '2026-06-02T00:10:00.000Z', 10, 'minor')
+    const archive = june({ incidentList: [short, nova, isp], incidents: 3, totalDowntimeMin: 12, longestIncidentMin: 10, avgResolutionMin: 4 })
+    const { changes, refusals } = planRowReplacement(archive, window, spec)
+    expect(refusals).toEqual([])
+    expect(changes[0].after).toMatchObject({ totalDowntimeMin: 232, longestIncidentMin: 180, avgResolutionMin: 77 })
+  })
+
+  it.each([
+    ['totalDowntimeMin', 2732], ['longestIncidentMin', 1619], ['avgResolutionMin', 455], ['incidents', 7],
+  ])('refuses when the stored %s is not the row sum', (field, value) => {
+    const { changes, refusals } = planRowReplacement(june({ [field]: value }), window, spec)
+    expect(changes).toEqual([])
+    expect(refusals).toEqual([expect.stringContaining(`${field} ${value}→`)])
+  })
+
+  it.each([6, 5, null])('refuses a service archived with countedIncidents (%s)', (countedIncidents) => {
+    const { changes, refusals } = planRowReplacement(june({ countedIncidents }), window, spec)
+    expect(changes).toEqual([])
+    expect(refusals).toEqual([expect.stringContaining('countedIncidents')])
+  })
+
+  it('stores no downtime figures when the correction removes the only rows', () => {
+    const archive = june({ incidentList: [nova, isp], incidents: 2, totalDowntimeMin: 2, longestIncidentMin: 1, avgResolutionMin: 1 })
+    const { changes, refusals } = planRowReplacement(archive, window, { ...spec, add: [] })
+    expect(refusals).toEqual([])
+    expect(changes[0].after).toMatchObject({ incidents: 0, totalDowntimeMin: null, longestIncidentMin: null, avgResolutionMin: null })
+  })
+
+  it('refuses a figure that is not the row sum even when the service is named to accept drift', () => {
+    const { changes, refusals } = planRowReplacement(june({ totalDowntimeMin: 2732 }), window, spec, new Set(['deepgram']))
+    expect(changes).toEqual([])
+    expect(refusals).toEqual([expect.stringContaining('totalDowntimeMin 2732→2733')])
+  })
+
+  it('refuses a removed row that carries an impact level, which the Score reads', () => {
+    const { changes, refusals } = planRowReplacement(june({ incidentList: [...others, { ...nova, impact: 'minor' }, isp] }), window, spec)
+    expect(changes).toEqual([])
+    expect(refusals).toEqual([expect.stringContaining('qg53y7vm34nj has an impact level')])
+  })
+
+  it('refuses an added row that carries an impact level', () => {
+    const { changes, refusals } = planRowReplacement(june(), window, { ...spec, add: [spec.add[0], { ...spec.add[1], impact: 'major' }] })
+    expect(changes).toEqual([])
+    expect(refusals).toEqual([expect.stringContaining('2pb9mdjfsqth has an impact level')])
+  })
+})
