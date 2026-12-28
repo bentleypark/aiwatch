@@ -562,6 +562,17 @@ describe('#1735 — planSuppressionPatch', () => {
     expect(after.services!.kimi).toMatchObject({ officialUptime: 99.91, score: 69, grade: 'fair' })
   })
 
+  it('plans no month score for an archive that was built without one', () => {
+    const arch = archive()
+    for (const k of Object.keys(arch.services!.kimi)) if (k.startsWith('monthly')) delete arch.services!.kimi[k]
+    const { changes, refusals } = planSuppressionPatch(arch, SEPT, supp)
+    expect(refusals).toEqual([])
+    expect(changes[0].after).toMatchObject({ totalDowntimeMin: 23, monthlyScore: null, monthlyGrade: null, monthlyScoreConfidence: null })
+    const out = applyArchivePatch(arch, changes).services!.kimi
+    expect(storedFigures(out)).toMatchObject({ totalDowntimeMin: 23, monthlyScore: null })
+    expect(Object.keys(out).filter((k) => k.startsWith('monthly'))).toEqual([])
+  })
+
   it('an incident-scoped suppression drops that id wherever it is stored', () => {
     const { changes } = planSuppressionPatch(archive(), SEPT, [{ scope: 'incident', incId: 'o1' }])
     expect(changes.map((c) => [c.id, c.removed])).toEqual([['kimi', ['o1']]])
@@ -1177,6 +1188,8 @@ describe('#2217 — single-update rows given the window their one update states'
   })
   const cases: Array<[string, MonthlyIncidentEntry, string, string, number]> = [
     ['2026-09-assemblyai-stated-window', stored('qmqsf2bvtv42', 'Elevated turnaround times for async transcription', '2026-09-13T23:30:00.000Z', '2026-09-13T23:30:00.000Z', 0, null, true), '2026-09-13T23:30:00.000Z', '2026-09-13T23:37:00.000Z', 7],
+    ['2026-05-copilot-stated-window', stored('ykb44v068g8v', 'Incident with Copilot', '2026-05-19T05:30:00.000Z', '2026-05-19T05:30:00.000Z', 1, null, false), '2026-05-19T05:30:00.000Z', '2026-05-19T14:50:00.000Z', 560],
+    ['2026-07-assemblyai-stated-window', stored('sskcwdjjnt9v', 'Degraded streaming session creation for Universal Streaming English in us-west', '2026-07-07T15:00:00.000Z', '2026-07-07T15:00:00.000Z', 1, null, false), '2026-07-07T15:00:00.000Z', '2026-07-07T15:10:00.000Z', 10],
     ['2026-08-cerebras-stated-window', stored('sv05qtgc6m9w', 'Resolved', '2026-08-27T12:05:37.817Z', '2026-08-27T12:05:37.876Z', 1, 'minor', false), '2026-08-27T11:00:00.000Z', '2026-08-27T11:15:00.000Z', 15],
     ['2026-11-assemblyai-stated-window', stored('12vrf6ym227h', 'Increase in errors on new connects for Real-time STT sessions in the US region', '2026-11-20T15:30:00.000Z', '2026-11-20T15:30:00.000Z', 0, 'minor', true), '2026-11-20T15:35:00.000Z', '2026-11-20T16:15:00.000Z', 40],
     ['2026-11-claude-stated-window', stored('yl30wkjblcm6', 'Elevated errors for multiple models', '2026-11-25T05:32:26.193Z', '2026-11-25T05:32:26.264Z', 1, null, false), '2026-11-25T04:52:00.000Z', '2026-11-25T05:16:00.000Z', 24],
@@ -1194,6 +1207,34 @@ describe('#2217 — single-update rows given the window their one update states'
     expect(kept).not.toHaveProperty('startUnknown')
     expect(kept).not.toHaveProperty('zeroLengthRecord')
     expect(changes[0].after).toMatchObject({ incidents: 1, totalDowntimeMin: durationMin })
+  })
+
+  it('writes no month score into an archive that was built without one', () => {
+    const spec = ROW_REPLACEMENTS['2026-05-copilot-stated-window']
+    const row = stored('ykb44v068g8v', 'Incident with Copilot', '2026-05-19T05:30:00.000Z', '2026-05-19T05:30:00.000Z', 1, null, false)
+    const svc = { score: 92, grade: 'excellent', officialUptime: 99.92, incidents: 1, totalDowntimeMin: 1, longestIncidentMin: 1, avgResolutionMin: 1, incidentList: [row] }
+    const archive: PatchableArchive = { services: { copilot: svc } }
+    const { changes, refusals } = planRowReplacement(archive, monthWindow('2026-05'), spec, new Set(['copilot']))
+    expect(refusals).toEqual([])
+    expect(changes[0].acceptedDrift).toEqual(['countedIncidents null→1'])
+    expect(changes[0].after).toMatchObject({ totalDowntimeMin: 560, monthlyScore: null, monthlyGrade: null, monthlyScoreConfidence: null })
+    const out = applyArchivePatch(archive, changes).services!.copilot
+    expect(out).toMatchObject({ score: 92, grade: 'excellent', totalDowntimeMin: 560, longestIncidentMin: 560 })
+    expect(Object.keys(out).filter((k) => k.startsWith('monthly'))).toEqual([])
+  })
+
+  it('2026-08 gives both Deepgram rows their stated windows in one correction', () => {
+    const spec = ROW_REPLACEMENTS['2026-08-deepgram-stated-windows']
+    const api = stored('kp3y1k6jbzcy', '[Deepgram API] Elevated Streaming STT Error Rates', '2026-08-24T23:00:00.000Z', '2026-08-24T23:00:00.000Z', 1, null, false)
+    const eu = stored('ylpqs8187js3', '[Deepgram EU API] Flux-Multi STT Outage', '2026-08-25T07:00:00.000Z', '2026-08-25T07:00:00.000Z', 1, null, false)
+    const { window, archive } = specArchiveWith(spec, [api, eu])
+    const { changes, refusals } = planRowReplacement(archive, window, spec)
+    expect(refusals).toEqual([])
+    expect(new Map(changes[0].keptList.map((e) => [e.id, e]))).toEqual(new Map([
+      [api.id, { ...api, startedAt: '2026-08-24T23:18:00.000Z', resolvedAt: '2026-08-24T23:45:00.000Z', durationMin: 27 }],
+      [eu.id, { ...eu, startedAt: '2026-08-25T07:13:00.000Z', resolvedAt: '2026-08-25T09:00:00.000Z', durationMin: 107 }],
+    ]))
+    expect(changes[0].after).toMatchObject({ incidents: 2, totalDowntimeMin: 134, longestIncidentMin: 107 })
   })
 
   it('2026-10 drops the ElevenLabs "Test" incident and nothing else', () => {
