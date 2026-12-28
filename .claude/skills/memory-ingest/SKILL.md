@@ -49,7 +49,7 @@ persistent memory (MemPalace retired, #891). This skill is the **ingest** operat
    (#2006). It syncs this machine's `audit/<host>.jsonl` (#1844), runs the structural lint, and commits and
    pushes the whole bundle only when the lint passes.
 8. **Report** the files this ingest wrote or deleted, and the script's one-line result. On `lint-failed`, fix
-   the finding and run step 7 again; on `committed-local`, quote its detail: a `pull --rebase` conflict or a hand commit ahead blocks every later
+   the finding and run step 7 again; on `committed-local`, quote its detail: a conflict with the remote or a hand commit ahead blocks every later
    push until someone resolves it by hand.
 
 ## Relationship

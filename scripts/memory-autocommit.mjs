@@ -3,15 +3,29 @@
 // Run by the `SessionEnd` hook, the last step of `memory-ingest`, and a daily launchd job:
 //   node scripts/memory-autocommit.mjs --trigger session-end|ingest|daily
 import { spawnSync } from 'node:child_process'
-import { readFileSync, existsSync, mkdirSync, rmSync, statSync } from 'node:fs'
+import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync, statSync } from 'node:fs'
 import { join, dirname } from 'node:path'
+import { parseEnv } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import { resolveMemoryDir, pointerPathFor } from './lint-decision-graph.mjs'
 import { isMain } from './is-main.mjs'
 
 export const LOCK_STALE_MS = 10 * 60 * 1000
 export const MAX_FILES_IN_MESSAGE = 8
+export const ALERT_AFTER_MS = 20 * 60 * 60 * 1000
 const NETWORK_TIMEOUT_MS = 20_000
+export const CAUSES = {
+  busy: 'git 작업이 중간에 멈춰 있음. 직접 마무리하거나 취소해야 함',
+  conflict: '다른 Mac에서 올린 내용과 충돌. 직접 합쳐야 함',
+  'by-hand': '손으로 만든 커밋이 있음. 직접 올려야 함',
+  rewritten: '원격 기록이 고쳐 쓰임. 직접 맞춰야 함',
+  'lint-failed': '메모리 구조 검사 실패. 페이지를 고쳐야 함',
+  fetch: '원격에서 받기 실패',
+  push: '원격에 올리기 실패',
+  merge: '합치기 실패',
+  'commit-failed': '커밋 실패',
+  'no-upstream': '연결된 원격 브랜치가 없음',
+}
 const IN_PROGRESS_REFS = ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD']
 const IN_PROGRESS_PATHS = ['rebase-apply', 'rebase-merge', 'sequencer']
 
@@ -31,15 +45,15 @@ export function commitMessage(trigger, files, date) {
   return `auto(${trigger}): ${date} — ${files.length} file(s): ${shown}${more}`
 }
 
-export function gitRunner(dir) {
+export function gitRunner(dir, networkTimeoutMs = NETWORK_TIMEOUT_MS) {
   return (args, { network = false } = {}) => {
     const r = spawnSync('git', args, {
       cwd: dir,
       encoding: 'utf8',
       env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
-      timeout: network ? NETWORK_TIMEOUT_MS : undefined,
+      timeout: network ? networkTimeoutMs : undefined,
     })
-    return { ok: r.status === 0, out: `${r.stdout ?? ''}${r.stderr ?? ''}`.trimEnd() }
+    return { ok: r.status === 0, out: `${r.stdout ?? ''}${r.stderr ?? ''}${r.error?.message ?? ''}`.trimEnd() }
   }
 }
 
@@ -60,7 +74,7 @@ function acquireLock(lockDir, now) {
 }
 
 /**
- * Returns `{ status, detail }`; status is one of
+ * Returns `{ status, detail }`, plus `cause` on committed-local; status is one of
  * locked | busy | no-upstream | clean | lint-failed | commit-failed | committed-local | pushed.
  */
 export function autocommit({ dir, trigger, lint, auditSync, git = gitRunner(dir), now = Date.now(), date = new Date(now).toISOString().slice(0, 10) }) {
@@ -92,17 +106,54 @@ export function autocommit({ dir, trigger, lint, auditSync, git = gitRunner(dir)
     const ahead = git(['log', '--format=%s', '@{u}..HEAD'])
     if (!ahead.ok) return { status: 'no-upstream', detail: ahead.out }
     if (!ahead.out) return { status: 'clean', detail: '' }
+    const fetch = git(['fetch', '-q'], { network: true })
+    if (!fetch.ok) return { status: 'committed-local', cause: 'fetch', detail: `fetch: ${fetch.out}` }
+    const fork = git(['merge-base', '--fork-point', '@{u}', 'HEAD'])
+    if (fork.ok && !git(['merge-base', '--is-ancestor', fork.out, '@{u}']).ok) return { status: 'committed-local', cause: 'rewritten', detail: 'the remote history was rewritten, bring this clone over by hand' }
     const byHand = ahead.out.split('\n').filter((s) => !s.startsWith('auto('))
-    if (byHand.length) return { status: 'committed-local', detail: `hand commit(s) ahead, push them by hand: ${byHand.join(' | ')}` }
-    const pull = git(['pull', '--rebase', '-q'], { network: true })
-    if (!pull.ok) {
-      git(['rebase', '--abort'])
-      return { status: 'committed-local', detail: `pull --rebase: ${pull.out}` }
+    if (byHand.length) return { status: 'committed-local', cause: 'by-hand', detail: `hand commit(s) ahead, push them by hand: ${byHand.join(' | ')}` }
+    const trial = git(['merge-tree', '--write-tree', '--name-only', '--no-messages', 'HEAD', '@{u}'])
+    if (!trial.ok) return { status: 'committed-local', cause: 'conflict', detail: `conflict with the remote, merge by hand: ${trial.out.split('\n').slice(1).join(', ') || trial.out}` }
+    const merge = git(['merge', '-q', '-m', `auto(${trigger}): ${date} — merge the remote`, '@{u}'])
+    if (!merge.ok) {
+      const undo = git(['merge', '--abort'])
+      return { status: 'committed-local', cause: 'merge', detail: `merge: ${merge.out}${undo.ok ? '' : ` | merge --abort: ${undo.out}`}` }
     }
     const push = git(['push', '-q'], { network: true })
-    if (!push.ok) return { status: 'committed-local', detail: `push: ${push.out}` }
+    if (!push.ok) return { status: 'committed-local', cause: 'push', detail: `push: ${push.out}` }
     return { status: 'pushed', detail: files.length ? `${files.length} file(s)` : 'earlier local commit(s)' }
   }
+}
+
+/** Pure. */
+export function failureMessage(since, { status, cause = status }) {
+  return `**AIWatch memory:** ${new Date(since).toLocaleDateString('sv')}부터 동기화되지 않았습니다. 원인: ${CAUSES[cause] ?? cause}. 로그: \`~/Library/Logs/memory-autocommit.log\``
+}
+
+/** Remembers since when syncing has failed; the daily run notifies once that is ALERT_AFTER_MS old. */
+export function trackFailure({ dir, trigger, result, notify, now = Date.now() }) {
+  const file = join(dir, '.git', 'autocommit-failing-since')
+  if (result.status === 'locked') return
+  if (result.status === 'clean' || result.status === 'pushed') return rmSync(file, { force: true })
+  const since = existsSync(file) ? Number(readFileSync(file, 'utf8')) : NaN
+  if (!(since > 0)) return writeFileSync(file, String(now))
+  if (trigger === 'daily' && now - since >= ALERT_AFTER_MS) {
+    return notify(failureMessage(since, result))
+  }
+}
+
+/** Rejects with a message that never carries the webhook address. */
+async function notifyDiscord(text) {
+  const vars = join(dirname(fileURLToPath(import.meta.url)), '..', 'worker', '.dev.vars')
+  const webhook = process.env.DISCORD_WEBHOOK_URL ?? (existsSync(vars) ? parseEnv(readFileSync(vars, 'utf8')).DISCORD_WEBHOOK_URL : '')
+  if (!webhook) throw new Error('DISCORD_WEBHOOK_URL is not set in worker/.dev.vars')
+  const res = await fetch(webhook, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ content: text, allowed_mentions: { parse: [] } }),
+    signal: AbortSignal.timeout(NETWORK_TIMEOUT_MS),
+  }).catch((e) => { throw new Error(e.cause?.code ?? e.name) })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
 }
 
 function runNode(script, dir) {
@@ -127,5 +178,10 @@ if (isMain(import.meta.url)) {
     auditSync: () => runNode(join(here, 'hook-audit-sync.mjs'), dir),
   })
   console.error(`memory-autocommit (${trigger}): ${r.status}${r.detail ? ` — ${r.detail.split('\n').slice(-3).join(' | ')}` : ''}`)
+  try {
+    await trackFailure({ dir, trigger, result: r, notify: notifyDiscord })
+  } catch (e) {
+    console.error(`memory-autocommit: Discord notification failed: ${e.message}`)
+  }
   process.exit(r.status === 'clean' || r.status === 'pushed' || r.status === 'locked' ? 0 : 1)
 }
