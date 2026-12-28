@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
-  extractKoJs, extractI18nKo, sliceKoBlock, extractJsxText, extractEdgeInlineKo, sliceElementInner,
+  extractKoJs, extractI18nKo, sliceKoBlock, extractJsxText,
   findLeaks, findTermDrift, scanAll, SURFACES,
 } from './lint-korean-copy.mjs'
 import { LEAK_ALLOW, LEAK_PATTERNS } from './korean-copy-glossary.mjs'
@@ -154,59 +154,13 @@ test('the real copy surface scans clean (0 leaks, 0 drift) — pins the shipped 
   assert.deepEqual(leaks.filter((l) => l.fatal), [])
 })
 
-test('every EXTRACTOR yields >0 strings — no half of a surface is scanned vacuously', () => {
-  // The #1094 review's core finding: AnalysisModal was listed as covered but its extractor returned
-  // [], so a leak there passed the gate silently. Coverage is per (file, extractor) precisely because
-  // a per-SURFACE count hides half a surface dying: zeroing the methodology i18n map still leaves 118
-  // inline strings, a comfortably non-zero total, while a leak planted in the map goes unreported.
+test('every EXTRACTOR yields >0 strings — no surface is scanned vacuously', () => {
+  // A surface listed as covered whose extractor returns [] lets a leak there pass the gate silently (#1094).
   const { coverage } = scanAll()
-  assert.ok(coverage.length > SURFACES.length, 'the Edge templates must report their two extractors separately')
+  assert.equal(coverage.length, SURFACES.length)
   for (const { file, extractor, count } of coverage) {
     assert.ok(count > 0, `${file} (${extractor}) extracted 0 strings — scanned vacuously (a leak here would pass)`)
   }
-})
-
-// ── Edge-template inline HTML (the SSR default paint) ──
-
-test('extractEdgeInlineKo reads the inline default, not just the i18n map', () => {
-  const src = `<a class="nav-cta" data-i18n="nav.cta" data-ga="x">대시보드 열기 →</a>`
-  const got = extractEdgeInlineKo(src, 'intro')
-  assert.deepEqual(got.map((s) => s.text), ['대시보드 열기 →'])
-  assert.equal(got[0].ctx, 'intro.inline.nav.cta')
-})
-
-test('extractEdgeInlineKo captures a nested element WHOLE, not truncated at the first inner tag', () => {
-  // The naive `>([^<]*)<` form stops at `<strong>`, so a leak in the tail would never be scanned.
-  const src = `<div data-i18n="s.b">앞부분 <strong>강조</strong> #4242 뒷부분</div>`
-  const [v] = extractEdgeInlineKo(src, 'methodology')
-  assert.ok(v.text.includes('뒷부분'), 'tail after the nested tag must survive')
-  assert.equal(findLeaks(v.text)[0]?.token, '#4242')
-})
-
-test('extractEdgeInlineKo ignores script blocks — only data-i18n elements are read', () => {
-  // Anchoring on data-i18n is what keeps the template's client-side JS (identifiers that read as
-  // leaks) out of the scan. Widening to every `>…<` run would pull it in.
-  const src = `<script>const svcStatus = { koLabel: '상태 값' }</script><p data-i18n="a">진짜 카피</p>`
-  assert.deepEqual(extractEdgeInlineKo(src, 'intro').map((s) => s.text), ['진짜 카피'])
-})
-
-test('sliceElementInner returns null on an unclosed element instead of swallowing the file', () => {
-  assert.equal(sliceElementInner('<div data-i18n="a">열린 채로 끝', 'div', 19), null)
-})
-
-test('the real Edge templates contribute inline strings, not only map strings', () => {
-  // The concrete reason this extractor exists: on _intro the inline defaults DIVERGE from the map
-  // (nav.cta inline `대시보드 열기 →` vs map `장애 확인하기 →`), so scanning the map alone left the
-  // SSR default paint — what a crawler and a no-JS reader see — unguarded.
-  const intro = readFileSync(join(REPO, 'api/_intro/html-template.ts'), 'utf8')
-  const inline = extractEdgeInlineKo(intro, 'intro')
-  const map = extractI18nKo(intro, 'intro')
-  assert.ok(inline.length > 0, 'no inline copy extracted from _intro')
-  const mapTexts = new Set(map.map((s) => s.text))
-  assert.ok(
-    inline.some((s) => !mapTexts.has(s.text)),
-    'every inline string equalled a map string — if that is now true, the union is redundant and this test should be re-derived, not deleted',
-  )
 })
 
 // ── Wiring: scanAll must actually route each surface's copy THROUGH the rules ──
@@ -219,9 +173,6 @@ test('the real Edge templates contribute inline strings, not only map strings', 
 // One blob satisfies every extractor shape at once — a ko.js `'key': '값'` pair, an
 // `i18n = { ko: {…} }` block, and a JSX text node — so the fake reader poisons all SURFACES without
 // restating their filenames here (a list that would silently drift out of sync with the module).
-// Every extractor must find something in it, including the Edge templates' SECOND extractor (the
-// inline `data-i18n` HTML) — an extractor yielding 0 is now an instrument failure, so a fixture that
-// only fed three of the four shapes would trip the vacuity guard instead of testing the rules.
 const poison = (copy) => `
   'nav.poison': '${copy}',
   const i18n = { ko: { 'p.a': '${copy}' }, en: { 'p.a': 'clean' } }
@@ -244,23 +195,6 @@ test('scanAll routes every surface through the DRIFT rule (wiring, not just the 
     const hit = drifts.find((d) => d.file === file && d.variant === '이용자')
     assert.ok(hit, `${file}: planted drift was not reported — extractor→findTermDrift wiring is dead`)
     assert.equal(hit.canonical, '사용자')
-  }
-})
-
-test('scanAll wires the INLINE extractor into the Edge surfaces, not just the i18n map', () => {
-  // Mutation-checked: dropping `extractEdgeInlineKo` from the SURFACES entry left every other test
-  // green, because the inline tests above call the extractor directly. Poison ONLY the inline HTML —
-  // the map stays clean — so the finding can only come from the inline path being wired in.
-  const inlineOnlyPoison = `
-    <p data-i18n="s.a">인라인 기본값 #4242</p>
-    const i18n = { ko: { 's.a': '깨끗한 맵 값' }, en: { 's.a': 'clean' } }
-  `
-  const { leaks } = scanAll(() => inlineOnlyPoison)
-  for (const file of ['api/_methodology/html-template.ts', 'api/_intro/html-template.ts']) {
-    assert.ok(
-      leaks.some((l) => l.file === file && l.token === '#4242' && l.ctx.includes('.inline.')),
-      `${file}: inline-only leak not reported — extractEdgeInlineKo is not wired into SURFACES`,
-    )
   }
 })
 

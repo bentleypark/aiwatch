@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { parseAwsRssIncidentsResult, parseAwsHealthEventsResult, parseAwsRegionHealth, decodeAwsHealthJson, awsHealthImpact, deriveAwsStatus } from '../aws'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { mergeSameIdIncidents, parseAwsRssIncidentsResult, parseAwsHealthEventsResult, parseAwsRegionHealth, decodeAwsHealthJson, awsHealthImpact, deriveAwsStatus } from '../aws'
 
 /** Encode a string to an ArrayBuffer in the given encoding with a BOM, to exercise decodeAwsHealthJson
  *  the way the live AWS endpoint serves it (utf-16 + BOM). */
@@ -171,7 +173,7 @@ describe('parseAwsRssIncidents', () => {
       </item>`
     const result = okIncidents(xml)
     expect(result).toHaveLength(1)
-    expect(result[0].id).toBe('arn:aws:health:us-east-1::event/BEDROCK/issue/abc123')
+    expect(result[0].id).toBe(`aws-${Date.parse('2026-03-24T14:00:00Z')}`)
     expect(result[0].title).toBe('Increased API Error Rates')
     expect(result[0].status).toBe('investigating')
     expect(result[0].impact).toBe('major')
@@ -291,19 +293,7 @@ describe('parseAwsRssIncidents', () => {
       </item>`
     const result = okIncidents(xml)
     expect(result).toHaveLength(1)
-    expect(result[0].id).toBe('good-guid')
-  })
-
-  it('generates fallback ID when guid is missing', () => {
-    const xml = `
-      <item>
-        <title>Some issue</title>
-        <pubDate>Mon, 24 Mar 2026 14:00:00 GMT</pubDate>
-        <description>No guid here.</description>
-      </item>`
-    const result = okIncidents(xml)
-    expect(result).toHaveLength(1)
-    expect(result[0].id).toMatch(/^aws-\d+$/)
+    expect(result[0].title).toBe('Readable sibling')
   })
 
   it('parses well past 20 entries — the publish cap is the CALLER\'s, not the parser\'s (#1212)', () => {
@@ -766,5 +756,74 @@ describe('parseAwsRegionHealth (#574)', () => {
     // again. Do not wire one up: see supply-chain.test.ts › 'global AWS events (deliberately do NOT correlate)'.
     const out = parseAwsRegionHealth([ev({ region: 'global', service: 'ROUTE53', typeCode: 'AWS_ROUTE53_OPERATIONAL_ISSUE' })])
     expect(Object.keys(out)).toEqual(['global'])
+  })
+})
+
+describe('Azure RSS — one event, one incident id (#1664)', () => {
+  // The three titles one Azure event (Tracking ID 7QL5-Z50, 2026-09-29) was published under. Each
+  // carried a slug of its own title as its guid, and all three the same pubDate.
+  const SEPT_TITLES = [
+    'Azure OpenAI and Foundry agent Service intermittent request failures and increased latency',
+    'Intermittent request failures and increased latency across Azure OpenAI, Azure AI Foundry, and Cognitive Services',
+    'Observing improvements - Intermittent request failures and increased latency across Azure OpenAI, Azure AI Foundry, and Cognitive Services',
+  ]
+  const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+  const azureItem = (title: string, pubDate = 'Tue, 29 Sep 2026 10:00:00 Z') => `
+    <item>
+      <guid
+        isPermaLink="false">${slug(title)}</guid>
+      <link>https://azurestatusprodncus.azurewebsites.net/en-us/status/</link>
+      <category>Azure OpenAI Service</category>
+      <title>${title}</title>
+      <description>&lt;p&gt;Update.&lt;/p&gt;</description>
+      <pubDate>${pubDate}</pubDate>
+    </item>`
+
+  it('a retitled item keeps the incident id across polls', () => {
+    const ids = SEPT_TITLES.map((t) => okIncidents(azureItem(t))[0].id)
+    expect(new Set(ids).size).toBe(1)
+  })
+
+  it('items with different pubDates stay different incidents', () => {
+    const a = okIncidents(azureItem(SEPT_TITLES[0]))[0].id
+    const b = okIncidents(azureItem(SEPT_TITLES[0], 'Tue, 29 Sep 2026 11:00:00 Z'))[0].id
+    expect(a).not.toBe(b)
+  })
+
+  it('parses the archived live feed (2026-07-23)', () => {
+    const xml = readFileSync(resolve(__dirname, 'fixtures/azure-rss-2026-07-23.xml'), 'utf8')
+    const r = parseAwsRssIncidentsResult(xml)
+    expect(r.ok).toBe(true)
+    const incidents = r.ok ? r.incidents : []
+    expect(incidents).toHaveLength(1)
+    expect(incidents[0].title).toContain('Issues connecting to resources in West US')
+    expect(incidents[0].startedAt).toBe('2026-07-23T16:29:09.000Z')
+    expect(incidents[0].id).toBe(`aws-${Date.parse('2026-07-23T16:29:09Z')}`)
+  })
+})
+
+describe('mergeSameIdIncidents (#1664)', () => {
+  const inc = (id: string, title: string, text: string) => ({
+    id, title, status: 'investigating' as const, impact: null, startedAt: '2026-09-29T10:00:00.000Z',
+    resolvedAt: null, duration: null, timeline: [{ stage: 'investigating' as const, text, at: '2026-09-29T10:00:00.000Z' }],
+  })
+
+  it('collapses items sharing an id into the first, keeping every timeline entry', () => {
+    const out = mergeSameIdIncidents([inc('aws-1', 'newest', 'b'), inc('aws-1', 'older', 'a'), inc('aws-2', 'other', 'c')])
+    expect(out.map((i) => i.id)).toEqual(['aws-1', 'aws-2'])
+    expect(out[0].title).toBe('newest')
+    expect(out[0].timeline.map((e) => e.text)).toEqual(['b', 'a'])
+  })
+
+  it('keeps the worst impact of the merged items, whichever comes first', () => {
+    const at = (id: string, impact: 'minor' | 'major' | 'critical' | null) => ({ ...inc(id, id, id), impact })
+    expect(mergeSameIdIncidents([at('aws-1', null), at('aws-1', 'major')])[0].impact).toBe('major')
+    expect(mergeSameIdIncidents([at('aws-1', 'major'), at('aws-1', 'critical')])[0].impact).toBe('critical')
+    expect(mergeSameIdIncidents([at('aws-1', 'critical'), at('aws-1', 'minor')])[0].impact).toBe('critical')
+  })
+
+  it('does not repeat an identical timeline entry', () => {
+    const out = mergeSameIdIncidents([inc('aws-1', 't', 'same'), inc('aws-1', 't', 'same')])
+    expect(out[0].timeline).toHaveLength(1)
   })
 })

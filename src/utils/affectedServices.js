@@ -1,6 +1,8 @@
 // #1959 — the Overview "Affected now" block: affected services ordered by incident start, grouped
-// by shared incident id.
+// by shared incident.
 import { displayStatusOf, isDisplayAffected, groupWorstStatus } from './statusDisplay.js'
+import { getGroupedFallbacksExcludingRegionSwitchable } from './constants.js'
+import { eventKeyOf } from './liveIncidentRows.js'
 
 const STATUS_PRIORITY = { down: 0, degraded: 1, partial: 2, operational: 3, unknown: 4 }
 
@@ -42,9 +44,13 @@ export function isEntryExpandable(entry) {
   return (entry?.incident?.timeline ?? []).length > 0
 }
 
+export function hasPopoverApi(proto = globalThis.HTMLElement?.prototype) {
+  return !!proto && Object.hasOwn(proto, 'popover') && typeof proto.hidePopover === 'function'
+}
+
 /**
- * One entry per incident id that an affected service is listed under, plus one entry per affected
- * service with no usable incident.
+ * One entry per incident that an affected service is listed under, plus one entry per affected
+ * service with no usable incident. An operational service listed under the same incident joins its entry (#2209).
  *
  * Entries with an incident come first, newest start first; the rest follow in `issueSort` order.
  *
@@ -52,14 +58,42 @@ export function isEntryExpandable(entry) {
  * @returns {{ key: string, incident: object|null, status: string, members: object[] }[]}
  */
 export function buildAffectedEntries(services) {
+  const affectedEvents = affectedEventKeys(services)
+  return groupIntoEntries((services ?? []).filter((s) => isDisplayAffected(s) || joinsAffected(s, affectedEvents)))
+}
+
+/** #2184 — the fallback groups for one entry, from its own members. */
+export function entryFallbackGroups(entry, services) {
+  return getGroupedFallbacksExcludingRegionSwitchable(entry.members.filter(isDisplayAffected), services)
+}
+
+/** #2082 — the operational services that still carry a dated open incident no affected entry lists, in the
+ *  same entry shape. */
+export function buildOpenIncidentEntries(services) {
+  const affectedEvents = affectedEventKeys(services)
+  return groupIntoEntries((services ?? []).filter((s) => s.status === 'operational' && anchorIncidentOf(s) && !joinsAffected(s, affectedEvents)))
+}
+
+function affectedEventKeys(services) {
+  return new Set((services ?? []).filter(isDisplayAffected).map(anchorIncidentOf).filter(Boolean).map(eventKeyOf))
+}
+
+function joinsAffected(service, affectedEvents) {
+  const anchor = service.status === 'operational' ? anchorIncidentOf(service) : null
+  return !!anchor && affectedEvents.has(eventKeyOf(anchor))
+}
+
+function groupIntoEntries(list) {
   const byIncident = new Map()
   const undated = []
-  for (const svc of (services ?? []).filter(isDisplayAffected)) {
+  for (const svc of list) {
     const anchor = anchorIncidentOf(svc)
     if (!anchor) { undated.push(svc); continue }
-    const entry = byIncident.get(anchor.id)
-    if (entry) entry.members.push(svc)
-    else byIncident.set(anchor.id, { key: `incident:${anchor.id}`, incident: anchor, members: [svc] })
+    const entry = byIncident.get(eventKeyOf(anchor))
+    if (entry) {
+      entry.members.push(svc)
+      if (entry.incident.status === 'monitoring' && anchor.status !== 'monitoring') entry.incident = anchor
+    } else byIncident.set(eventKeyOf(anchor), { key: `incident:${anchor.id}`, incident: anchor, members: [svc] })
   }
   const dated = [...byIncident.values()].map((e) => {
     const members = e.members.sort(issueSort)

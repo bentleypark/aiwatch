@@ -23,6 +23,14 @@ test.describe('Incidents filtering', () => {
     expect(hasRows + hasCards).toBeGreaterThanOrEqual(0)
   })
 
+  test('service filter lists services in category order', async ({ page }) => {
+    const values = await page.locator('main select').first().locator('option').evaluateAll((opts) => opts.map((o) => o.value))
+    const at = (id) => values.indexOf(id)
+    const order = ['claude', 'claudecode', 'elevenlabs', 'lovable', 'chatgpt']
+    for (const id of order) expect(at(id), `${id} is listed`).toBeGreaterThan(0)
+    expect(order.map(at)).toEqual([...order.map(at)].sort((a, b) => a - b))
+  })
+
   test('status filter shows only matching incidents', async ({ page }) => {
     const main = page.locator('main')
     const selects = main.locator('select')

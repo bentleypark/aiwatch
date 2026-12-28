@@ -52,9 +52,6 @@ describe('regionStatusOf — null guards', () => {
   })
 
   test('returns result for always-show services even without incidents (bedrock / azureopenai)', () => {
-    // Bedrock + Azure OpenAI render the card unconditionally so users can confirm
-    // "regions look healthy" at a glance — without this, an operational state is
-    // indistinguishable from "no region data".
     const bedrock = regionStatusOf({ id: 'bedrock', incidents: [] })
     expect(bedrock).not.toBeNull()
     expect(bedrock.allDown).toBe(false)
@@ -185,76 +182,77 @@ describe('regionStatusOf — region matching via componentNames (Bedrock / Azure
   })
 })
 
-describe('regionStatusOf — global-incident fallback', () => {
-  test('marks all regions as incident when title has no region match', () => {
+describe('regionStatusOf — an incident naming no tracked region marks no region (#2114)', () => {
+  test.each([['degraded'], ['down'], ['operational'], [undefined]])(
+    'service status %s, region-less incident → null',
+    (status) => {
+      const result = regionStatusOf({
+        id: 'pinecone',
+        status,
+        incidents: [{ id: 'p1', status: 'investigating', title: 'API authentication broken' }],
+      })
+      expect(result).toBeNull()
+    },
+  )
+
+  test('Pinecone incident in an untracked region (AWS ap-southeast-1) → null', () => {
     const result = regionStatusOf({
       id: 'pinecone',
-      incidents: [{ id: 'p1', status: 'investigating', title: 'API authentication broken' }],
-    })
-    expect(result.hasRegionSpecific).toBe(false)
-    expect(result.hasGlobalIncident).toBe(true)
-    expect(result.allDown).toBe(true)
-    expect(result.recommendedRegion).toBeNull()
-    expect(result.regions.every((r) => r.status === 'incident')).toBe(true)
-  })
-
-  test('global-incident type is taken from the first ongoing incident', () => {
-    const result = regionStatusOf({
-      id: 'pinecone',
-      incidents: [
-        { id: 'p1', status: 'investigating', title: 'Service outage in progress' },
-        { id: 'p2', status: 'investigating', title: 'Latency degradation' },
-      ],
-    })
-    expect(result.regions.every((r) => r.type === 'down')).toBe(true)
-  })
-
-  test('operational service with region-less incident does NOT trigger global fallback (#1149)', () => {
-    const result = regionStatusOf({
-      id: 'openai',
-      status: 'operational',
-      incidents: [{ id: 'o1', status: 'investigating', title: 'Elevated error rates' }],
+      status: 'degraded',
+      incidents: [{ id: 'p1', status: 'investigating', title: '[Serverless][AWS][ap-southeast-1] 5xx errors' }],
     })
     expect(result).toBeNull()
+  })
 
-    const degradedResult = regionStatusOf({
-      id: 'openai',
+  test('untracked-region incident plus a tracked one → only the tracked region marked', () => {
+    const result = regionStatusOf({
+      id: 'pinecone',
       status: 'degraded',
-      incidents: [{ id: 'o1', status: 'investigating', title: 'Elevated error rates' }],
+      incidents: [
+        { id: 'p1', status: 'investigating', title: '[Serverless][AWS][ap-southeast-1] 5xx errors' },
+        { id: 'p2', status: 'investigating', title: '[Serverless][AWS][eu-west-1] 5xx errors' },
+      ],
     })
-    expect(degradedResult).not.toBeNull()
-    expect(degradedResult.allDown).toBe(true)
-    expect(degradedResult.regions.every((r) => r.status === 'incident')).toBe(true)
+    expect(result.incidentRegions.map((r) => r.key)).toEqual(['AWS eu-west-1'])
+    expect(result.allDown).toBe(false)
+    expect(result.hasGlobalIncident).toBe(true)
+  })
+
+  test('always-show bedrock with only an unmatched incident → null', () => {
+    const result = regionStatusOf({
+      id: 'bedrock',
+      status: 'degraded',
+      incidents: [{ id: 'b1', status: 'investigating', title: 'Model access issue', componentNames: ['ap-south-1'] }],
+    })
+    expect(result).toBeNull()
+  })
+
+  test('always-show bedrock with no incident → all-OK list', () => {
+    const result = regionStatusOf({ id: 'bedrock', status: 'operational', incidents: [] })
+    expect(result.regions.every((r) => r.status === 'ok')).toBe(true)
+    expect(result.allDown).toBe(false)
+  })
+
+  test.each([
+    ['openai', 'Elevated error rates in the Agents API'],
+    ['xai', '[API (us-east-1.api.x.ai)] Elevated error rate'],
+  ])('%s has no region map', (id, title) => {
+    expect(SERVICE_REGIONS[id]).toBeUndefined()
+    expect(regionStatusOf({ id, status: 'degraded', incidents: [{ id: 'o1', status: 'investigating', title }] })).toBeNull()
   })
 })
 
 describe('regionStatusOf — region-aware but not region-switchable (#973)', () => {
-  test('openai: per-region status still resolves, but no region is recommended', () => {
-    // OpenAI names regions in incident text yet exposes no selectable region endpoint. Showing
-    // "which region is down" is useful; telling the reader to switch to another is not actionable.
-    const result = regionStatusOf({
-      id: 'openai',
+  test('a region-aware service outside REGION_SWITCHABLE gets no recommendation', () => {
+    const service = {
+      id: 'not-switchable',
       status: 'degraded',
-      incidents: [{ id: 'r1', status: 'investigating', title: 'Elevated errors in us-east-1' }],
-    })
-    expect(result).not.toBeNull()
-    expect(result.hasRegionSpecific).toBe(true)
-    expect(result.regions.find((r) => r.key === 'us-east-1').status).toBe('incident')
-    expect(result.okRegions.map((r) => r.key)).toEqual(['us-west-2', 'eu-central-1'])
-    // The recommendation — and with it every surface that guards on it — goes quiet.
-    expect(result.recommendedRegion).toBeNull()
-    expect(result.docsUrl).toBeUndefined()
-  })
-
-  test('openai is excluded from region-switch recommendations, so it keeps its cross-service fallback', () => {
-    // hasRegionSwitch drives getGroupedFallbacksExcludingRegionSwitchable (#641): a service with
-    // no executable region switch must NOT be filtered out of the cross-service fallback list.
-    const openai = {
-      id: 'openai',
-      status: 'degraded',
-      incidents: [{ id: 'r1', status: 'investigating', title: 'Elevated errors in us-east-1' }],
+      incidents: [{ id: 'r1', status: 'investigating', title: 'Elevated errors in r1' }],
     }
-    expect(hasRegionSwitch(openai)).toBe(false)
+    const result = regionStatusOf(service, { regions: [{ key: 'r1', label: 'R1' }, { key: 'r2', label: 'R2' }] })
+    expect(result.incidentRegions.map((r) => r.key)).toEqual(['r1'])
+    expect(result.okRegions.map((r) => r.key)).toEqual(['r2'])
+    expect(result.recommendedRegion).toBeNull()
   })
 
   test('pinecone (switchable) still recommends the next healthy region', () => {
@@ -274,56 +272,6 @@ describe('regionStatusOf — region-aware but not region-switchable (#973)', () 
       expect(REGION_SWITCHABLE.has(id), `${id} has a docs link but is not switchable`).toBe(true)
       expect(SERVICE_REGIONS[id], `${id} has a docs link but no region map`).toBeDefined()
     }
-  })
-})
-
-describe('regionStatusOf — FedRAMP excluded from region computation (#693)', () => {
-  test('openai with ONLY a FedRAMP incident → null (no card, not all-regions-down)', () => {
-    // The region-less FedRAMP title would otherwise trip the global fallback and paint
-    // all 3 commercial regions down. Excluded → no ongoing incident → card hidden (openai
-    // is not an always-show service), matching the pre-#693 behavior.
-    const result = regionStatusOf({
-      id: 'openai',
-      status: 'degraded',
-      incidents: [
-        { id: 'fr1', status: 'investigating', title: 'FedRAMP workspaces and API orgs have degraded performance' },
-      ],
-    })
-    expect(result).toBeNull()
-  })
-
-  test('FedRAMP ignored but a separate us-east-1 incident still marks only that region', () => {
-    const result = regionStatusOf({
-      id: 'openai',
-      status: 'degraded',
-      incidents: [
-        { id: 'fr1', status: 'investigating', title: 'FedRAMP workspaces and API orgs have degraded performance' },
-        { id: 'r1', status: 'investigating', title: 'Elevated errors in us-east-1' },
-      ],
-    })
-    expect(result.allDown).toBe(false)
-    expect(result.hasGlobalIncident).toBe(false) // FedRAMP no longer counts as a global incident
-    expect(result.ongoingCount).toBe(1) // FedRAMP filtered out
-    const east = result.regions.find((r) => r.key === 'us-east-1')
-    const west = result.regions.find((r) => r.key === 'us-west-2')
-    expect(east.status).toBe('incident')
-    expect(west.status).toBe('ok')
-  })
-
-  test('a FedRAMP incident that ALSO names a real region is NOT dropped (only that region marked)', () => {
-    // The exclusion is gated on "no tracked region mentioned" — a co-mentioned region survives.
-    const result = regionStatusOf({
-      id: 'openai',
-      status: 'degraded',
-      incidents: [
-        { id: 'fr2', status: 'investigating', title: 'Elevated errors in us-east-1 and FedRAMP workspaces' },
-      ],
-    })
-    expect(result).not.toBeNull()
-    expect(result.ongoingCount).toBe(1) // kept — it names us-east-1
-    expect(result.allDown).toBe(false)
-    expect(result.regions.find((r) => r.key === 'us-east-1').status).toBe('incident')
-    expect(result.regions.find((r) => r.key === 'us-west-2').status).toBe('ok')
   })
 })
 
@@ -390,18 +338,17 @@ describe('regionStatusOf — incident filtering', () => {
   })
 
   test('skips aistudio:-prefixed incidents (Gemini direct API has no region breakdown)', () => {
-    // worker/src/services.ts merges Vertex (gcloud) + AI Studio feeds for Gemini;
-    // AI Studio entries get an aistudio: prefix and represent the global direct
-    // API surface. Including them in region status would over-warn — the gcloud
-    // entries are the only ones with region info.
     const result = regionStatusOf({
       id: 'gemini',
+      status: 'degraded',
       incidents: [
-        { id: 'aistudio:global-1', status: 'investigating', title: 'Gemini API issue' },
+        { id: 'v1', status: 'investigating', title: 'Vertex outage in us-central1' },
+        { id: 'aistudio:a1', status: 'investigating', title: 'Gemini API issue' },
       ],
     })
-    // All aistudio incidents filtered → ongoingCount===0; no always-show for gemini
-    expect(result).toBeNull()
+    expect(result.incidentRegions.map((r) => r.key)).toEqual(['us-central1'])
+    expect(result.hasGlobalIncident).toBe(false)
+    expect(result.ongoingCount).toBe(1)
   })
 
   test('does not crash on incidents with missing / malformed fields', () => {
@@ -438,22 +385,9 @@ describe('regionStatusOf — docsUrl pass-through', () => {
     // bedrock has a docsUrl in the map; if it didn't, this would be undefined.
     // Sanity-check with a hypothetical service via regionDefs override.
     const result = regionStatusOf(
-      { id: 'fake-service', incidents: [{ id: 'x', status: 'investigating', title: 'foo' }] },
+      { id: 'fake-service', incidents: [{ id: 'x', status: 'investigating', title: 'foo in r1' }] },
       { regions: [{ key: 'r1', label: 'R1' }] },
     )
-    expect(result.docsUrl).toBeUndefined()
-  })
-
-  test('xai has NO docsUrl — xAI removed its regions doc page (#560)', () => {
-    // xai IS region-aware (SERVICE_REGIONS.xai us-east-1/eu-west-1), so a region incident
-    // yields a result — but its docs page (docs.x.ai/docs/regions) 404s and was removed with
-    // no live replacement, so the "learn more" link must be absent. Pre-fix this returned the
-    // dead URL; this test fails if anyone re-adds a (likely still-dead) REGION_DOCS_URL.xai.
-    const result = regionStatusOf({
-      id: 'xai',
-      incidents: [{ id: 'x1', status: 'investigating', title: 'Elevated errors in eu-west-1' }],
-    })
-    expect(result).not.toBeNull()
     expect(result.docsUrl).toBeUndefined()
   })
 })
@@ -478,5 +412,36 @@ describe('SERVICE_REGIONS — invariants', () => {
       const unique = new Set(keys)
       expect(unique.size, `${svcId} has duplicate region keys: ${keys}`).toBe(keys.length)
     }
+  })
+})
+
+describe('Pinecone bracket-form title (#2085)', () => {
+  const run = (title, componentNames) =>
+    regionStatusOf({ id: 'pinecone', status: 'degraded', incidents: [{ id: 'p1', status: 'investigating', title, componentNames }] })
+  const affectedKeys = (r) => r.incidentRegions.map((x) => x.key)
+
+  test.each([
+    ['[SERVERLESS][GCP][us-central1] Newly created indexes failing to initialize', ['Index Management']],
+    ['[Serverless][GCP][us-central1] Partial control plane unavailability for some users', undefined],
+  ])('%s → only GCP us-central1, another region recommended', (title, comps) => {
+    const r = run(title, comps)
+    expect(r.hasRegionSpecific).toBe(true)
+    expect(affectedKeys(r)).toEqual(['GCP us-central1'])
+    expect(r.recommendedRegion.key).toBe('AWS us-east-1')
+  })
+
+  test.each([
+    ['[GCP][us-central1][europe-west4] Errors on some read operations', ['GCP us-central1', 'GCP europe-west4']],
+    ['[AWS][us-east-1][us-west-2] 5xx errors', ['AWS us-east-1', 'AWS us-west-2']],
+  ])('every region listed after the cloud is affected: %s', (title, keys) => {
+    const r = run(title)
+    expect(affectedKeys(r)).toEqual(keys)
+    expect(keys).not.toContain(r.recommendedRegion.key)
+  })
+
+  test.each([
+    ['[Pods][AWS][us-east-1] Write failures and high latency', ['us-east-1-aws']],
+  ])('Pod-index title %s matches no Serverless region', (title, comps) => {
+    expect(run(title, comps)).toBeNull()
   })
 })

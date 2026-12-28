@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
-import { API_TIER, getFallbacks, getGroupedFallbacks, getGroupedFallbacksExcludingRegionSwitchable, hasRegionSwitch, shouldShowFallback, hasActiveIncident, SERVICE_CATEGORIES, ALL_SERVICE_IDS, categoryRankOf, SERVICE_IDS_BY_CATEGORY, outboundReferralUrl, SERVICE_SITE_URL, EXCLUDE_FALLBACK, isSpecializedSubTier, CAPABILITY_TIER, COMPONENT_CAPABILITY, CAPABILITY_PROVIDERS } from '../constants'
+import { SERVICE_REGIONS, regionStatusOf } from '../regionStatus'
+import { API_TIER, getFallbacks, getGroupedFallbacks, getGroupedFallbacksExcludingRegionSwitchable, hasRegionSwitch, shouldShowFallback, hasActiveIncident, SERVICE_CATEGORIES, ALL_SERVICE_IDS, categoryRankOf, sortByCategory, SERVICE_IDS_BY_CATEGORY, outboundReferralUrl, SERVICE_SITE_URL, EXCLUDE_FALLBACK, isSpecializedSubTier, CAPABILITY_TIER, COMPONENT_CAPABILITY, CAPABILITY_PROVIDERS } from '../constants'
 
 // #646 — the Overview renders one section per SERVICE_CATEGORIES bucket (llm/agents/voice/inference/
 // video/apps, #658). Its render has a defensive "other" catch-all for any service no bucket claims,
@@ -23,7 +24,7 @@ describe('outboundReferralUrl (#842 SPA wedge)', () => {
 })
 
 describe('SERVICE_CATEGORIES partitions ALL_SERVICE_IDS (#646 Overview sections)', () => {
-  const SECTION_KEYS = ['llm', 'agents', 'voice', 'inference', 'observability', 'video', 'image', 'apps'] // #658/#601/#756 — + voice + observability + video + image, dev-audience order
+  const SECTION_KEYS = ['llm', 'agents', 'voice', 'inference', 'search', 'observability', 'video', 'image', 'builders', 'apps'] // #658/#601/#756 — + voice + observability + video + image, dev-audience order
   const sectionIds = SECTION_KEYS.flatMap((k) => SERVICE_CATEGORIES[k].ids)
 
   it("'all' is the meta-bucket with no id list", () => {
@@ -41,7 +42,7 @@ describe('SERVICE_CATEGORIES partitions ALL_SERVICE_IDS (#646 Overview sections)
 
 describe('SERVICE_IDS_BY_CATEGORY (Settings lists follow the category order)', () => {
   it('is the category buckets flattened in section order', () => {
-    const expected = ['llm', 'agents', 'voice', 'inference', 'observability', 'video', 'image', 'apps']
+    const expected = ['llm', 'agents', 'voice', 'inference', 'search', 'observability', 'video', 'image', 'builders', 'apps']
       .flatMap((key) => SERVICE_CATEGORIES[key].ids)
     expect(SERVICE_IDS_BY_CATEGORY).toEqual(expected)
   })
@@ -50,9 +51,9 @@ describe('SERVICE_IDS_BY_CATEGORY (Settings lists follow the category order)', (
 // #676 — the sidebar service list sorts by categoryRankOf so it mirrors the filter chips + Overview
 // sections (LLM → Agents → Voice → Inference → Video → Apps; Agents before Apps, Apps last).
 describe('categoryRankOf (#676 sidebar/list category order)', () => {
-  const SECTION_KEYS = ['llm', 'agents', 'voice', 'inference', 'observability', 'video', 'image', 'apps']
+  const SECTION_KEYS = ['llm', 'agents', 'voice', 'inference', 'search', 'observability', 'video', 'image', 'builders', 'apps']
 
-  it('ranks each bucket by its #658/#601/#756 canonical position (llm=0 … apps=7)', () => {
+  it('ranks each bucket by its #658/#601/#756 canonical position (llm=0 … apps=9)', () => {
     SECTION_KEYS.forEach((key, rank) => {
       for (const id of SERVICE_CATEGORIES[key].ids) {
         expect(categoryRankOf(id), `${id} (${key})`).toBe(rank)
@@ -78,6 +79,26 @@ describe('categoryRankOf (#676 sidebar/list category order)', () => {
 
   it('returns Infinity for an unknown id (sorts last, never throws)', () => {
     expect(categoryRankOf('not-a-service')).toBe(Infinity)
+  })
+})
+
+describe('sortByCategory (Incidents service filter follows the category order)', () => {
+  const svc = (id) => ({ id, name: id })
+
+  it('puts a worker-order list (api → app → agent → builder) into category order', () => {
+    const workerOrder = ['claude', 'chatgpt', 'claudecode', 'lovable', 'elevenlabs', 'stability'].map(svc)
+    expect(sortByCategory(workerOrder).map((s) => s.id)).toEqual(['claude', 'claudecode', 'elevenlabs', 'stability', 'lovable', 'chatgpt'])
+  })
+
+  it('keeps the input order inside a category, and leaves the input untouched', () => {
+    const input = ['openai', 'claude', 'gemini'].map(svc)
+    expect(sortByCategory(input).map((s) => s.id)).toEqual(['openai', 'claude', 'gemini'])
+    expect(input.map((s) => s.id)).toEqual(['openai', 'claude', 'gemini'])
+  })
+
+  it('sends unknown ids to the end without disturbing the rest', () => {
+    const out = sortByCategory(['mystery', 'chatgpt', 'claude', 'other'].map(svc)).map((s) => s.id)
+    expect(out).toEqual(['claude', 'chatgpt', 'mystery', 'other'])
   })
 })
 
@@ -188,10 +209,18 @@ describe('getGroupedFallbacks (#445 multi-category incident alternatives)', () =
     expect(byCat.app).toEqual(['chatgpt'])
   })
 
+  it('an excluded service with a substitute list is answered from it, on every SPA gate', () => {
+    const lyceum = { ...op('lyceum', 'api', 'Lyceum', 90), status: 'down' }
+    const services = [lyceum, op('groq', 'api', 'Groq', 95), op('together', 'api', 'Together AI', 80), op('fireworks', 'api', 'Fireworks AI', 70)]
+    expect(getFallbacks(lyceum, services).map(f => f.id)).toEqual(['together', 'fireworks'])
+    expect(getGroupedFallbacks([lyceum], services).map(g => g.items.map(i => i.id))).toEqual([['together', 'fireworks']])
+    expect(shouldShowFallback([lyceum], false)).toBe(true)
+  })
+
   it('returns [] when every affected service is in EXCLUDE_FALLBACK', () => {
     const excluded = [
       { ...op('bedrock', 'api', 'AWS', 90), status: 'down' },
-      { ...op('characterai', 'app', 'Character AI', 90), status: 'down' },
+      { ...op('grokbot', 'app', 'SpaceXSI', 90), status: 'down' },
     ]
     expect(getGroupedFallbacks(excluded, all)).toEqual([])
   })
@@ -499,8 +528,7 @@ describe('#1062 facet B — frontend capability routing on a secondary-component
     // Frontend mirror of worker fallback.test.ts #1129: the group key encodes the anchor's own
     // capabilityTagsOf tag, so a TAGGED ElevenLabs (tts) anchor and an UNTAGGED OpenAI-'Audio' anchor
     // render two honest groups instead of one whose contents array order decided — the tagged anchor can
-    // no longer be answered with AssemblyAI (stt). Overview passes the WHOLE affected board, so this
-    // co-anchoring is reachable with no shared incident.
+    // no longer be answered with AssemblyAI (stt).
     const oa = { id: 'openai', category: 'api', name: 'OpenAI API', status: 'degraded', aiwatchScore: 99, incidents: [], components: [{ name: 'Chat Completions', status: 'operational' }, { name: 'Audio', status: 'degraded' }] }
     const el = { id: 'elevenlabs', category: 'api', name: 'ElevenLabs', status: 'degraded', aiwatchScore: 80, incidents: [], components: [{ name: 'Text to Speech', status: 'degraded' }, { name: 'ElevenCreative', status: 'operational' }] }
     const services = [oa, el, op2('assemblyai', 'AssemblyAI', 80), op2('deepgram', 'Deepgram', 75)]
@@ -650,13 +678,13 @@ describe('shouldShowFallback (#454 status-based modal gate)', () => {
   })
 
   it('hides when every affected service is excluded from fallback', () => {
-    // characterai is in EXCLUDE_FALLBACK — no meaningful alternative to recommend.
-    expect(shouldShowFallback([{ id: 'characterai', status: 'down' }], false)).toBe(false)
+    // grokbot is in EXCLUDE_FALLBACK — no meaningful alternative to recommend.
+    expect(shouldShowFallback([{ id: 'grokbot', status: 'down' }], false)).toBe(false)
   })
 
   it('shows when a non-excluded service is affected alongside an excluded one', () => {
     expect(shouldShowFallback([
-      { id: 'characterai', status: 'down' },
+      { id: 'grokbot', status: 'down' },
       { id: 'chatgpt', status: 'down' },
     ], false)).toBe(true)
   })
@@ -668,10 +696,7 @@ describe('shouldShowFallback (#454 status-based modal gate)', () => {
 })
 
 describe('region-switch fallback suppression (#641)', () => {
-  // #973 — these cases used openai as the "region-switchable" vehicle, which was the bug: openai
-  // is region-AWARE (we can see which region broke) but not region-SWITCHABLE (the caller cannot
-  // pick a region). Pinecone is genuinely switchable, so it now carries the positive cases, and
-  // openai carries the new negative one.
+  // #973 — Pinecone is genuinely switchable, so it carries the positive cases.
   const regionInc = { id: 'pc-r', title: 'errors', status: 'investigating', componentNames: ['AWS us-east-1'] }
 
   describe('hasRegionSwitch', () => {
@@ -681,11 +706,15 @@ describe('region-switch fallback suppression (#641)', () => {
     it('is false for a non-region-aware service (no SERVICE_REGIONS entry)', () => {
       expect(hasRegionSwitch({ id: 'mistral', incidents: [{ id: 'm', title: 'errors', status: 'investigating' }] })).toBe(false)
     })
-    it('is false for a region-AWARE but non-switchable service (#973)', () => {
-      // openai has a SERVICE_REGIONS map but is absent from REGION_SWITCHABLE → recommendedRegion
-      // is null → no region link, and the cross-service fallback is NOT suppressed.
-      const oaiInc = { id: 'oai-r', title: 'errors', status: 'investigating', componentNames: ['us-east-1'] }
-      expect(hasRegionSwitch({ id: 'openai', incidents: [oaiInc] })).toBe(false)
+    it('is false for a region-aware service outside REGION_SWITCHABLE (#973)', () => {
+      SERVICE_REGIONS['not-switchable'] = [{ key: 'r1', label: 'R1' }, { key: 'r2', label: 'R2' }]
+      try {
+        const inc = { id: 'ns-r', title: 'errors in r1', status: 'investigating' }
+        expect(regionStatusOf({ id: 'not-switchable', incidents: [inc] }).incidentRegions.map((r) => r.key)).toEqual(['r1'])
+        expect(hasRegionSwitch({ id: 'not-switchable', incidents: [inc] })).toBe(false)
+      } finally {
+        delete SERVICE_REGIONS['not-switchable']
+      }
     })
     it('is false when there is no ongoing incident (pinecone is not always-show)', () => {
       expect(hasRegionSwitch({ id: 'pinecone', incidents: [] })).toBe(false)
@@ -714,17 +743,6 @@ describe('region-switch fallback suppression (#641)', () => {
       expect(cats).not.toContain('api')   // pinecone (region-switchable) excluded → no api group
       // Contrast: without the exclusion the api group WOULD appear (proves it's the suppression, not absence)
       expect(getGroupedFallbacks([pinecone, cursor], services).map(g => g.category)).toContain('api')
-    })
-
-    it('KEEPS the fallback for a region-aware but non-switchable service (#973)', () => {
-      // The regression this issue fixed: openai's unusable region link suppressed the one action
-      // the reader could actually take. With no region switch, the api fallback group must appear.
-      const oaiInc = { id: 'oai-r', title: 'errors', status: 'investigating', componentNames: ['us-east-1'] }
-      const openai = { id: 'openai', category: 'api', provider: 'OpenAI', status: 'degraded', incidents: [oaiInc] }
-      const services = [openai, op('claude', 'api', 'Anthropic', 95), op('gemini', 'api', 'Google', 90)]
-
-      const cats = getGroupedFallbacksExcludingRegionSwitchable([openai], services).map(g => g.category)
-      expect(cats).toContain('api')
     })
 
     it('returns [] for a non-array input', () => {
@@ -829,8 +847,7 @@ describe('#1119 — frontend mirror: a ROUTED outage crosses the category bounda
   })
 
   it('a routed anchor and a PLAIN outage of the same tier keep SEPARATE pools', () => {
-    // This surface is the one that reaches the shape: Overview passes the WHOLE affected board. Merging
-    // them by capability or by specialized tier looks tidier and saves a perGroup slot, but the pools
+    // Merging them by capability or by specialized tier looks tidier and saves a perGroup slot, but the pools
     // are not the same — facet C admits `openai` for a plain Stability outage while the routed branch
     // excludes it — so a merged group would answer the routed anchor with OpenAI, decided by array
     // order. Both orders asserted so a future "let's merge these" edit fails loudly.

@@ -37,10 +37,9 @@ export type RegionStatusResult = {
   okRegions: RegionRow[]
   incidentRegions: RegionRow[]
   hasRegionSpecific: boolean
-  // True when at least one ongoing incident matched NO region — a whole-service
-  // outage. Distinct from !hasRegionSpecific: a region-specific AND a global
+  // True when at least one ongoing incident matched NO tracked region. Distinct from !hasRegionSpecific: a region-specific AND a global
   // incident can be ongoing simultaneously. Consumers that must not recommend a
-  // region during a global outage (Worker Discord hint, #422) gate on this.
+  // region while such an incident is ongoing (Worker Discord hint, #422) gate on this.
   hasGlobalIncident: boolean
   allDown: boolean
   recommendedRegion: RegionRow | null
@@ -53,20 +52,10 @@ export type RegionStatusResult = {
 // resolves to. Convention: cluster regions by cloud provider (AWS first, then
 // Azure, then GCP) so a same-cloud fallback is the natural default.
 export const SERVICE_REGIONS: Record<string, RegionDef[]> = {
-  xai: [
-    { key: 'us-east-1', label: 'US (us-east-1)' },
-    { key: 'eu-west-1', label: 'EU (eu-west-1)' },
-  ],
   gemini: [
     { key: 'us-central1', label: 'US Central (us-central1)' },
     { key: 'europe-west1', label: 'Europe West (europe-west1)' },
     { key: 'asia-northeast1', label: 'Asia Northeast (asia-northeast1)' },
-  ],
-  // openai is region-AWARE but not region-SWITCHABLE — see REGION_SWITCHABLE below (#973).
-  openai: [
-    { key: 'us-east-1', label: 'US East (us-east-1)' },
-    { key: 'us-west-2', label: 'US West (us-west-2)' },
-    { key: 'eu-central-1', label: 'Europe Central (eu-central-1)' },
   ],
   azureopenai: [
     { key: 'East US 2', label: 'East US 2' },
@@ -94,17 +83,15 @@ export const SERVICE_REGIONS: Record<string, RegionDef[]> = {
 }
 
 // Services whose regions the CALLER can actually choose. Region-AWARE (a SERVICE_REGIONS entry)
-// does not imply region-SWITCHABLE: openai names regions in incident text but exposes no region
-// endpoint, while xai has no doc page (#560) yet a real hostname switch. Enforced once, in
+// does not imply region-SWITCHABLE. Enforced once, in
 // `recommendedRegion` below — every recommendation surface already guards on `!recommendedRegion`.
 // Mirrors src/utils/regionStatus.js (#973).
-export const REGION_SWITCHABLE = new Set(['xai', 'gemini', 'azureopenai', 'bedrock', 'pinecone'])
+export const REGION_SWITCHABLE = new Set(['gemini', 'azureopenai', 'bedrock', 'pinecone'])
 
 // Every entry must land the reader ON the region list for that service — not merely resolve; a
 // retired path that 301s to an unrelated guide still returns 200 (#973). The Edge omits the docs
 // anchor when docsUrl is undefined. Mirrors src/utils/regionStatus.js (pinned by
-// worker/src/__tests__/region-status-sync.test.ts) — see there for why xai/openai/chatgpt have
-// no entry. Do NOT re-add a guessed URL.
+// worker/src/__tests__/region-status-sync.test.ts). Do NOT re-add a guessed URL.
 export const REGION_DOCS_URL: Record<string, string> = {
   gemini: 'https://cloud.google.com/vertex-ai/docs/general/locations',
   azureopenai: 'https://learn.microsoft.com/en-us/azure/ai-foundry/reference/region-support',
@@ -123,33 +110,24 @@ export function classifyIncident(title: unknown): IncidentType {
   return 'incident'
 }
 
+// Mirrors src/utils/regionStatus.js regionTitleText (#2085).
+export function regionTitleText(title: unknown): string {
+  const lower = String(title || '').toLowerCase()
+  const tags = (lower.match(/^(?:\s*\[[^\]]*\])+/)?.[0].match(/\[[^\]]*\]/g) ?? []).map((t) => t.slice(1, -1).trim())
+  if (tags[0]?.startsWith('pod')) return lower
+  const cloud = tags.findIndex((t) => t === 'aws' || t === 'gcp' || t === 'azure')
+  if (cloud < 0) return lower
+  return [lower, ...tags.slice(cloud + 1).map((r) => `${tags[cloud]} ${r}`)].join('\n')
+}
+
 export function regionStatusOf(service: ServiceLike | null | undefined): RegionStatusResult | null {
   if (!service || typeof service !== 'object') return null
   const regionDefs = service.id ? SERVICE_REGIONS[service.id] : undefined
   if (!Array.isArray(regionDefs) || regionDefs.length === 0) return null
 
   const allIncidents = Array.isArray(service.incidents) ? service.incidents : []
-  // True when an incident names one of THIS service's tracked regions (title or
-  // componentNames substring) — same match the main loop uses below.
-  const mentionsRegion = (inc: IncidentLike): boolean => {
-    const t = String(inc.title || '').toLowerCase() // title is typed `unknown` (#533 Phase 2 — coerce, never throw)
-    const comp = (Array.isArray(inc.componentNames) ? inc.componentNames : []).map((n) => String(n).toLowerCase())
-    return regionDefs.some((r) => {
-      const k = r.key.toLowerCase()
-      return t.includes(k) || comp.some((n) => n.includes(k))
-    })
-  }
-
   // aistudio:-prefixed incidents come from the global direct Gemini API surface,
-  // which has no per-region breakdown — including them would trigger the
-  // "no region match → mark all regions affected" fallback and overstate the
-  // impact. See worker/src/services.ts #310.
-  // Likewise FedRAMP (#693): an OpenAI FedRAMP incident (now surfaced under openai)
-  // is a compliance-isolated plane, NOT one of the tracked commercial regions
-  // (us-east-1/us-west-2/eu-central-1) — its region-less title would otherwise trip
-  // the global fallback and falsely paint all 3 commercial regions down. Excluded
-  // ONLY when it names no tracked region, so a (rare) "us-east-1 and FedRAMP …"
-  // incident still surfaces that real region instead of being silently dropped.
+  // which has no per-region breakdown. See worker/src/services.ts #310.
   const ongoing = allIncidents.filter((i): i is IncidentLike => {
     if (!i || typeof i !== 'object') return false
     const inc = i as IncidentLike
@@ -157,8 +135,7 @@ export function regionStatusOf(service: ServiceLike | null | undefined): RegionS
       typeof inc.title === 'string' &&
       inc.status !== 'resolved' &&
       typeof inc.id === 'string' &&
-      !(inc.id as string).startsWith('aistudio:') &&
-      !(/fedramp/i.test(inc.title) && !mentionsRegion(inc))
+      !(inc.id as string).startsWith('aistudio:')
     )
   })
 
@@ -174,7 +151,7 @@ export function regionStatusOf(service: ServiceLike | null | undefined): RegionS
   // Per-incident global detection — see SPA copy src/utils/regionStatus.js (#422).
   let hasGlobalIncident = false
   for (const inc of ongoing) {
-    const titleLower = (inc.title as string).toLowerCase()
+    const titleLower = regionTitleText(inc.title)
     const compNames = Array.isArray(inc.componentNames)
       ? (inc.componentNames as unknown[]).map((n) => String(n).toLowerCase())
       : []
@@ -195,24 +172,12 @@ export function regionStatusOf(service: ServiceLike | null | undefined): RegionS
     if (!incMatched) hasGlobalIncident = true
   }
 
-  // Gated by service status (#1149): if service.status === 'operational', do not trip
-  // the global-incident fallback for a region-less incident.
-  // #1233 — an unreadable source (`unknown`) must not trip this: it is not a verdict about the
-  // service, and here it would paint EVERY region row `incident`. The `src/utils/regionStatus.js` twin
-  // carries the same guard; the two are hand-copies and must stay in step.
-  if (!hasRegionSpecific && ongoing.length > 0 && service.status !== 'operational' && service.status !== 'unknown') {
-    const globalType = classifyIncident((ongoing[0] as IncidentLike).title)
-    for (const r of regionDefs) {
-      status[r.key] = { status: 'incident', type: globalType }
-    }
-  }
-
   const regions: RegionRow[] = regionDefs.map((r) => ({ ...r, ...status[r.key] }))
   const okRegions = regions.filter((r) => r.status === 'ok')
   const incidentRegions = regions.filter((r) => r.status === 'incident')
   const allDown = okRegions.length === 0
 
-  if (incidentRegions.length === 0 && !alwaysShow) return null
+  if (incidentRegions.length === 0 && (!alwaysShow || ongoing.length > 0)) return null
 
   return {
     regions,

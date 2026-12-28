@@ -11,6 +11,15 @@ function stall(init?: RequestInit): Promise<Response> {
     init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
   })
 }
+// Headers at once; a body that never ends until the request's signal aborts.
+function stalledBody(init?: RequestInit): Response {
+  const body = new ReadableStream<Uint8Array>({
+    start(c) {
+      init?.signal?.addEventListener('abort', () => c.error(new DOMException('aborted', 'AbortError')))
+    },
+  })
+  return new Response(body)
+}
 function answerAfter(ms: number, res: () => Response) {
   return (_: unknown, init?: RequestInit) => new Promise<Response>((resolve, reject) => {
     const t = setTimeout(() => resolve(res()), ms)
@@ -65,6 +74,17 @@ describe('hedgedJsonFetch (#1531 Part 5)', () => {
 
   it('both stalled → worker_timeout at the deadline, not later', async () => {
     fetchMock.mockImplementation((_u, init) => stall(init))
+    let result: unknown
+    void hedgedJsonFetch(URL_).then((r) => { result = r })
+    await vi.advanceTimersByTimeAsync(DEADLINE_MS - 1)
+    expect(result).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(result).toEqual({ ok: false, reason: 'worker_timeout' })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('both bodies still reading at the deadline → worker_timeout, not parse_error', async () => {
+    fetchMock.mockImplementation((_u, init) => Promise.resolve(stalledBody(init)))
     let result: unknown
     void hedgedJsonFetch(URL_).then((r) => { result = r })
     await vi.advanceTimersByTimeAsync(DEADLINE_MS - 1)
@@ -132,6 +152,13 @@ describe('hedgedJsonFetch lastGood (#1531 Part 7)', () => {
     expect(lastGood).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1)
     expect(lastGood).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(DEADLINE_MS)
+    expect(await p).toEqual({ ok: true, data: { v: 'copy' }, attempt: 'copy', reason: 'worker_timeout' })
+  })
+
+  it('both bodies still reading at the deadline: the copy answers with worker_timeout, not parse_error', async () => {
+    fetchMock.mockImplementation((_u, init) => Promise.resolve(stalledBody(init)))
+    const p = hedgedJsonFetch(URL_, { lastGood: copy({ v: 'copy' }) })
     await vi.advanceTimersByTimeAsync(DEADLINE_MS)
     expect(await p).toEqual({ ok: true, data: { v: 'copy' }, attempt: 'copy', reason: 'worker_timeout' })
   })

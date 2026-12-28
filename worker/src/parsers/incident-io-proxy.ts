@@ -7,7 +7,7 @@
 
 const DAY_MS = 86_400_000
 /** What the page itself draws (`history_window_days`). */
-const WINDOW_DAYS = 90
+export const INCIDENT_IO_HISTORY_WINDOW_DAYS = 90
 
 type Fetcher = (url: string) => Promise<Response>
 
@@ -20,7 +20,7 @@ export function incidentIoProxyUrls(statusUrl: string, nowMs: number): { summary
   const base = `${u.origin}/proxy/${u.host}`
   return {
     summary: base,
-    impacts: `${base}/component_impacts?start_at=${isoSecond(nowMs - WINDOW_DAYS * DAY_MS)}&end_at=${isoSecond(nowMs)}`,
+    impacts: `${base}/component_impacts?start_at=${isoSecond(nowMs - INCIDENT_IO_HISTORY_WINDOW_DAYS * DAY_MS)}&end_at=${isoSecond(nowMs)}`,
     feed: `${base}/incidents`,
   }
 }

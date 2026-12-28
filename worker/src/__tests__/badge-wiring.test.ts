@@ -25,6 +25,6 @@ describe('#1157 — badgeTraffic wiring into the production buildDailySummary(..
     // `badgeTraffic,` away from that anchor does. Mutation-verified: deleting the `badgeTraffic,` line
     // from index.ts (reproducing the original bug) fails this assertion; every other test in the suite
     // stays green.
-    expect(index).toMatch(/buildDailySummary\(\{[\s\S]*?feedTraffic,\s*\n\s*badgeTraffic,/)
+    expect(index).toMatch(/buildDailySummaryGroups\(\{[\s\S]*?feedTraffic,\s*\n\s*badgeTraffic,/)
   })
 })

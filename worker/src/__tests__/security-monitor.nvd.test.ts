@@ -11,6 +11,7 @@ import {
   isVendorMismatch,
   NVD_EXPECTED_VENDOR,
   nvdCveToAlert,
+  nvdTitleSentence,
   filterNvdCves,
   fetchNvdAlerts,
   detectSecurityAlerts,
@@ -305,6 +306,11 @@ describe('nvdCveToAlert', () => {
     expect(a.cweIds).toEqual(['CWE-1385'])
     expect(a.title.startsWith('CVE-2025-52882: ')).toBe(true)
   })
+  it('titles a real advisory by its vulnerability, not its "<product> is an …" opening (#2092)', () => {
+    const a = nvdCveToAlert(claudeCodeCve, 'Claude Code')
+    expect(a.title).not.toContain('agentic coding tool')
+    expect(a.title.startsWith('CVE-2025-52882: Claude Code extensions in VSCode')).toBe(true)
+  })
   it('caps the title at the first sentence / 140 chars', () => {
     const long = 'x'.repeat(400)
     const a = nvdCveToAlert({ id: 'CVE-1', descriptions: [{ lang: 'en', value: long }] }, 'Grok')
@@ -474,5 +480,24 @@ describe('detectSecurityAlerts integration — NVD alerts reach the combined out
     })
     const out = await detectSecurityAlerts(kv as unknown as KVNamespace)
     expect(out.some(a => a.source === 'nvd' && a.id === 'CVE-2025-52882')).toBe(true)
+  })
+})
+
+describe('nvdTitleSentence (#2092)', () => {
+  it('skips a product-blurb first sentence (NVD CVE-2026-86063, CVE-2026-73222)', () => {
+    expect(nvdTitleSentence('Claude Code is an agentic coding tool. Prior to 2.1.179, the Claude Code and Claude Desktop plugin installation flow runs git checkout for a marketplace-pinned commit without verifying that the resulting HEAD equals the pinned 40-character SHA. An attacker who controls a plugin repository can install attacker-controlled plugin code.'))
+      .toBe('Prior to 2.1.179, the Claude Code and Claude Desktop plugin installation flow runs git checkout for a marketplace-pinned commit without verifying that the resulting HEAD equals the pinned 40-character SHA.')
+    expect(nvdTitleSentence('Claude Code Templates is a CLI tool for configuring and monitoring Claude Code. Prior to 1.29.4, the Claude Code Studio server launched by the --studio option binds to all interfaces on port 3444.'))
+      .toMatch(/^Prior to 1\.29\.4, the Claude Code Studio server/)
+  })
+  it('keeps a first sentence that states the vulnerability (NVD CVE-2026-103435)', () => {
+    const desc = 'Claude Code validated that a target file path resided within the project working directory at permission-check time, but re-resolved the path at write time without repeating that validation. This time-of-check to time-of-use (TOCTOU) gap allowed an attacker to replace a project file with a symlink.'
+    expect(nvdTitleSentence(desc)).toMatch(/^Claude Code validated that a target file path/)
+  })
+  it('keeps an "is a" first sentence that names the flaw', () => {
+    expect(nvdTitleSentence('Foo is a library vulnerable to path traversal. Fixed in 2.0.')).toBe('Foo is a library vulnerable to path traversal.')
+  })
+  it('keeps a blurb when there is no second sentence', () => {
+    expect(nvdTitleSentence('Claude Code is an agentic coding tool.')).toBe('Claude Code is an agentic coding tool.')
   })
 })

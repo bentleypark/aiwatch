@@ -16,7 +16,6 @@ describe('buildBadgeLinkTarget — #805 backlinks must hit the crawlable is-down
     ['claudecode', 'claude-code'],
     ['langsmith', 'langchain'],
     ['bfl', 'flux'],
-    ['characterai', 'character-ai'],
     // #1164 — 'claude'/'openai' moved to '-api-down' slugs when those bare URLs became
     // provider-family group pages; the badge (a single-service embed) must still target the
     // service's OWN page, not the group.
@@ -41,7 +40,7 @@ describe('buildBadgeLinkTarget — #805 backlinks must hit the crawlable is-down
 describe('buildBadgeMarkdown', () => {
   it('embeds the badge image and links it to the is-down page', () => {
     expect(buildBadgeMarkdown('claude', 'Claude API')).toBe(
-      '[![Claude API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/claude)](https://ai-watch.dev/is-claude-api-down)',
+      '[![Claude API](https://api.ai-watch.dev/badge/claude)](https://ai-watch.dev/is-claude-api-down)',
     )
   })
 })

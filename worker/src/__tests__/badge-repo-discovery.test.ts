@@ -10,15 +10,8 @@ import {
 } from '../badge-repo-discovery'
 
 describe('buildBadgeSearchUrl (#1158)', () => {
-  it('targets the GitHub Code Search endpoint with the badge URL query, per_page=100', () => {
-    const url = buildBadgeSearchUrl()
-    expect(url).toContain('https://api.github.com/search/code?q=')
-    expect(url).toContain(encodeURIComponent('aiwatch-worker.p2c2kbf.workers.dev/badge'))
-    expect(url).toContain('per_page=100')
-  })
-
-  it('accepts a custom query (encoded)', () => {
-    expect(buildBadgeSearchUrl('foo bar')).toContain(encodeURIComponent('foo bar'))
+  it('targets the GitHub Code Search endpoint with the encoded query, per_page=100', () => {
+    expect(buildBadgeSearchUrl('foo bar')).toBe('https://api.github.com/search/code?q=foo%20bar&per_page=100')
   })
 })
 
@@ -134,6 +127,35 @@ describe('searchBadgeEmbeds (#1158)', () => {
     expect(await searchBadgeEmbeds('tok', fetchImpl as unknown as typeof fetch)).toEqual([
       { fullName: 'acme/widget', path: 'README.md', htmlUrl: 'url' },
     ])
+  })
+})
+
+describe('searchBadgeEmbeds across both badge hosts (#439)', () => {
+  const RAW = 'aiwatch-worker.p2c2kbf.workers.dev/badge'
+  const CUSTOM = 'api.ai-watch.dev/badge'
+  const item = (full_name: string) => ({ path: 'README.md', html_url: `https://github.com/${full_name}`, repository: { full_name } })
+  const byQuery = (answers: Record<string, string[] | number | Error>) =>
+    vi.fn(async (url: string) => {
+      const answer = answers[new URL(url).searchParams.get('q') ?? '']
+      if (answer instanceof Error) throw answer
+      if (typeof answer === 'number') return new Response('nope', { status: answer })
+      return new Response(JSON.stringify({ items: (answer ?? []).map(item) }), { status: 200 })
+    })
+  const names = async (fetchImpl: ReturnType<typeof byQuery>) =>
+    (await searchBadgeEmbeds('tok', fetchImpl as unknown as typeof fetch))?.map((r) => r.fullName) ?? null
+
+  it('returns the repos of both hosts, a repo matching both listed once', async () => {
+    const fetchImpl = byQuery({ [RAW]: ['a/old', 'b/both'], [CUSTOM]: ['b/both', 'c/new'] })
+    expect(await names(fetchImpl)).toEqual(['a/old', 'b/both', 'c/new'])
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['the raw host query is rejected', { [RAW]: 403, [CUSTOM]: ['c/new'] }, ['c/new']],
+    ['the custom host query throws', { [RAW]: ['a/old'], [CUSTOM]: new Error('down') }, ['a/old']],
+    ['both queries fail', { [RAW]: 403, [CUSTOM]: 422 }, null],
+  ])('when %s', async (_name, answers, expected) => {
+    expect(await names(byQuery(answers))).toEqual(expected)
   })
 })
 

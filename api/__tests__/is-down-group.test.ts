@@ -3,12 +3,18 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import handler from '../is-down-group'
+
+vi.mock('../_shared/clarity', () => ({ clarityInitScript: () => '<script data-clarity-wired></script>' }))
 import { isDownCacheControl } from '../_shared/is-down-cache'
-import { LAST_CHECKED_CLIENT_JS, REPORT_GUARD_CLIENT_JS } from '../_is-down/html-template'
+import { LAST_CHECKED_CLIENT_JS, LOCAL_TIME_CLIENT_JS, REPORT_GUARD_CLIENT_JS } from '../_is-down/html-template'
 import { makeLocalStorage } from '../../src/utils/__tests__/localStorageStub.js'
 import { spyFetchAsWorker } from './fetch-stub'
+import { runLocalTimeScript, viewIn } from './local-time-helpers'
 import { expectEveryStoreLink } from '../_shared/__tests__/expect-store-links'
 import { LAST_GOOD_COPY_URL } from '../../worker/src/last-good-copy-path'
+import { DEVICE_CHECK_JS } from '../_shared/device-check'
+import { SLACK_CTA_BUTTONS } from '../../worker/src/slack-cta-click'
+import { loadPageLayout, clearPageLayout } from '../_shared/__tests__/page-layout'
 
 // Every handler invocation begins with the status fetch, and a degraded/down fixture may make a
 // second, best-effort report-feed request. Keep any unlisted call local to the test so a fixture
@@ -33,6 +39,7 @@ interface MockIncident {
   startedAt: string
   resolvedAt?: string | null
   duration: string | null
+  crossEventKey?: string
   timeline?: Array<{ stage: string; text: string | null; at: string }>
 }
 
@@ -106,7 +113,38 @@ describe('is-down-group.ts', () => {
     ]))
     const html = await (await handler(makeReq('xai'))).text()
     const card = html.slice(html.indexOf('Maintenance in progress'), html.indexOf('Recent Incidents'))
-    expect(card).toContain('Services: Grok Bot, Cursor')
+    expect(card).toContain('Services: Grok Bot, Grok Build (Cursor)')
+  })
+
+  it('#2062 — ships the local-time script, hashed into script-src', async () => {
+    fetchMock = spyFetchAsWorker().mockResolvedValueOnce(statusResponse([{ id: 'claude', name: 'Claude API', status: 'operational' }]))
+    const res = await handler(makeReq('claude'))
+    expect(await res.text()).toContain(`<script>${LOCAL_TIME_CLIENT_JS}</script>`)
+    const { sha256Base64 } = await import('../_shared/csp-hash')
+    expect(res.headers.get('Content-Security-Policy')).toContain(`'sha256-${await sha256Base64(LOCAL_TIME_CLIENT_JS)}'`)
+  })
+
+  it('#2062 — an incident row date follows the viewer, a stated day does not', async () => {
+    const at = new Date(Date.now() - 2 * 86_400_000)
+    at.setUTCHours(23, 0, 0, 0)
+    const startedAt = at.toISOString()
+    const day = startedAt.slice(0, 10)
+    const seoulDay = new Date(at.getTime() + 9 * 3_600_000).toISOString().slice(0, 10)
+    fetchMock = spyFetchAsWorker().mockResolvedValueOnce(statusResponse([
+      { id: 'claude', name: 'Claude API', status: 'operational', incidents: [
+        { id: 'published', title: 'Published', status: 'resolved', startedAt, duration: '1h 0m' },
+        { id: 'record', title: 'Record', status: 'resolved', startedAt, duration: '2h 0m', derived: 'status_history', derivedDay: day } as MockIncident,
+      ] },
+    ]))
+    const html = await (await handler(makeReq('claude'))).text()
+    expect(html).toContain(`<span class="incident-meta"><time class="local-time" datetime="${startedAt}" data-format="date">${day}</time> · resolved after 1h</span>`)
+    expect(html).toContain(`<span class="incident-meta"><time datetime="${day}">${day}</time> · down 2h that day</span>`)
+
+    viewIn('Asia/Seoul')
+    runLocalTimeScript([...html.matchAll(/<span class="incident-meta">.*?<\/span>/g)].map((m) => m[0]).join(''))
+    expect([...document.querySelectorAll('.incident-meta')].map((el) => el.textContent).sort()).toEqual(
+      [`${day} · down 2h that day`, `${seoulDay} · resolved after 1h`].sort())
+    document.body.innerHTML = ''
   })
 
   it('requests the cached payload without the time series it never reads (#1531)', async () => {
@@ -166,6 +204,81 @@ describe('is-down-group.ts', () => {
     expect(html).toContain("gtag('consent','default'")
     expect(html).toContain('id="aiwatch-cookie-banner"')
     expect(html).toContain('data-aiwatch-cb="accept"')
+    expect(html).toContain('<script data-clarity-wired></script>')
+  })
+
+  describe('device check button (#2009)', () => {
+    const family = (ids: Array<[string, string]>) => statusResponse(ids.map(([id, name]) => ({ id, name, status: 'operational' })))
+    const claude = (): Response => family([['claude', 'Claude API'], ['claudeai', 'claude.ai'], ['claudecode', 'Claude Code']])
+    const connectSrc = (res: Response) => (res.headers.get('Content-Security-Policy') ?? '').split(';').map((d) => d.trim()).find((d) => d.startsWith('connect-src')) ?? ''
+
+    it('each family page gets its one block and exactly that host in its own connect-src', async () => {
+      const cases: Array<[string, () => Response, string]> = [
+        ['claude', claude, 'api.anthropic.com'],
+        ['openai', () => family([['openai', 'OpenAI API'], ['chatgpt', 'ChatGPT'], ['codex', 'Codex']]), 'api.openai.com'],
+        ['xai', () => family([['xai', 'SpaceXSI API'], ['grok', 'Grok'], ['grokbot', 'Grok Bot'], ['cursor', 'Cursor']]), 'api.x.ai'],
+      ]
+      for (const [fam, make, host] of cases) {
+        fetchMock = spyFetchAsWorker().mockResolvedValueOnce(make())
+        const res = await handler(makeReq(fam))
+        const html = await res.text()
+        expect(html.match(/data-device-check /g), fam).toHaveLength(1)
+        expect(html, fam).toContain(`data-url="https://${host}/`)
+        expect(connectSrc(res), fam).toContain(`https://${host}`)
+        fetchMock.mockRestore()
+      }
+    })
+
+    it('leaves room below the last footer line for the floating buttons (#2190)', async () => {
+      fetchMock = spyFetchAsWorker().mockResolvedValueOnce(claude())
+      const html = await (await handler(makeReq('claude'))).text()
+      fetchMock.mockRestore()
+      loadPageLayout(html)
+      try {
+        expect(document.querySelector('[data-device-check]')).toBeTruthy()
+        expect(getComputedStyle(document.body).paddingBottom).toBe('120px')
+      } finally {
+        clearPageLayout()
+      }
+    })
+
+    it('the block\'s click handler is hashed into this response\'s script-src', async () => {
+      fetchMock = spyFetchAsWorker().mockResolvedValueOnce(claude())
+      const res = await handler(makeReq('claude'))
+      const { extractInlineScripts, sha256Base64 } = await import('../_shared/csp-hash')
+      const script = extractInlineScripts(await res.text()).find((s) => s.includes('function runDeviceCheck'))!
+      expect(res.headers.get('Content-Security-Policy')).toContain(`'sha256-${await sha256Base64(script)}'`)
+    })
+
+    it('tells the counter whether the family page was rendered during an outage', async () => {
+      // The checked member (Claude API) stays operational: the flag is the page's, not the member's.
+      const withClaudeAi = (status: string) => statusResponse([
+        { id: 'claude', name: 'Claude API', status: 'operational' },
+        { id: 'claudeai', name: 'claude.ai', status },
+        { id: 'claudecode', name: 'Claude Code', status: 'operational' },
+      ] as MockService[])
+      for (const [status, active] of [['operational', 'false'], ['degraded', 'true'], ['down', 'true']] as const) {
+        fetchMock = spyFetchAsWorker().mockResolvedValueOnce(withClaudeAi(status))
+        const html = await (await handler(makeReq('claude'))).text()
+        expect(html.match(/<section class="device-check"[^>]*>/)![0], status).toContain(`data-active="${active}"`)
+        fetchMock.mockRestore()
+      }
+    })
+
+    it('a click on the block reaches the check from the group page\'s own scripts', async () => {
+      fetchMock = spyFetchAsWorker().mockResolvedValueOnce(claude())
+      const html = await (await handler(makeReq('claude'))).text()
+      const probe = vi.fn().mockResolvedValue({ status: 401, body: null })
+      const block = html.match(/<section class="device-check"[\s\S]*?<\/section>/)![0]
+      expect(html.split(DEVICE_CHECK_JS)).toHaveLength(2)
+      document.body.innerHTML = block
+      vi.stubGlobal('fetch', probe)
+      ;(0, eval)(DEVICE_CHECK_JS)
+      document.querySelector('button')!.click()
+      await Promise.resolve()
+      expect(probe.mock.calls.filter(([u]) => u === 'https://api.anthropic.com/v1/models')).toHaveLength(1)
+      document.body.innerHTML = ''
+    })
   })
 
   it('the Claude family page carries one install link per extension store (#1773)', async () => {
@@ -871,6 +984,102 @@ describe('is-down-group.ts — recent incidents (#1164 round-3)', () => {
     expect(html).toContain('<a href="/is-claude-ai-down">claude.ai</a>')
   })
 
+  describe('#2209 — one SpaceXSI event filed under several incident ids', () => {
+    const startedAt = new Date(Date.now() - 3 * 3_600_000).toISOString()
+    const at = (min: number) => new Date(Date.parse(startedAt) + min * 60_000).toISOString()
+    const xai = { id: 'xai-evt:1', title: '[Grok API: Chat] Model outage', status: 'investigating' as const, startedAt, duration: null, crossEventKey: 'xai:k' }
+    const page = { id: 'ps_1', title: 'Model outage', status: 'investigating' as const, startedAt, duration: null, crossEventKey: 'xai:k' }
+    const render = async (byMember: Record<string, MockIncident[]>, ai?: Parameters<typeof statusResponse>[1]) => {
+      vi.mocked(fetch).mockResolvedValueOnce(statusResponse([['xai', 'SpaceXSI API'], ['grok', 'Grok'], ['grokbot', 'Grok Bot'], ['cursor', 'Grok Build (Cursor)']]
+        .map(([id, name]) => ({ id, name, status: 'operational', incidents: byMember[id] ?? [] })), ai))
+      const html = await (await handler(makeReq('xai'))).text()
+      return { html, rows: html.match(/<li class="incident-row">[\s\S]*?<\/li>/g) ?? [] }
+    }
+
+    it('is one row naming every affected member, and one incident in the 30-day summary', async () => {
+      const { html, rows } = await render({ xai: [xai], grokbot: [page], cursor: [page] })
+      expect(rows).toHaveLength(1)
+      for (const slug of ['xai-api', 'grok-bot', 'cursor']) expect(rows[0]).toContain(`href="/is-${slug}-down"`)
+      expect(html).toContain('<span>1 incident across monitored services')
+    })
+
+    it('reads as ongoing while either half is open, whichever half resolved first', async () => {
+      const done = { status: 'resolved' as const, resolvedAt: at(30), duration: '30m' }
+      for (const byMember of [{ xai: [{ ...xai, ...done }], cursor: [page] }, { xai: [xai], cursor: [{ ...page, ...done }] }]) {
+        const { rows } = await render(byMember)
+        expect(rows).toHaveLength(1)
+        expect(rows[0]).toContain('ongoing')
+        expect(rows[0]).toContain('href="/is-cursor-down"')
+      }
+    })
+
+    it('reports the later end once both resolved', async () => {
+      const { rows } = await render({
+        xai: [{ ...xai, status: 'resolved', resolvedAt: at(30), duration: '30m' }],
+        cursor: [{ ...page, status: 'resolved', resolvedAt: at(33), duration: '33m' }],
+      })
+      expect(rows).toHaveLength(1)
+      expect(rows[0]).toContain('resolved after 33m')
+    })
+
+    it('keeps the AI analysis filed under either half', async () => {
+      for (const [svc, incidentId] of [['xai', xai.id], ['cursor', page.id]]) {
+        const { rows } = await render({ xai: [{ ...xai, status: 'monitoring' }], cursor: [page] }, { [svc]: [{ incidentId, summary: 'Root cause text', estimatedRecovery: '1h' }] })
+        expect(rows).toHaveLength(1)
+        expect(rows[0]).toContain('Root cause text')
+        expect(rows[0]).toContain('Estimated recovery: 1h')
+      }
+    })
+
+    it('an ongoing row never shows the closed half\'s analysis, whichever half that is', async () => {
+      const done = { status: 'resolved' as const, resolvedAt: new Date(Date.now() - 10 * 60_000).toISOString(), duration: '2h 50m' }
+      const analysis = (incidentId: string, who: string) => [{ incidentId, summary: `${who} summary`, progress: `${who} progress`, estimatedRecovery: `${who} eta` }]
+      const both = { xai: analysis(xai.id, 'XAI'), cursor: analysis(page.id, 'CURSOR') }
+      const cursorOpen = { xai: [{ ...xai, ...done }], cursor: [page] }
+      const xaiOpen = { xai: [xai], cursor: [{ ...page, ...done }] }
+      for (const [byMember, open, closed] of [[cursorOpen, 'CURSOR', 'XAI'], [xaiOpen, 'XAI', 'CURSOR']] as const) {
+        const { rows: [row] } = await render(byMember, both)
+        for (const part of ['summary', 'progress', 'eta']) expect(row).toContain(`${open} ${part}`)
+        expect(row).not.toContain(closed)
+      }
+      for (const [byMember, ai] of [[cursorOpen, { xai: both.xai }], [xaiOpen, { cursor: both.cursor }]] as const) {
+        const { rows } = await render(byMember, ai)
+        expect(rows).toHaveLength(1)
+        expect(rows[0]).not.toContain('AI Analysis')
+      }
+    })
+
+    it('takes title and timeline from an investigating half over a monitoring one', async () => {
+      const { rows } = await render({ xai: [{ ...xai, status: 'monitoring' }], cursor: [{ ...page, title: 'Investigating half' }] })
+      expect(rows[0]).toContain('Investigating half')
+    })
+
+    it('counts an event once when one half is only beyond the live feed', async () => {
+      const done = { status: 'resolved' as const, resolvedAt: at(30), duration: '30m' }
+      vi.mocked(fetch).mockResolvedValueOnce(statusResponse([
+        { id: 'xai', name: 'SpaceXSI API', status: 'operational', incidentsBeyondFeed: [{ ...xai, ...done }] },
+        { id: 'grok', name: 'Grok', status: 'operational' }, { id: 'grokbot', name: 'Grok Bot', status: 'operational' },
+        { id: 'cursor', name: 'Grok Build (Cursor)', status: 'operational', incidents: [{ ...page, ...done }] },
+      ] as MockService[]))
+      expect(await (await handler(makeReq('xai'))).text()).toContain('<span>1 incident across monitored services')
+    })
+
+    it('does not list a joined id again as a reference incident', async () => {
+      vi.mocked(fetch).mockResolvedValueOnce(statusResponse([
+        { id: 'xai', name: 'SpaceXSI API', status: 'operational', incidents: [xai] }, { id: 'grok', name: 'Grok', status: 'operational' },
+        { id: 'grokbot', name: 'Grok Bot', status: 'operational', incidents: [page] },
+        { id: 'cursor', name: 'Grok Build (Cursor)', status: 'operational', referenceIncidents: [{ ...page, componentNames: ['Dashboard'] }] },
+      ] as MockService[]))
+      const html = await (await handler(makeReq('xai'))).text()
+      expect(html.match(/<li class="incident-row">/g)).toHaveLength(1)
+    })
+
+    it('leaves two incidents of one member, and different events, as separate rows', async () => {
+      expect((await render({ cursor: [page, { ...page, id: 'ps_2' }] })).rows).toHaveLength(2)
+      expect((await render({ xai: [xai], cursor: [{ ...page, crossEventKey: 'xai:other' }] })).rows).toHaveLength(2)
+    })
+  })
+
   it('does NOT merge two genuinely different incident ids — each renders its own row', async () => {
     vi.useFakeTimers().setSystemTime(NOW)
     fetchMock = spyFetchAsWorker().mockResolvedValueOnce(statusResponse([
@@ -1290,8 +1499,6 @@ describe('is-down-group.ts — public share bar carries the OG pin + UTM (#1243)
     expect(html).not.toContain(encodeURIComponent('&i='))
   })
 
-  // The token is taken from the RAW worker payload, before the 7-day display window prunes the
-  // incident list — deriving it from the rendered list would drop the token for a long-running outage.
   it('still emits &i= for an ongoing incident older than the 7-day display window', async () => {
     const ancient: MockIncident = {
       id: 'long-running', title: 'Sustained degradation', status: 'monitoring',
@@ -1300,8 +1507,8 @@ describe('is-down-group.ts — public share bar carries the OG pin + UTM (#1243)
     fetchMock = spyFetchAsWorker().mockResolvedValueOnce(degradedFamily([ancient]))
     const html = await (await handler(makeReq('claude'))).text()
     expect(html).toContain(encodeURIComponent('&i=long-running'))
-    // The incident itself is correctly absent from the rendered list — only the token outlives the window.
-    expect(html).toContain('No incidents reported')
+    // #2193 — an open incident is listed whatever its start date, as on the single-service page.
+    expect(html).toContain('Sustained degradation')
   })
 
   // The INBOUND `?e=`/`?i=` a visitor arrived on pins THIS page's card; it must never leak into the
@@ -1606,7 +1813,7 @@ describe('is-down-group.ts — delegated [data-ga] listener, executed (#1243)', 
     const html = await (await handler(makeReq('claude'))).text()
     const shareRow = html.match(/<div class="share-row">[\s\S]*?<\/div>/)
     const alertCta = html.match(/<p class="cta-alt"><a [\s\S]*?<\/p>/)
-    const installLink = html.match(/<a class="btn btn-brand btn-slack" id="alert-slack-install"[\s\S]*?<\/a>/)
+    const installLink = html.match(/<a id="alert-slack-install"[\s\S]*?<\/a>/)
     const monthly = html.match(/<section class="monthly-report"[\s\S]*?<\/section>/)
     const listener = html.match(/document\.addEventListener\('click', function\(e\)\{[\s\S]*?\n\}\)\n/)
     expect(shareRow, 'share bar markup not found — the harness selector needs updating').toBeTruthy()
@@ -1670,6 +1877,17 @@ describe('is-down-group.ts — delegated [data-ga] listener, executed (#1243)', 
     expect(gtag).toHaveBeenCalledWith('event', 'click_reports', { location: 'is_down_group_page', source: 'family_summary' })
   })
 
+  it('forwards the NEW badge flag of the monthly reports link (#2224)', async () => {
+    const gtag = vi.fn()
+    vi.stubGlobal('gtag', gtag)
+    await mountListener()
+
+    const link = document.querySelector('.monthly-report a[data-ga="click_reports"]') as HTMLAnchorElement
+    link.dataset.gaBadge = 'new'
+    link.click()
+    expect(gtag).toHaveBeenCalledWith('event', 'click_reports', { location: 'is_down_group_page', source: 'family_summary', badge: 'new' })
+  })
+
   it('stays silent on the copy button, which reports from its own success path', async () => {
     const gtag = vi.fn()
     vi.stubGlobal('gtag', gtag)
@@ -1722,9 +1940,6 @@ describe('is-down-group.ts — which incident becomes the card identity (#1243)'
     expect(html).not.toContain(encodeURIComponent('&i=garbage-date'))
   })
 
-  // The case above always supplies a well-dated sibling, so it cannot see the FIRST-candidate path: a
-  // seed that accepts anything lets a NaN-dated incident become the token, and the display filter then
-  // drops that same incident — a card identity naming something the page refuses to show.
   it('emits NO &i= when the only unresolved incident has an unparseable date', async () => {
     fetchMock = spyFetchAsWorker().mockResolvedValueOnce(statusResponse([
       { id: 'claude', name: 'Claude API', status: 'degraded', incidents: [
@@ -1736,8 +1951,8 @@ describe('is-down-group.ts — which incident becomes the card identity (#1243)'
     const html = await (await handler(makeReq('claude'))).text()
     expect(html).toContain(encodeURIComponent('?e=degraded'))
     expect(html).not.toContain(encodeURIComponent('&i='))
-    // Confirms the two paths agree: the incident the token declined is also absent from the page.
-    expect(html).toContain('No incidents reported')
+    // #2193 — still listed while open, as on the single-service page; only the share token declines it.
+    expect(html).toContain('<span class="incident-title">Malformed</span>')
   })
 
   // The inbound-pin case in the block above uses an OPERATIONAL family, where buildShareUrl early-returns
@@ -1980,8 +2195,8 @@ describe('is-down-group.ts — the alert block matches the per-service page, per
     return (await handler(makeReq('claude'))).text()
   }
 
-  async function bootAlerts() {
-    const html = await render()
+  async function bootAlerts(statuses: Record<string, string> = {}) {
+    const html = await render(statuses)
     const block = html.match(/<div class="cta">[\s\S]*?Prefer Discord push alerts\?[\s\S]*?<\/p>\n<\/div>/)
     expect(block, 'alert block not found — the harness selector needs updating').toBeTruthy()
     const start = html.indexOf('function copyRss(b){')
@@ -1990,6 +2205,7 @@ describe('is-down-group.ts — the alert block matches the per-service page, per
     document.body.innerHTML = block![0]
     new Function(script)()
     return {
+      html,
       picker: document.getElementById('alert-service') as HTMLSelectElement,
       slack: document.getElementById('alert-slack') as HTMLButtonElement,
       rss: document.getElementById('alert-rss') as HTMLButtonElement,
@@ -2054,6 +2270,67 @@ describe('is-down-group.ts — the alert block matches the per-service page, per
     expect(link.dataset.gaSvc).toBe('claudecode')
   })
 
+  it('leads with the /feed copy command, ahead of RSS, and keeps Add to Slack as a text link (#2129)', async () => {
+    const html = await render()
+    expect(html.indexOf('id="alert-slack"')).toBeGreaterThan(-1)
+    expect(html.indexOf('id="alert-slack"')).toBeLessThan(html.indexOf('id="alert-rss"'))
+    expect(html).toContain('<span class="btn-label">Copy Slack /feed command</span></button>')
+    expect(html).toMatch(/<p class="cta-alt">Or install the AIWatch app in a Slack channel: <a id="alert-slack-install" href="[^"]+" data-ga="click_add_to_slack"/)
+  })
+
+  it('marks one element per button the Worker counts, and no value it would reject (#2129)', async () => {
+    const rendered = [...(await render()).matchAll(/data-slack-cta="([^"]*)"/g)].map((m) => m[1])
+    expect([...rendered].sort()).toEqual([...SLACK_CTA_BUTTONS].sort())
+  })
+
+  describe('click beacon (#2129)', () => {
+    const registered: EventListener[] = []
+    afterEach(() => { for (const fn of registered.splice(0)) document.removeEventListener('click', fn) })
+
+    async function bootBeacons(statuses: Record<string, string>) {
+      const { html, picker, slack } = await bootAlerts(statuses)
+      const slice = html.match(/document\.addEventListener\('click', function \(e\) \{\n  var t = e\.target\.closest\('\[data-slack-cta\]'\);[\s\S]*?\n\}\);/)
+      expect(slice, 'Slack CTA beacon not found — the harness selector needs updating').toBeTruthy()
+      const realAdd = document.addEventListener.bind(document)
+      const spy = vi.spyOn(document, 'addEventListener').mockImplementation((type, fn, opts) => {
+        if (type === 'click') registered.push(fn as EventListener)
+        realAdd(type, fn as EventListener, opts)
+      })
+      new Function(slice![0])()
+      spy.mockRestore()
+      fetchMock.mockClear()
+      fetchMock.mockResolvedValue(new Response(null, { status: 204 }))
+      vi.stubGlobal('gtag', vi.fn())
+      vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } })
+      const install = document.getElementById('alert-slack-install') as HTMLAnchorElement
+      install.addEventListener('click', (e) => e.preventDefault())
+      const posted = () => fetchMock.mock.calls
+        .filter((c) => String(c[0]).endsWith('/api/slack-cta'))
+        .map((c) => JSON.parse(String((c[1] as { body: string }).body)))
+      return { picker, slack, install, posted }
+    }
+
+    it('counts both buttons against the member the picker shows, tagged as the group surface with the family phase', async () => {
+      const { picker, slack, install, posted } = await bootBeacons({ claude: 'degraded' })
+      picker.value = 'claudeai'
+      picker.dispatchEvent(new Event('change'))
+      slack.click()
+      install.click()
+      expect(posted()).toEqual([
+        { svc: 'claudeai', button: 'copy', active: true, surface: 'group' },
+        { svc: 'claudeai', button: 'install', active: true, surface: 'group' },
+      ])
+    })
+
+    it('counts the default member on a clear family, and nothing for a click elsewhere in the block', async () => {
+      const { slack, posted } = await bootBeacons({})
+      ;(document.getElementById('alert-rss') as HTMLButtonElement).click()
+      expect(posted()).toEqual([])
+      slack.click()
+      expect(posted()).toEqual([{ svc: 'claude', button: 'copy', active: false, surface: 'group' }])
+    })
+  })
+
   it('copies the selected member RSS link', async () => {
     const gtag = vi.fn()
     const writeText = vi.fn().mockResolvedValue(undefined)
@@ -2098,7 +2375,6 @@ describe('is-down-group.ts — 30-day history links (#1612)', () => {
   })
 })
 
-// #1614 — the family 30-day summary reads the same window the members' Scores do.
 describe('is-down-group.ts — 30-day summary includes records past the feed depth (#1614)', () => {
   it('counts a member incident that only incidentsBeyondFeed carries', async () => {
     const ago = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString()
@@ -2162,6 +2438,24 @@ describe('is-down-group.ts — reference components (#1669)', () => {
     spyFetchAsWorker().mockResolvedValueOnce(statusResponse(svcs as never))
     const html = await (await handler(makeReq('claude'))).text()
     expect(html).not.toContain('Old console outage')
+  })
+
+  it('keeps a reference incident that started before the 7 days but resolved inside them (#2193)', async () => {
+    const long = { ...consoleIncident, id: 'long-1', title: 'Long console outage', status: 'resolved', startedAt: hoursAgo(24 * 9), resolvedAt: hoursAgo(1) }
+    const svcs = services()
+    svcs[0].referenceIncidents = [long]
+    spyFetchAsWorker().mockResolvedValueOnce(statusResponse(svcs as never))
+    const html = await (await handler(makeReq('claude'))).text()
+    expect(html).toContain('Long console outage')
+  })
+
+  it('keeps an open reference incident that started before the 7 days (#2193)', async () => {
+    const open = { ...consoleIncident, id: 'open-1', title: 'Old open console incident', status: 'monitoring', startedAt: hoursAgo(24 * 9) }
+    const svcs = services()
+    svcs[0].referenceIncidents = [open]
+    spyFetchAsWorker().mockResolvedValueOnce(statusResponse(svcs as never))
+    const html = await (await handler(makeReq('claude'))).text()
+    expect(html).toContain('Old open console incident')
   })
 
   it('lists none for a member whose source is unreadable', async () => {
@@ -2297,5 +2591,95 @@ describe('is-down-group.ts — what it records when it degrades (#1250)', () => 
     const res = await handler(makeReq('claude'))
     expect(res.status).toBe(200)
     expect(alerts).toEqual([{ surface: 'is-down-group', slug: 'claude', reason: 'worker_http_502_served_copy' }])
+  })
+})
+
+describe('#2193 — group Recent Incidents window', () => {
+  const DAY = 86_400_000
+  const outage = (resolvedAgoMs: number): MockIncident => ({
+    id: 'long', title: 'Long connector outage', status: 'resolved', duration: '240h', timeline: [],
+    startedAt: new Date(Date.now() - 10 * DAY).toISOString(), resolvedAt: new Date(Date.now() - resolvedAgoMs).toISOString(),
+  })
+  const render = async (inc: MockIncident) => {
+    const fetchMock = spyFetchAsWorker().mockResolvedValueOnce(statusResponse([{ id: 'claude', name: 'Claude API', status: 'operational', incidents: [inc] }]))
+    try {
+      const html = await (await handler(makeReq('claude'))).text()
+      return html.slice(html.indexOf('<h2>Recent Incidents'))
+    } finally {
+      fetchMock.mockRestore()
+    }
+  }
+
+  it('lists an outage that started before the 7 days but resolved inside them', async () => {
+    expect(await render(outage(3_600_000))).toContain('Long connector outage')
+  })
+
+  it('CONTROL — drops it once the resolution is older than 7 days', async () => {
+    expect(await render(outage(8 * DAY))).not.toContain('Long connector outage')
+  })
+
+  it('counts it in the 30-day family summary even when it started 35 days ago', async () => {
+    const fetchMock = spyFetchAsWorker().mockResolvedValueOnce(statusResponse([
+      { id: 'claude', name: 'Claude API', status: 'operational', incidents: [{ ...outage(3_600_000), startedAt: new Date(Date.now() - 35 * DAY).toISOString() }] },
+      { id: 'claudeai', name: 'claude.ai', status: 'operational', incidents: [] },
+      { id: 'claudecode', name: 'Claude Code', status: 'operational', incidents: [] },
+    ]))
+    try {
+      const full = await (await handler(makeReq('claude'))).text()
+      expect(full).toContain('1 incident across monitored services')
+    } finally {
+      fetchMock.mockRestore()
+    }
+  })
+
+  const family = (incidents: MockIncident[]) => statusResponse([
+    { id: 'claude', name: 'Claude API', status: 'operational', incidents },
+    { id: 'claudeai', name: 'claude.ai', status: 'operational', incidents: [] },
+    { id: 'claudecode', name: 'Claude Code', status: 'operational', incidents: [] },
+  ])
+  const page = async (incidents: MockIncident[]) => {
+    const fetchMock = spyFetchAsWorker().mockResolvedValueOnce(family(incidents))
+    try { return await (await handler(makeReq('claude'))).text() } finally { fetchMock.mockRestore() }
+  }
+
+  it('counts in the 30-day summary an outage whose resolution is only in its timeline', async () => {
+    const html = await page([{
+      id: 'tl', title: 'Timeline-resolved outage', status: 'resolved', duration: null, resolvedAt: null,
+      startedAt: new Date(Date.now() - 35 * DAY).toISOString(),
+      timeline: [{ stage: 'resolved', text: null, at: new Date(Date.now() - DAY).toISOString() }],
+    }])
+    expect(html).toContain('Timeline-resolved outage')
+    expect(html).toContain('1 incident across monitored services')
+  })
+
+  it('heads the list "+ still open" when an open incident started before the 7 days, as the single page does', async () => {
+    const open = (status: MockIncident['status']): MockIncident => ({
+      id: 'o', title: 'Old open', status, duration: null, startedAt: new Date(Date.now() - 12 * DAY).toISOString(),
+      timeline: [{ stage: status, text: null, at: new Date(Date.now() - 3_600_000).toISOString() }],
+    })
+    expect(await page([open('investigating')])).toContain('(last 7 days + still open)')
+    expect(await page([open('monitoring')])).not.toContain('+ still open')
+    expect(await page([{ ...open('investigating'), startedAt: new Date(Date.now() - DAY).toISOString() }])).not.toContain('+ still open')
+  })
+
+  it('counts an open incident that started before the 30 days in the family summary', async () => {
+    const html = await page([{ id: 'o30', title: 'Month-long degradation', status: 'investigating', duration: null, startedAt: new Date(Date.now() - 35 * DAY).toISOString() }])
+    expect(html).toContain('1 incident across monitored services')
+  })
+
+  it('keeps it among the five newest by activity when five shorter incidents started after it', async () => {
+    const short = (i: number): MockIncident => ({
+      id: `s${i}`, title: `Short blip ${i}`, status: 'resolved', duration: '10m', timeline: [],
+      startedAt: new Date(Date.now() - (2 + i * 0.5) * DAY).toISOString(), resolvedAt: new Date(Date.now() - (2 + i * 0.5) * DAY + 600_000).toISOString(),
+    })
+    const fetchMock = spyFetchAsWorker().mockResolvedValueOnce(statusResponse([{ id: 'claude', name: 'Claude API', status: 'operational', incidents: [outage(3_600_000), ...[0, 1, 2, 3, 4].map(short)] }]))
+    try {
+      const html = await (await handler(makeReq('claude'))).text()
+      const list = html.slice(html.indexOf('<h2>Recent Incidents'))
+      expect(list).toContain('Long connector outage')
+      expect(list).not.toContain('Short blip 4')
+    } finally {
+      fetchMock.mockRestore()
+    }
   })
 })

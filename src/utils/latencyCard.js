@@ -49,6 +49,11 @@ export function latencyCardSub(card, t) {
   return t('uptime.collecting')
 }
 
+/** #2175 — whether ServiceDetails draws the 24h latency chart. */
+export function showsLatencyTrend(service, probeServiceIds) {
+  return service.category !== 'app' && (probeServiceIds ?? []).includes(service.id)
+}
+
 /** The newest snapshot's `{ id: { status, rtt } }` map from `probe24h` (oldest first), or `{}`. */
 export function latestProbeData(probe24h) {
   return probe24h.length > 0 ? (probe24h[probe24h.length - 1].data ?? {}) : {}

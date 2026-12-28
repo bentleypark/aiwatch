@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { groupAnalyses, baselineCards } from '../analysisGroups'
+import { groupAnalyses, baselineCards, cardFallbackGroups } from '../analysisGroups'
 import { readsResolved } from '../liveIncident'
 
 const at = (min) => new Date(Date.UTC(2026, 10, 13, 9, 0) + min * 60_000).toISOString()
@@ -64,6 +64,48 @@ describe('#1997 groupAnalyses — a shared incident names every service that car
     const groups = groupAnalyses({ claudeai: [analysis('X', false)], claudecode: [analysis('Y', false)] }, svcs)
     expect(groups).toHaveLength(1)
     expect([...baselineCards(groups)]).toEqual([['claudeai', 0], ['claudecode', 0]])
+  })
+
+  describe('#2209 — one event filed under a different id per service', () => {
+    const half = (id, status) => inc(id, status, { crossEventKey: 'xai:k' })
+    const svcs = (a, b) => [{ id: 'xai', name: 'SpaceXSI API', status: 'degraded', incidents: [half('xai-evt:1', a)] }, { id: 'cursor', name: 'Grok Build', status: 'operational', incidents: [half('ps_1', b)] }]
+
+    it('is one card with one analysis, naming a service that has none of its own', () => {
+      for (const ai of [{ xai: [analysis('xai-evt:1')], cursor: [analysis('ps_1')] }, { xai: [analysis('xai-evt:1')] }, { cursor: [analysis('ps_1')] }]) {
+        const groups = groupAnalyses(ai, svcs('investigating', 'investigating'))
+        expect(groups).toHaveLength(1)
+        expect(groups[0].analyses).toHaveLength(1)
+        expect([...groups[0].svcIds].sort()).toEqual(['cursor', 'xai'])
+      }
+    })
+
+    it('shows the open half\'s analysis over the resolved one, in either order', () => {
+      const a = analysis('xai-evt:1', true), b = analysis('ps_1', false)
+      for (const ai of [{ xai: [a], cursor: [b] }, { cursor: [b], xai: [a] }]) {
+        expect(groupAnalyses(ai, svcs('resolved', 'investigating'))[0].analyses).toEqual([b])
+      }
+    })
+
+    it('suggests alternatives for the affected service only', () => {
+      const [xai, cursor] = svcs('investigating', 'monitoring').map((s) => ({ ...s, category: s.id === 'xai' ? 'api' : 'agent', aiwatchScore: 90 }))
+      const all = [xai, cursor, { id: 'claude', name: 'Claude API', category: 'api', status: 'operational', aiwatchScore: 90, incidents: [] }, { id: 'junie', name: 'Junie', category: 'agent', status: 'operational', aiwatchScore: 90, incidents: [] }]
+      const ids = (members, recovered) => cardFallbackGroups(members, recovered, all).flatMap((g) => g.items.map((f) => f.id))
+      expect(ids([xai, cursor], false)).toEqual(['claude'])
+      expect(ids([xai, { ...cursor, status: 'degraded' }], false)).toEqual(['claude', 'junie'])
+      expect(ids([xai, cursor], true)).toEqual([])
+    })
+
+    it('keeps two such incidents of one service apart', () => {
+      const one = [{ id: 'cursor', name: 'Grok Build', status: 'degraded', incidents: [half('ps_1', 'investigating'), half('ps_2', 'investigating')] }]
+      expect(groupAnalyses({ cursor: [analysis('ps_1'), analysis('ps_2')] }, one)[0].analyses).toHaveLength(2)
+    })
+  })
+
+  it('keeps the first analysis of an incident two services share by id', () => {
+    const x = inc('X', 'investigating')
+    const both = [{ id: 'claude', name: 'Claude API', status: 'degraded', incidents: [x] }, { id: 'claudeai', name: 'claude.ai', status: 'degraded', incidents: [x] }]
+    const first = analysis('X', true)
+    expect(groupAnalyses({ claude: [first], claudeai: [analysis('X', false)] }, both)[0].analyses).toEqual([first])
   })
 
   it('an incident only one service carries stays a single-service card', () => {

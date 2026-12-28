@@ -16,8 +16,16 @@ import {
 describe('archiveMonthsForPeriod', () => {
   it('fetches the window-spanning months for 7d/30d too (#587 — short-window services need backfill)', () => {
     const now = new Date('2026-05-09T12:00:00Z')
-    expect(archiveMonthsForPeriod(7, now)).toEqual(['2026-05'])             // current month only
-    expect(archiveMonthsForPeriod(30, now)).toEqual(['2026-04', '2026-05']) // prev + current
+    expect(archiveMonthsForPeriod(7, now)).toEqual(['2026-04', '2026-05'])
+    expect(archiveMonthsForPeriod(30, now)).toEqual(['2026-03', '2026-04', '2026-05'])
+  })
+
+  it('also fetches the month before the window, where an incident that resolved inside it started (#2194)', () => {
+    // 7d on 2026-12-08: the window starts 12-01; a record started 11-30 and resolved 12-01 sits in November.
+    const now = new Date('2026-12-08T12:00:00Z')
+    const inc = { status: 'resolved', startedAt: '2026-11-30T15:12:35Z', resolvedAt: '2026-12-01T16:29:05Z' }
+    expect(isWithinPeriod(inc, now.getTime() - 7 * 86_400_000)).toBe(true)
+    expect(archiveMonthsForPeriod(7, now)).toContain('2026-11')
   })
 
   it('returns empty only when there is no period (0/null = live-only, no fetch)', () => {
@@ -26,14 +34,20 @@ describe('archiveMonthsForPeriod', () => {
     expect(archiveMonthsForPeriod(null, now)).toEqual([])
   })
 
-  it('returns prev 3 months + current for 90d on 2026-05-09 (#587)', () => {
+  it('returns prev 4 months + current for 90d on 2026-05-09 (#587, #2194)', () => {
     const now = new Date('2026-05-09T12:00:00Z')
-    expect(archiveMonthsForPeriod(90, now)).toEqual(['2026-02', '2026-03', '2026-04', '2026-05'])
+    expect(archiveMonthsForPeriod(90, now)).toEqual(['2026-01', '2026-02', '2026-03', '2026-04', '2026-05'])
   })
 
-  it('crosses year boundary correctly (90d on 2026-02-15 → Nov/Dec/Jan/Feb)', () => {
+  it('crosses year boundary correctly (90d on 2026-02-15 → Oct/Nov/Dec/Jan/Feb)', () => {
     const now = new Date('2026-02-15T12:00:00Z')
-    expect(archiveMonthsForPeriod(90, now)).toEqual(['2025-11', '2025-12', '2026-01', '2026-02'])
+    expect(archiveMonthsForPeriod(90, now)).toEqual(['2025-10', '2025-11', '2025-12', '2026-01', '2026-02'])
+  })
+
+  it('keeps the current month at the cap: 90d on 2026-05-01 spans exactly MAX_ARCHIVE_MONTHS', () => {
+    const months = archiveMonthsForPeriod(90, new Date('2026-05-01T12:00:00Z'))
+    expect(months).toEqual(['2025-12', '2026-01', '2026-02', '2026-03', '2026-04', '2026-05'])
+    expect(months).toHaveLength(MAX_ARCHIVE_MONTHS)
   })
 
   it('INCLUDES the current month (#587 — partial archive backfills rolled-out incidents)', () => {
@@ -82,7 +96,7 @@ describe('archiveIncidentToLive', () => {
 
   it('#1480 — carries zeroLengthRecord back onto the live shape, or the row is told the #1390 story', () => {
     // The dashboard's 30/90-day list is served from the archive for short-window sources. Both
-    // populations store `startedAt === resolvedAt` (#1390 collapses them), so the frozen row cannot
+    // populations store `startedAt` and `resolvedAt` under a second apart (#1390 collapses them), so the frozen row cannot
     // re-derive which it is — dropping the flag here makes an archive-served zero-length incident
     // read "the provider published a recovery before it started", which its source never said.
     const zeroLength = {
@@ -378,9 +392,29 @@ describe('isWithinPeriod (#587 — age out stale archive ongoing)', () => {
     expect(isWithinPeriod({ status: 'ongoing', startedAt: fresh, fromArchive: true }, cutoff)).toBe(true)
   })
 
-  it('ages out resolved incidents by startedAt regardless of source (unchanged)', () => {
-    expect(isWithinPeriod({ status: 'resolved', startedAt: old, fromArchive: true }, cutoff)).toBe(false)
-    expect(isWithinPeriod({ status: 'resolved', startedAt: old, fromArchive: undefined }, cutoff)).toBe(false)
-    expect(isWithinPeriod({ status: 'resolved', startedAt: fresh, fromArchive: false }, cutoff)).toBe(true)
+  it('ages out resolved incidents whose resolution is before the cutoff, regardless of source', () => {
+    const oldResolved = '2026-03-02T00:00:00Z'
+    expect(isWithinPeriod({ status: 'resolved', startedAt: old, resolvedAt: oldResolved, fromArchive: true }, cutoff)).toBe(false)
+    expect(isWithinPeriod({ status: 'resolved', startedAt: old, resolvedAt: oldResolved, fromArchive: undefined }, cutoff)).toBe(false)
+    expect(isWithinPeriod({ status: 'resolved', startedAt: fresh, resolvedAt: fresh, fromArchive: false }, cutoff)).toBe(true)
+  })
+
+  it('keeps a long incident that started before the cutoff but resolved inside the window (#2193)', () => {
+    // Only resolvedAt differs between the two: the period axis is the latest activity, as the row shows.
+    expect(isWithinPeriod({ status: 'resolved', startedAt: old, resolvedAt: fresh }, cutoff)).toBe(true)
+    expect(isWithinPeriod({ status: 'resolved', startedAt: old, resolvedAt: '2026-06-09T00:00:00Z' }, cutoff)).toBe(false)
+    expect(isWithinPeriod({ status: 'resolved', startedAt: old, resolvedAt: fresh, fromArchive: true }, cutoff)).toBe(true)
+  })
+
+  it('judges a status_history day row by its day anchor, not its synthesized resolvedAt (#2193)', () => {
+    const dayRow = { status: 'resolved', derived: 'status_history', derivedDay: '2026-06-09', startedAt: '2026-06-09T12:00:00Z' }
+    expect(isWithinPeriod({ ...dayRow, resolvedAt: '2026-06-10T11:00:00Z' }, cutoff)).toBe(false)
+    expect(isWithinPeriod({ ...dayRow, resolvedAt: '2026-06-09T13:00:00Z' }, cutoff)).toBe(false)
+    expect(isWithinPeriod({ ...dayRow, derivedDay: '2026-06-11', startedAt: '2026-06-11T12:00:00Z', resolvedAt: '2026-06-11T13:00:00Z' }, cutoff)).toBe(true)
+  })
+
+  it('keeps a resolved live incident with no resolvedAt by its resolved timeline entry', () => {
+    const timeline = [{ stage: 'investigating', at: old }, { stage: 'resolved', at: fresh }]
+    expect(isWithinPeriod({ status: 'resolved', startedAt: old, timeline }, cutoff)).toBe(true)
   })
 })

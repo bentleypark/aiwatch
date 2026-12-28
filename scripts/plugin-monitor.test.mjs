@@ -324,13 +324,13 @@ for (const shell of shells) {
     // Signalled MID-RUN, during a 30s sleep. A deferred handler cannot answer inside the harness's
     // deadline, so the run would end on a SIGKILL — `exitCode` null, `exitSignal` SIGKILL, temp
     // files left behind. Only a promptly-answered TERM produces the trap's own 143.
-    const res = await runMonitor([ALL_CLEAR], {
+    const res = await runMonitor([CLAUDE_DOWN], {
       ...opts,
       pollSeconds: '30',
       // The delay lands the signal inside the 30s `sleep`, which is the only state where a
       // foreground one would defer the handler. Without it the signal arrives during the poll body,
       // a fast command finishes, and the trap runs promptly even in the broken form.
-      midRunSignal: { afterPolls: 1, signal: 'SIGTERM', delayMs: 400 },
+      midRunSignal: { afterPolls: 1, afterLines: 1, signal: 'SIGTERM', delayMs: 400 },
     })
     expectQuiet(res)
     assert.equal(res.exitCode, 143, `expected the TERM trap's own exit code (signal: ${res.exitSignal})`)
@@ -338,10 +338,10 @@ for (const shell of shells) {
   })
 
   test(`[${via}] SIGINT ends the process the same way`, async () => {
-    const res = await runMonitor([ALL_CLEAR], {
+    const res = await runMonitor([CLAUDE_DOWN], {
       ...opts,
       pollSeconds: '30',
-      midRunSignal: { afterPolls: 1, signal: 'SIGINT', delayMs: 400 },
+      midRunSignal: { afterPolls: 1, afterLines: 1, signal: 'SIGINT', delayMs: 400 },
     })
     expectQuiet(res)
     assert.equal(res.exitCode, 130, `expected the INT trap's own exit code (signal: ${res.exitSignal})`)
@@ -349,10 +349,10 @@ for (const shell of shells) {
   })
 
   test(`[${via}] SIGHUP ends the process too — an untrapped one skips the EXIT trap entirely`, async () => {
-    const res = await runMonitor([ALL_CLEAR], {
+    const res = await runMonitor([CLAUDE_DOWN], {
       ...opts,
       pollSeconds: '30',
-      midRunSignal: { afterPolls: 1, signal: 'SIGHUP', delayMs: 400 },
+      midRunSignal: { afterPolls: 1, afterLines: 1, signal: 'SIGHUP', delayMs: 400 },
     })
     expectQuiet(res)
     assert.equal(res.exitCode, 129, `expected the HUP trap's own exit code (signal: ${res.exitSignal})`)
@@ -447,16 +447,16 @@ for (const shell of shells) {
   // An unusable AIWATCH_POLL_SECONDS makes `wait` return instantly and the loop poll as fast as the
   // machine allows. Two families, one member each: a non-numeric value, and zero — which the first
   // guard's `*[!0-9.]*` pattern lets through because `sleep 0` is a perfectly valid call. Six
-  // fixtures and a signal 500ms in:
-  // with the guard holding, poll 1 is followed by a 60s sleep, so at most one more poll is served.
+  // fixtures and a signal 500ms after the first line:
+  // with the guard holding, poll 1 is followed by a 60s sleep, so no further poll is served.
   for (const bad of ['sixty', '0']) {
     test(`[${via}] AIWATCH_POLL_SECONDS=${JSON.stringify(bad)} falls back to the default instead of spinning`, async () => {
       const res = await runMonitor(Array(6).fill(CLAUDE_DOWN), {
         ...opts,
         pollSeconds: bad,
-        midRunSignal: { afterPolls: 1, signal: 'SIGTERM', delayMs: 500 },
+        midRunSignal: { afterPolls: 1, afterLines: 1, signal: 'SIGTERM', delayMs: 500 },
       })
-      assert.ok(res.polls <= 2, `spun ${res.polls} polls in 500ms — the interval guard is not holding`)
+      assert.equal(res.polls, 0, `spun ${res.polls} polls in 500ms — the interval guard is not holding`)
       assert.deepEqual(res.lines, ['🔴 Claude API is down (AIWatch)'])
       expectQuiet(res)
     })

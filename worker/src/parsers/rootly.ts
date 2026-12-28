@@ -6,7 +6,7 @@
 // full-Chromium new-headless and real-Chrome-channel headless are all 403; headed is 200. Confirmed
 // from a GitHub runner under xvfb, run 34421800205). #1510 — headed does not reliably SOLVE a served
 // challenge (in-run retries cleared it only 1 of 21 times); most passes are simply not challenged in
-// the first place. So a scheduled Action browses the page and POSTs
+// the first place. So a browser reads the page and the scraper POSTs
 // what it read; this module owns every INTERPRETATION of that payload, so the fragile parts are pure
 // functions a test can pin rather than DOM code running in a browser nobody can assert on.
 //
@@ -28,6 +28,8 @@ import { MAJOR_WEIGHT, MINOR_WEIGHT } from './impact-weights'
 export interface RootlyFeedIncident {
   /** UUID from the incident page URL (`/incidents/<uuid>`); stable, and our dedup key. */
   id: string
+  /** Component names from the page's `Impacted:` list. Absent when the page showed none. */
+  impacted?: string[]
   title: string
   /** Update entries, newest first. */
   updates: Array<{
@@ -185,8 +187,7 @@ export function isStorableRootlyFeed(
   // and carry it into the ranking.
   //
   // Refusing the push instead leaves the previous good feed in KV, so the last computable figure
-  // keeps serving — and the scraper exits non-zero on the rejection, so the Action fails and GitHub
-  // says so. If nothing clean lands before the 3h TTL, the key expires and the caller publishes
+  // keeps serving. If nothing clean lands before the 3h TTL, the key expires and the caller publishes
   // `unknown`, the honest reading of "no complete scrape in three hours".
   //
   // Two costs, both accepted. An uptime-only failure also holds back the components and incidents in
@@ -401,6 +402,8 @@ export interface NormalizeResult {
   unknownStatuses: number
   /** Incidents the feed described but this could not publish. */
   droppedIncidents: number
+  /** `Impacted:` names that match no page component. */
+  unresolvedImpactedNames: number
 }
 
 /**
@@ -419,6 +422,7 @@ export function normalizeRootlyIncidents(feed: RootlyFeed): NormalizeResult {
   let unparsedTimestamps = 0
   let unknownStatuses = 0
   let droppedIncidents = 0
+  let unresolvedImpactedNames = 0
 
   for (const raw of feed.incidents ?? []) {
     const timeline: TimelineEntry[] = []
@@ -461,8 +465,11 @@ export function normalizeRootlyIncidents(feed: RootlyFeed): NormalizeResult {
 
     const title = rootlyIncidentTitle(raw.title, timeline)
     if (title == null) { droppedIncidents++; continue }
+    const { ids: componentIds, unresolved } = impactedComponentIds(raw.impacted, feed.components ?? [])
+    unresolvedImpactedNames += unresolved
 
     incidents.push({
+      ...(componentIds ? { componentIds } : {}),
       id: raw.id,
       title,
       status,
@@ -477,7 +484,30 @@ export function normalizeRootlyIncidents(feed: RootlyFeed): NormalizeResult {
     })
   }
 
-  return { incidents, unparsedTimestamps, unknownStatuses, droppedIncidents }
+  return { incidents, unparsedTimestamps, unknownStatuses, droppedIncidents, unresolvedImpactedNames }
+}
+
+/** The page components an incident's `Impacted:` names resolve to (null when none does), and how many names matched none. */
+export function impactedComponentIds(
+  impacted: unknown,
+  components: Array<{ id: string; name: string }>,
+): { ids: string[] | null; unresolved: number } {
+  if (!Array.isArray(impacted)) return { ids: null, unresolved: 0 }
+  const ids = impacted.flatMap((name) => components.filter((c) => c.name === name).map((c) => c.id))
+  const unresolved = impacted.filter((name) => !components.some((c) => c.name === name)).length
+  return { ids: ids.length > 0 ? ids : null, unresolved }
+}
+
+/** An incident belongs to the card when its impacted components meet the card's scope; untagged ones keep the title filter. */
+export function scopeRootlyIncidents(
+  incidents: Incident[],
+  scopeIds: string[] | undefined,
+  titleFilter: (untagged: Incident[]) => Incident[],
+): Incident[] {
+  const untagged = new Set(titleFilter(incidents.filter((i) => !i.componentIds?.length)))
+  return incidents.filter((i) => (i.componentIds?.length
+    ? !scopeIds?.length || i.componentIds.some((id) => scopeIds.includes(id))
+    : untagged.has(i)))
 }
 
 // ── Uptime chart ────────────────────────────────────────────────────────────────────────────────
@@ -521,7 +551,8 @@ export interface RootlyUptimeComponent {
  * so a Rootly day weighs the same as an Atlassian or incident.io day (#259/#1006).
  *
  * Returns null on an unrecognized class. v3 draws an `Impacted` day `bg-red-v2-12`, which carries no
- * severity of its own, so that class reads as `ROOTLY_DEFAULT_IMPACT` (#1557). A `Partial outage` or
+ * severity of its own, so that class reads as `ROOTLY_DEFAULT_IMPACT` (#1557). The scraper sends a
+ * `Major outage` day as `bg-red-500` (#2108). A `Partial outage` or
  * `Degraded performance` day is `bg-tangerine-9` (#1851), the partial/degraded weight. Any other class is not
  * guessed: calling a third one healthy
  * would understate downtime and calling it major would overstate it, so the caller treats the day as
@@ -715,7 +746,7 @@ export function computeRootlyUptime(
     // Not for the operator's benefit, though: `readRootlyStatus` runs the storability gate first, and
     // the gate refuses anything with `unreadBars > 0`, so the `rootly read:` warn is unreachable for
     // this counter and prints `unreadBars=0` whenever it prints at all. The operator's real signal is
-    // the ingest 400 and the Action's non-zero exit. The split is for whoever reads this function's
+    // the ingest 400. The split is for whoever reads this function's
     // RESULT — a test, or a future caller that does not gate first.
     unreadBars += comp.unreadBars
     const covered = Math.min(windowDays, Math.max(0, comp.barCount))
@@ -775,22 +806,21 @@ const ROOTLY_DEFAULT_IMPACT = 'minor' as const
 /** #1557 — the impact a Rootly incident is SCORED at. Applied by the live and monthly Score only, never
  *  to the published list: the accumulator refreshes a stored impact with `inc.impact ?? stored`, so a
  *  default there would overwrite a `major` the chart gave while the day was still in its window. */
-export function rootlyScoringImpact(inc: { impact?: Incident['impact']; title?: string }): Incident['impact'] {
+export function rootlyScoringImpact(inc: Pick<Partial<Incident>, 'impact' | 'title' | 'badgeComponentStatus'>): Incident['impact'] {
   if (inc.impact != null) return inc.impact
-  return isNonReliabilityAdvisory(inc.title ?? '') ? null : ROOTLY_DEFAULT_IMPACT
+  return isNonReliabilityAdvisory(inc) ? null : ROOTLY_DEFAULT_IMPACT
 }
 
 /** The impact the monthly Score weighs an archived row at (#1663 shares it with the Notable Incidents ranking). */
-export function monthlyScoredImpact(inc: { impact?: Incident['impact']; title?: string }, rootlyFeed: boolean | undefined): Incident['impact'] {
-  if (isNonReliabilityAdvisory(inc.title ?? '')) return null
+export function monthlyScoredImpact(inc: Pick<Partial<Incident>, 'impact' | 'title' | 'badgeComponentStatus'>, rootlyFeed: boolean | undefined): Incident['impact'] {
+  if (isNonReliabilityAdvisory(inc)) return null
   return rootlyFeed ? rootlyScoringImpact(inc) : (inc.impact ?? null)
 }
 
 /**
  * Give each incident the severity its component-day carries.
  *
- * Joined on (UTC start day, title appearing in that day's tooltip label) because the incident pages
- * name no component — checked on a real one, the affected-component list simply is not rendered. An
+ * Joined on (UTC start day, title appearing in that day's tooltip label). An
  * incident that finds no matching day keeps `impact: null` and is COUNTED; the Score reads it through
  * `rootlyScoringImpact`.
  */

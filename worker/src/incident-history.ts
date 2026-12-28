@@ -30,7 +30,7 @@ export interface IncidentHistoryRecord {
   incId: string
   title: string
   provider: string
-  category: 'api' | 'app' | 'agent'
+  category: 'api' | 'app' | 'agent' | 'builder'
   impact: 'minor' | 'major' | 'critical' | null
   startedAt: string
   resolvedAt: string
@@ -87,8 +87,7 @@ export type AccuracyVerdict = 'accurate' | 'over-predicted' | 'under-predicted' 
  * and shipped as "faster than ~15h est." — a win, when it was really a near-miss over the 4h bound.
  *
  * Every surface that compares predicted-vs-actual (Discord recovery embed, Slack /feed, the durable
- * history corpus and the accuracy aggregate + RAG grounding built from it) reads this. Live surfaces
- * — the ongoing-incident ETA, `recoveryExceeded` — must keep using `estimatedRecoveryHours`.
+ * history corpus and the accuracy aggregate + RAG grounding built from it) reads this.
  *
  * Falls back to the current estimate when no first estimate was recorded (analyses written before
  * this shipped), so an in-flight incident at deploy time still gets a comparison line.
@@ -148,7 +147,7 @@ const MAX_SUMMARY = 500
  * capped so the per-service value stays honestly bounded.
  */
 export function buildHistoryRecord(
-  svc: { id: string; provider: string; category: 'api' | 'app' | 'agent' },
+  svc: { id: string; provider: string; category: 'api' | 'app' | 'agent' | 'builder' },
   inc: { id: string; title?: string; impact?: 'minor' | 'major' | 'critical' | null; status: string; startedAt?: string; resolvedAt?: string | null; derived?: string; startUnknown?: boolean; autoMonitor?: boolean },
   analysis: { estimatedRecoveryHours?: number; firstEstimatedRecoveryHours?: number; summary?: string; affectedScope?: string[]; model?: string } | null,
   now: string,
@@ -166,7 +165,7 @@ export function buildHistoryRecord(
   if (inc.derived === 'status_history') return null
   // #1390 — a record that recovered BEFORE it started must not enter this corpus. `durationMinOf`
   // clamps such a pair to 0, and 0 here is not a harmless zero: `accuracyOf` grades every prediction
-  // against a 0-hour actual (always `over-predicted`, and that ratio is published daily to Discord and
+  // against a 0-hour actual (always `over-predicted`, and that ratio is published weekly to Discord and
   // monthly in `MonthlyArchive.predictionAccuracy`), and `findSimilarHistory` grounds the AI's NEXT
   // estimate on it — teaching the model that an incident with this title recovers instantly. The store
   // has NO TTL, so a single bad write is permanent. Same reasoning as the `status_history` gate above,
@@ -284,17 +283,22 @@ export function appendIncidentHistory(kv: KVLike, record: IncidentHistoryRecord)
   return appendIncidentHistoryBatch(kv, record.svcId, [record])
 }
 
-/** Read the durable history for one service (newest last). Returns [] on miss,
- *  corrupt value, or KV error — a read failure must never break a caller. */
-export async function readIncidentHistory(kv: KVLike, svcId: string): Promise<IncidentHistoryRecord[]> {
+/** As `readIncidentHistory`, but a KV error throws, so a caller can tell an unreadable corpus from an empty one. */
+export async function readIncidentHistoryOrThrow(kv: KVLike, svcId: string): Promise<IncidentHistoryRecord[]> {
+  const raw = await kv.get(historyKey(svcId))
+  if (!raw) return []
   try {
-    const raw = await kv.get(historyKey(svcId)).catch(() => null)
-    if (!raw) return []
     const parsed = JSON.parse(raw)
     return Array.isArray(parsed) ? parsed : []
   } catch {
     return []
   }
+}
+
+/** Read the durable history for one service (newest last). Returns [] on miss,
+ *  corrupt value, or KV error — a read failure must never break a caller. */
+export async function readIncidentHistory(kv: KVLike, svcId: string): Promise<IncidentHistoryRecord[]> {
+  return readIncidentHistoryOrThrow(kv, svcId).catch(() => [])
 }
 
 /** Title tokenizer — lowercased words >3 chars, same split as ai-analysis.ts
@@ -382,7 +386,7 @@ export function resolvedAtOf(inc: Incident): string {
 /** #846 — plain-text "🎯 AI prediction: …" line for the Discord Incident-Resolved embed, matching
  *  the Slack `/feed` line (rss.ts `descHtml`). Returns null when the analysis carried no numeric
  *  estimate (model returned `N/A`/unparseable, or no analysis existed) — the line is omitted rather
- *  than fabricating a comparison. `actual` = startedAt→resolvedAtOf, identical to the /feed side.
+ *  than fabricating a comparison. `actual` = startedAt→resolvedAtOf.
  *
  *  #1003 — takes the ANALYSIS, not a bare number, so a caller cannot hand it the re-analysis-inflated
  *  `estimatedRecoveryHours`: the baseline choice lives in `scoringBaselineHours` and the type checker

@@ -1,8 +1,8 @@
 // #857 — pin the turbopuffer service config. turbopuffer is a serverless vector-search DB added as the
 // Vector fallback sibling for Pinecone (un-blocks the vector sub-tier, #601). Its status page is an
 // **incident.io** page (ULID component ids, `component_uptimes`) that merely serves a Statuspage-compatible
-// summary.json; its only components are per-region endpoints, so the badge deliberately rides the overall
-// page indicator and official uptime is a worst-of over the region roster (`incidentIoComponentId`).
+// summary.json; it has no overall component, so the badge deliberately rides the overall page indicator and
+// official uptime is a worst-of over the API-component roster (`incidentIoComponentId`).
 // Several load-bearing fields are intentionally ABSENT — a regression that silently ADDS them (or drops
 // addedAt) has no other runtime signal. Mirrors fal-config.test.ts (#758) / image-services-config.test.ts (#756).
 //
@@ -11,7 +11,7 @@
 
 import { describe, it, expect } from 'vitest'
 import { SERVICES, SERVICE_ADDED_AT } from '../services'
-import { EXCLUDE_FALLBACK, API_TIER, TIER_LABEL, getFallbacks, tierLabelFor } from '../fallback'
+import { EXCLUDE_FALLBACK, API_TIER, TIER_LABEL, getFallbacks, tierLabelFor, routingTier, routedCapability } from '../fallback'
 import { PROBE_TARGETS } from '../probe'
 
 describe('#857 turbopuffer vector service config', () => {
@@ -23,14 +23,14 @@ describe('#857 turbopuffer vector service config', () => {
     expect(s!.category).toBe('api')
     expect(s!.statusUrl).toBe('https://status.turbopuffer.com')
     expect(s!.apiUrl).toBe('https://status.turbopuffer.com/api/v2/summary.json')
-    // The page's only components are per-region endpoints, so the badge rides the overall page indicator
+    // The page has no overall component, so the badge rides the overall page indicator
     // (status-determination step 4). These MUST stay absent — adding a statusComponentId would silently
-    // point the badge/calendar at a single region (and activate the Atlassian-only parseUptimeData).
-    expect(s!.statusComponentId, 'turbopuffer must have no statusComponentId (region-only page)').toBeUndefined()
+    // point the badge/calendar at a single component (and activate the Atlassian-only parseUptimeData).
+    expect(s!.statusComponentId, 'turbopuffer must have no statusComponentId (no overall component)').toBeUndefined()
     expect(s!.statusComponentIds).toBeUndefined()
   })
 
-  it('#1673 — the breakdown lists every region, in page order, and not the Dashboard', () => {
+  it('#1673 / #2131 — the breakdown lists every API component, in page order, and not the Dashboard', () => {
     const s = SERVICES.find((x) => x.id === 'turbopuffer')!
     expect(s.displayComponentIds).toEqual([
       '01KMGBMBN21AW19JHKPFJJJFN1', // gcp-asia-northeast3
@@ -53,10 +53,11 @@ describe('#857 turbopuffer vector service config', () => {
       '01M1ENXV57AJASWNHCRYDGS5N8', // aws-sa-east-1
       '01M1ENXV5779G7VTW967EJHE5H', // gcp-us-east1
       '01M1ENXV572CR9QK3M3RB2236R', // gcp-europe-west1
+      '01M970Z7HQRJ1V1FHMPGX8AM0F', // embeddings (#2131)
     ])
   })
 
-  it('#1673 — every region in the uptime roster is also in the breakdown', () => {
+  it('#1673 — every component in the uptime roster is also in the breakdown', () => {
     const s = SERVICES.find((x) => x.id === 'turbopuffer')!
     const missing = (s.incidentIoComponentId as string[]).filter((id) => !(s.displayComponentIds ?? []).includes(id))
     expect(missing).toEqual([])
@@ -68,11 +69,11 @@ describe('#857 turbopuffer vector service config', () => {
     // silently used the /60 no-uptime rescale even though the page published uptime all along. Dropping
     // incidentIoComponentId would reinstate exactly that, with no runtime signal.
     const s = SERVICES.find((x) => x.id === 'turbopuffer')!
-    expect(Array.isArray(s.incidentIoComponentId), 'turbopuffer uptime = worst-of a region roster').toBe(true)
+    expect(Array.isArray(s.incidentIoComponentId), 'turbopuffer uptime = worst-of an API-component roster').toBe(true)
     expect((s.incidentIoComponentId as string[]).length, 'an empty roster is a silent uptime drop').toBeGreaterThan(0)
   })
 
-  it('turbopuffer\'s uptime roster is exactly the region ids, Dashboard excluded, pinned by value (#1452)', () => {
+  it('turbopuffer\'s uptime roster is exactly the API components, Dashboard excluded, pinned by value (#1452, #2131)', () => {
     const s = SERVICES.find((x) => x.id === 'turbopuffer')!
     expect(s.incidentIoComponentId).toEqual([
       '01KMGBMBN2JWWWC92RADN719MQ', '01K0Q28Y8010Y0QES8NQ9TSA0N', '01K0Q28Y8002ZDVXC1HEM8WBRA',
@@ -82,6 +83,7 @@ describe('#857 turbopuffer vector service config', () => {
       '01K0Q1X4P70458SR04MTQ2CA7F', '01K0Q28Y80TXNQD9N86J2EXSRT', '01K0Q28Y80N7CW8FF73CEVK0YD',
       '01M1EB2MF3HY0FGY4G4XKG6NWD', '01M1ENXV57AJASWNHCRYDGS5N8', '01M1ENXV5779G7VTW967EJHE5H',
       '01M1ENXV572CR9QK3M3RB2236R', '01M4H3T50F41JZN21BTJ5746QM', // aws-ap-southeast-1 (created 2026-10-09)
+      '01M970Z7HQRJ1V1FHMPGX8AM0F', // embeddings (#2131)
     ])
   })
 
@@ -117,5 +119,25 @@ describe('#857 turbopuffer vector service config', () => {
     ]
     expect(getFallbacks('pinecone', 'api', services)[0].name).toBe('turbopuffer')
     expect(getFallbacks('turbopuffer', 'api', services.map(s => s.id === 'turbopuffer' ? { ...s, status: 'down' } : s.id === 'pinecone' ? { ...s, status: 'operational' } : s))[0].name).toBe('Pinecone')
+  })
+
+  it('#2131 — an embeddings-only outage keeps the Vector tier (no capability routing), like a region outage', () => {
+    const pageNames: Record<string, string> = { '01M970Z7HQRJ1V1FHMPGX8AM0F': 'embeddings', '01K0Q28Y80F4SGGMEYYG7G9GWZ': 'aws-us-east-1' }
+    const turbopuffer = (degraded: string) => ({
+      id: 'turbopuffer', name: 'turbopuffer', category: 'api', status: 'degraded', aiwatchScore: 86,
+      components: SERVICES.find((x) => x.id === 'turbopuffer')!.displayComponentIds!
+        .map((id) => pageNames[id] ?? 'region')
+        .map((name) => ({ name, status: name === degraded ? 'partial_outage' : 'operational' })),
+    })
+    const peers = [
+      { id: 'pinecone', name: 'Pinecone', category: 'api', status: 'operational', aiwatchScore: 80 },
+      { id: 'voyageai', name: 'Voyage AI', category: 'api', status: 'operational', aiwatchScore: 80 },
+      { id: 'jina', name: 'Jina AI', category: 'api', status: 'operational', aiwatchScore: 80 },
+    ]
+    expect(routingTier(turbopuffer('embeddings'))).toBeNull()
+    expect(routedCapability(turbopuffer('embeddings'))).toBeNull()
+    expect(getFallbacks('turbopuffer', 'api', [turbopuffer('embeddings'), ...peers]).map((f) => f.name)).toEqual(['Pinecone'])
+    expect(routingTier(turbopuffer('aws-us-east-1'))).toBeNull()
+    expect(getFallbacks('turbopuffer', 'api', [turbopuffer('aws-us-east-1'), ...peers])[0].name).toBe('Pinecone')
   })
 })

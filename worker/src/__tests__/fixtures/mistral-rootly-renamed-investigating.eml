@@ -1,0 +1,21 @@
+Date: Thu, 10 Dec 2026 15:23:02 +0000 (UTC)
+From: Rootly <no-reply@rootly.com>
+Mime-Version: 1.0
+Message-ID: <6b1ac3d5ad2b0_884eab06554f@ip-172-30-111-149.ec2.internal.mail>
+Subject: Mistral | Incident update: Increased network latency on models |
+ Investigating
+To: mistral-status@example.test
+Content-Type: text/plain; charset=us-ascii
+
+An update has been published
+
+Mistral
+
+****************************
+An update has been published
+****************************
+
+Investigating We're observing degraded model latency and are
+working to address performance
+
+Impacted: Completion API

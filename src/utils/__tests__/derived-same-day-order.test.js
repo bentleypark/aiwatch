@@ -1,10 +1,5 @@
 // #1292 — the order of two status_history-derived incidents on the SAME day.
 //
-// They share one anchor (page-local noon), so the activity axis reduces to `anchor + duration` and two
-// rows displaying the same duration end up separated by the sub-second float in `downtime_duration` —
-// 62ms apart on helicone's real Aug 16 pair, with nothing on screen to explain the order. The rule is
-// now stated: longest first, then resource name, at the minute the row DISPLAYS.
-//
 // Driven through the REAL page pipeline, not through a comparator in isolation. The first shape of
 // this change put the rule in `compareIncidents` and pinned it that way; review reproduced that every
 // page renders `groupIncidents(...)` output, which re-sorts by `getLatestActivity` and overwrites it —
@@ -111,4 +106,57 @@ describe('#1292 — same-day derived incidents order by duration, then name', ()
     const ongoing = { ...AUG16_API, id: 'live', status: 'ongoing', resolvedAt: null }
     expect(pageOrder([AUG15_EU, ongoing])[0]).toBe(ongoing.title)
   })
+})
+
+const permutations = (list) => (list.length <= 1 ? [list]
+  : list.flatMap((item, i) => permutations([...list.slice(0, i), ...list.slice(i + 1)]).map((rest) => [item, ...rest])))
+
+// Rows of 2026-10-14 from /api/report?month=2026-10: together anchors at 19:00Z, fishaudio at 21:00Z.
+const OCT14_TOGETHER = derived('DeepSeek V4.1 Flash — down', '2026-10-14', '2026-10-14T19:00:00.000Z', 100 * M + 40_000)
+const OCT14_FISH = derived('Platform API — down', '2026-10-14', '2026-10-14T21:00:00.000Z', 19 * M + 47_000)
+const OCT14_PUBLISHED = {
+  id: 'dg', title: 'Elevated 503 errors', status: 'resolved', impact: 'major',
+  startedAt: '2026-10-14T19:29:51.000Z', resolvedAt: '2026-10-14T21:00:34.000Z', timeline: [],
+}
+
+describe('#2069 — the order does not depend on the order the rows arrive in', () => {
+  it.each([['dashboard', pageOrder], ['Edge card', edgeOrder]])(
+    'keeps the longer day record above the shorter one when a published incident ends between them (%s)', (_name, order) => {
+      const list = [OCT14_TOGETHER, OCT14_FISH, OCT14_PUBLISHED]
+      for (const arrival of permutations(list)) {
+        expect(order(arrival)).toEqual([OCT14_TOGETHER.title, OCT14_PUBLISHED.title, OCT14_FISH.title])
+      }
+    })
+
+  it.each([['dashboard', pageOrder], ['Edge card', edgeOrder]])(
+    'orders a record still down, a short one and a long one the same way for every arrival (%s)', (_name, order) => {
+      const day = '2026-11-20'
+      const noon = '2026-11-20T12:00:00.000Z'
+      const down = { ...derived('mike — down', day, noon, 0), status: 'ongoing', resolvedAt: null }
+      const list = [down, derived('alpha — down', day, noon, 10 * M), derived('zulu — down', day, noon, 60 * M)]
+      for (const arrival of permutations(list)) {
+        expect(order(arrival)).toEqual(['mike — down', 'zulu — down', 'alpha — down'])
+      }
+    })
+
+  it.each([['dashboard', pageOrder], ['Edge card', edgeOrder]])(
+    'puts the record still down ahead of the day\'s ended record, with a resolved row ending between them (%s)', (_name, order) => {
+      const day = '2026-11-20'
+      const noon = '2026-11-20T12:00:00.000Z'
+      const down = { ...derived('mike — down', day, noon, 0), status: 'ongoing', resolvedAt: null }
+      const ended = derived('alpha — down', day, noon, 10 * M)
+      const between = { ...OCT14_PUBLISHED, id: 'b', title: 'Ends between', startedAt: noon, resolvedAt: '2026-11-20T12:05:00.000Z' }
+      for (const arrival of permutations([down, ended, between])) {
+        expect(order(arrival)).toEqual(['mike — down', 'Ends between', 'alpha — down'])
+      }
+    })
+
+  it.each([['dashboard', pageOrder], ['Edge card', edgeOrder]])(
+    'leaves every row that is not a day record in its activity slot (%s)', (_name, order) => {
+      const earlier = { ...OCT14_PUBLISHED, id: 'x', title: 'Earlier incident', resolvedAt: '2026-10-14T19:05:00.000Z' }
+      const list = [OCT14_TOGETHER, OCT14_FISH, OCT14_PUBLISHED, earlier]
+      for (const arrival of permutations(list)) {
+        expect(order(arrival)).toEqual([OCT14_TOGETHER.title, OCT14_PUBLISHED.title, OCT14_FISH.title, earlier.title])
+      }
+    })
 })

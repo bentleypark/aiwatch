@@ -475,9 +475,9 @@ describe('the sweep is wired into the cron', () => {
     })
 
     expect(posted, 'the control service still alerts, so the sweep ran').toContain('Claude API')
-    expect(posted).not.toContain('Cursor — uptime has stopped publishing')
+    expect(posted).not.toContain('Grok Build (Cursor) — uptime has stopped publishing')
     expect(store['alerted:uptime-missing:cursor']).toBeUndefined()
-    expect(posted, 'the #500 alert for the same card is not suppressed').toContain('Cursor — status source unreadable 1h+')
+    expect(posted, 'the #500 alert for the same card is not suppressed').toContain('Grok Build (Cursor) — status source unreadable 1h+')
     expect(store['alerted:fetch-persistent:cursor']).toBe('1')
   }, TEST_TIMEOUT_MS)
 })

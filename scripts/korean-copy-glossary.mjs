@@ -28,8 +28,7 @@
  * `warnOnlyContexts` is a REQUIRE-list, not an exemption list: `findTermDrift` flags a variant only
  * when the string's origin tag starts with one of these prefixes, so `['']` (the empty prefix) means
  * "every context". The origin tags the extractors actually produce are `ko.<i18n key>`,
- * `methodology.<key>`, `methodology.inline.<key>`, `intro.<key>`, `intro.inline.<key>`, `legal` and
- * `analysis` — a prefix must match one of those to fire at all.
+ * `methodology.<key>`, `intro.<key>`, `legal` and `analysis` — a prefix must match one of those to fire at all.
  */
 // NOTE on what is NOT here: incident/장애 was tried and REMOVED. Atlassian separates `incident` (event)
 // from `outage` (a component-status severity), but the Korean word 「장애」 covers BOTH — "Claude Code에
@@ -66,8 +65,7 @@ export const TERM_RULES = [
  * Two more blind spots come from the EXTRACTORS, not the patterns, and are just as real: a token
  * composed at runtime is stripped before any rule sees it (`` `이슈 #${n} 참고` `` extracts as
  * `이슈 # 참고`, and a bare `#` fails the 2-digit rule), and a value with no Hangul is skipped entirely
- * — so an English-only string on a Korean surface (20 of the methodology template's inline nodes) is
- * never rule-checked.
+ * — so an English-only string on a Korean surface is never rule-checked.
  *
  * R2 is a floor, not a complete filter; the whole-document re-read (the #1094 checklist half) covers
  * the rest.

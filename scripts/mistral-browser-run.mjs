@@ -5,11 +5,11 @@ import {
   readMistralFeed, deliverMistralFeed, runWithMistralFeedObservation, reportMistralFeedObservation,
   CloudflareChallengeError, RosterShortError, MistralPageContractError,
 } from './scrape-mistral-status.mjs'
-import { MISTRAL_WAKE_KEY } from '../worker/src/mistral-email.ts'
+import { MISTRAL_WAKE_KEY, MISTRAL_WAKE_READ_KEY, MISTRAL_WAKE_READ_TTL_S } from '../worker/src/mistral-email.ts'
 
 export const BROWSER_RUN_INDEX = 'mistral-browser-run'
-/** The minute of every hour the reader reads without being woken. */
-const SCHEDULED_READ_MINUTE = 41
+/** The minutes of every hour the reader reads without being woken. */
+const SCHEDULED_READ_MINUTES = [11, 41]
 
 /** A wake counts only once the flag is both read and deleted; any KV failure is no wake. */
 async function consumeWake(kv) {
@@ -23,11 +23,18 @@ async function consumeWake(kv) {
   }
 }
 
-/** One per-minute cron tick: read at `SCHEDULED_READ_MINUTE` regardless of KV, or on a consumed wake. */
+/** One per-minute cron tick: read at `SCHEDULED_READ_MINUTES` regardless of KV, or on a consumed wake. */
 export async function onReaderTick({ scheduledTime, env, read }) {
-  const scheduled = new Date(scheduledTime).getUTCMinutes() === SCHEDULED_READ_MINUTE
+  const scheduled = SCHEDULED_READ_MINUTES.includes(new Date(scheduledTime).getUTCMinutes())
   const woken = await consumeWake(env.STATUS_CACHE)
   if (!scheduled && !woken) return false
+  if (woken) {
+    try {
+      await env.STATUS_CACHE.put(MISTRAL_WAKE_READ_KEY, new Date(scheduledTime).toISOString(), { expirationTtl: MISTRAL_WAKE_READ_TTL_S })
+    } catch (err) {
+      console.warn(`[browser-run] wake-read marker write failed: ${err?.message ?? err}`)
+    }
+  }
   await read()
   return true
 }

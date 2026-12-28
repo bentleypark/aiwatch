@@ -38,8 +38,8 @@
 // patched files. The question here is neither precision nor freshness: it is **is an elapsed time, or a
 // real start instant, derivable from this incident at all?**
 //
-// #1480 adds a SECOND population to this same axis — a record whose source carries one instant for both
-// ends (`utils.ts` `markZeroLengthResolvedIncidentsUnknown`, over every parser's output) — because the
+// #1480 adds a SECOND population to this same axis — a record whose source carries its two ends under a
+// second apart (`utils.ts` `markZeroLengthResolvedIncidentsUnknown`, over every parser's output) — because the
 // answer to that question is the same for both, so every file classified below treats them alike. The
 // one place they must NOT be treated alike is the reader-facing note: #1390's says which end the shown
 // instant marks is unestablished, and a zero-length source never said that. That population therefore
@@ -91,11 +91,14 @@ const FORWARDERS = {
   'worker/src/index.ts': 'persists on /api/v1/status/:id; skips permanently-absent KV probes on /feed',
   'src/utils/archiveMerge.js': 'archive entry → live incident shape',
   'src/utils/liveIncidentRows.js': '#1338 a row is one member incident\'s fields whole (toLiveRow spread, replaced whole when a more open member joins); resolvedAt only orders two members of one event',
+  'api/_is-down/family-incidents.ts': '#2209 a row keeps one member incident\'s fields whole, replaced whole when a more open member joins; resolvedAt only orders two members of one event',
+  'src/utils/referenceIncidents.js': '#2027 a row is one reference incident\'s fields whole (toReferenceRow spread); it reads only id and status',
 }
 
 /** Cannot be reached by a derived incident, or reads nothing it could get wrong. Each reason is a
  *  property of the CODE, not a recollection — if one stops holding, its file moves to APPLIERS. */
 const SAFE = {
+  'worker/src/duration-audit.ts': 'compares served fields with explicit operator-pinned values; it verifies correction propagation rather than deriving provider-observed recovery samples',
   'worker/src/mistral-public-api.ts': 'PRODUCES incidents from the public API\'s `incidents.json`, and reads back only the ones it stored itself (#1510 Part E) — a derived incident never reaches it',
   // Producers — they build incidents from an upstream payload; a derived one never flows back in.
   'worker/src/parsers/betterstack.ts': 'PRODUCES them; the tag is stamped here',
@@ -198,11 +201,14 @@ const RB_FORWARDERS = {
   'worker/src/index.ts': '/api/status serializes the whole Incident (including the tag) for SPA/is-down display — the accepted KNOWN LIMIT 1 surface; the judgment call sites this file feeds already route through the now-fixed functions above',
   'src/utils/archiveMerge.js': 'archive entry → live incident shape — moot in practice: a MonthlyIncidentEntry (the archive shape) never carries the tag in the first place (see the SAFE reason on archive-patch.ts below), so there is nothing to forward or drop',
   'src/utils/liveIncidentRows.js': '#1338 a row is one member incident\'s fields whole, tag included; it makes no is-this-current judgment — resolvedAt only orders two members of one event',
+  'api/_is-down/family-incidents.ts': '#2209 a row keeps one member incident\'s fields whole; it makes no is-this-current judgment — resolvedAt only orders two members of one event',
+  'src/utils/referenceIncidents.js': '#2027 a row is one reference incident\'s fields whole, tag included; it reads only id and status and makes no is-this-current judgment',
 }
 
 /** Cannot make a wrong "is this fresh" judgment, or reads nothing it could get wrong. Each reason is
  *  a property of the CODE, not a recollection — if one stops holding, its file moves to RB_APPLIERS. */
 const RB_SAFE = {
+  'worker/src/duration-audit.ts': 'checks the values currently served for approved incident ids, including historical records; it makes no judgment about current provider-source freshness',
   'worker/src/late-resolution.ts': '#1797 resolvedUpstream refuses one through isMarkableOnStatusEdge (recovery-mark.ts), which tests .retainedBridge',
   'worker/src/sitemap-feed.ts': '#887 takes the latest instant as a sitemap lastmod; a bridged row\'s timestamps are real and are what the page shows, and it makes no is-this-current judgment',
   'worker/src/analysis-reads.ts': 'reads only the ai:analysis and recovered: keys of the incidents it selects — ai-analysis.ts never analyzes a retainedBridge incident and isMarkableOnStatusEdge never marks one, so a bridged row has them only from a resolution under its retiring source, a genuine recent one',
@@ -308,6 +314,7 @@ const RB_SAFE = {
 /** Applies the rule: reads `startUnknown` and refuses to derive an elapsed time, or discloses that the
  *  start is an anchor. Each entry names what round 1 of #1390 found, where it found one. */
 const SU_APPLIERS = {
+  'worker/src/duration-audit.ts': 'compareDurationRow returns unknown for startUnknown without an approved start in the same month, so an anchor alone cannot establish recovery or clear a warning',
   'worker/src/utils.ts': 'markZeroLengthResolvedIncidentsUnknown STAMPS the flag; it reads it only to skip a #1390-anchored row, whose collapsed startedAt === resolvedAt would otherwise match the zero-length predicate and re-wrap an already-correct record, costing fetchService its array-identity fast path. Also hosts isTimeOrderImpossible and incidentDay, which bucket by an anchor that is a real instant whichever end of the outage it marks',
   'worker/src/reddit.ts': '#1472 promoteIncidentWindows excludes it — neither timestamp is a real start, so no post can be matched against its span',
   'worker/src/score.ts': 'carriesRecoveryTime excludes it from the Recovery SAMPLE, not just the durations — otherwise the default scores Recovery 0 instead of abstaining at 15 (round 1, reproduced at -19 Score)',
@@ -319,6 +326,8 @@ const SU_APPLIERS = {
   'src/utils/incidentNote.js': 'THE discriminator — gives a zeroLengthRecord row its own note instead of the #1390 one, which claims the provider published a recovery before the start; order is load-bearing because a zero-length record carries both flags',
   'src/pages/Overview.jsx': 'the flap-group label states the unknown rather than falling through to the ongoing label',
   'worker/src/monthly-narrative.ts': 'selectIncidentCandidates skips it — formatDurationLabel would call a resolved row with durationMin 0 "ongoing", the same mislabel sumGroupDuration was fixed for, and the prompt orders the model to copy durationLabel VERBATIM into the published report',
+  'worker/src/parsers/incident-io.ts': 'PRODUCES it — correctIncidentIoImpossibleTimes stamps the flag on its anchored path — and #2044 preferEarlierImpactStart skips a flagged row, whose startedAt is an anchor on its own resolvedAt and has no earlier post to move from',
+  'worker/src/overrides.ts': '#2162 clears the flag (and zeroLengthRecord) only on a row whose override states a start in the row\'s own month — the start is then the operator\'s, not an anchor; without a stated start it keeps the flag, because pinning a duration onto an anchor shifts both endpoints',
   'api/_is-down/html-template.ts': 'states the duration unknown rather than dropping the field, and discloses that no usable time range was available — it does NOT claim which end of the outage the shown instant marks, because nothing establishes that (see the startUnknown doc in worker/src/types.ts)',
 }
 
@@ -336,10 +345,9 @@ const SU_SAFE = {
   'worker/src/sitemap-feed.ts': '#887 derives no elapsed time; an anchored row\'s startedAt is collapsed onto its resolvedAt, a real instant, so the latest-instant maximum is the same with or without it',
   'worker/src/incident-presence.ts': 'pageIncidents concatenates two lists; reads no time and no duration (#1698)',
   'src/utils/liveIncidentRows.js': '#1338 derives no elapsed time; resolvedAt only orders two members of one event, and a row carries one member\'s fields whole, flag included',
+  'api/_is-down/family-incidents.ts': '#2209 derives no elapsed time; resolvedAt only orders two members of one event',
+  'src/utils/referenceIncidents.js': '#2027 derives no elapsed time; a row carries one reference incident\'s fields whole, flag included, and only id and status are read',
   'worker/src/mistral-public-api.ts': 'PRODUCES incidents from the public API and reads back only the ones it stored itself; never reads the startUnknown flag',
-  // Producers. `parsers/incident-io.ts` stamps the flag on its own anchored path; #1480's zero-length
-  // case is stamped once in `services.ts`, over every parser's output. No parser stamps it itself.
-  'worker/src/parsers/incident-io.ts': 'PRODUCES it — correctIncidentIoImpossibleTimes is where the flag is stamped and where the repair is attempted first',
   'worker/src/parsers/incident-io-proxy.ts': 'renders the provider\'s incident feed into page text (#1752); it derives no elapsed time and stamps no flag — the repair above runs on what it renders',
   'worker/src/parsers/betterstack.ts': 'producer — parses an upstream payload, never stamps startUnknown',
   'worker/src/parsers/instatus.ts': 'producer — parses an upstream payload, never stamps startUnknown',
@@ -399,7 +407,6 @@ const SU_SAFE = {
 
   // Id/title-keyed, count-only, or downstream of an already-guarded gate.
   'worker/src/suppression.ts': 'matches by id/title to hide an entry',
-  'worker/src/overrides.ts': 'operator-pinned durations keyed on an incident id an operator typed; it WRITES a durationMin and a derived resolvedAt and reads no incident field of its own. It does NOT clear the flag — see its KNOWN LIMIT: an override on an anchored row is discarded downstream, and clearing it shifts both endpoints by the pinned duration',
   'worker/src/withdrawn.ts': 'tombstones keyed on the alerted:new marker; nothing reads a duration',
   'worker/src/withdrawal-log.ts': 'rows render from a tombstone; no duration is derived',
   'worker/src/alert-feed.ts': 'membership test by incident id against the alerted set',
@@ -469,7 +476,8 @@ describe('#1292 — every incident-field consumer is classified', () => {
     // 86 → 87: #1797 added worker/src/late-resolution.ts, which matches live resolved incidents to a past month's archive rows.
     // 87 → 88: #887 added worker/src/sitemap-feed.ts, which takes a service's latest incident instant as its sitemap lastmod.
     // 89 → 90: #1938 added worker/src/reissued-duplicates.ts, which names a possible duplicate pair in the archive-ready notice; SAFE on all three.
-    expect(all.length, 'the detector drifted — it no longer matches what it did when this was pinned').toBe(94)
+    // 94 → 95: #2027 made src/utils/referenceIncidents.js read incidents' ids; FORWARDER on all three.
+    expect(all.length, 'the detector drifted — it no longer matches what it did when this was pinned').toBe(97)
   })
 
   it('leaves none unclassified', () => {
@@ -523,7 +531,7 @@ describe('#1384 — every incident-field consumer is classified for retainedBrid
     // If this ever fails while the #1292 "finds the consumers" test above still passes at 76, the
     // count didn't change but a file moved in/out — impossible today (both axes scan identically),
     // kept as a canary in case that ever stops being true.
-    expect(all.length).toBe(94)
+    expect(all.length).toBe(97)
   })
 
   it('leaves none unclassified for retainedBridge', () => {
@@ -569,7 +577,7 @@ describe('#1390 — every incident-field consumer is classified for startUnknown
   const all = consumers()
 
   it('classifies every file the #1292 scan finds — same list, no drift between the three axes', () => {
-    expect(all.length).toBe(94)
+    expect(all.length).toBe(97)
   })
 
   it('leaves none unclassified for startUnknown', () => {

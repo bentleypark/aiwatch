@@ -55,9 +55,23 @@ Both go through the same confidence floor and the four-item shape below.
    run put two of four findings on an issue body and a PR body.
 2. **The defect, in one sentence.** What is false, broken, or in violation. Not what to write instead.
 3. **Reproduction, or an explicit "judgement call".** A reproduction is a concrete input → wrong output,
-   a failing check, or a mutation you ran that stayed green. If you have none, write
-   `judgement call` — do not dress an opinion as evidence. The caller gates on this distinction:
-   a finding with a reproduction is worked; one without is not carried into another round.
+   a failing check, a mutation you ran that stayed green, or two passages retrieved by a command that
+   state the same fact oppositely. If you have none, write
+   `judgement call` — do not dress an opinion as evidence. A judgement call is never Critical or
+   Important: it goes under **Judgement calls** (see Report shape) and does not count toward the verdict.
+   A reproduction that runs as one command is also written as a block of plain lines — no markdown, no
+   backticks — numbered `F<round>.<n>` in the order reported:
+
+   ```
+   repro F2.1
+   cmd: <one command that runs from the repo root as written>
+   expect: <text its output contains>
+   control_cmd: <the same probe on a known-good input>
+   control_expect: <text that output contains>
+   ```
+
+   The caller must run `cmd` and `control_cmd` before filing the finding as an issue, and a block missing
+   any line cannot be cited (#2102).
 4. **Round attribution.** State whether the text the finding lands on was **added or changed by a
    previous round's fix**, when the caller has told you what those fixes were. This is the signal the
    causal stop trigger runs on — when two consecutive rounds both land on the prior round's fixes, the
@@ -90,9 +104,10 @@ than silently mixing two states.
 ## Report shape
 
 Open with what you reviewed, precisely enough that the caller can tell whether you saw what they meant.
-Then group by severity (**Critical 91-100**, **Important 80-89**), each finding carrying the four things
-above.
+Then group the findings that carry a reproduction by severity (**Critical 91-100**, **Important 80-89**),
+each carrying the four things above. After them, list every judgement call under **Judgement calls (no
+reproduction)**, with the same four things and no severity.
 
 Close with a plain verdict: **is there a Critical or Important a reasonable reviewer would block the
-merge on?** If there is nothing at or above 80, say so and say what you checked to
-conclude that.
+merge on?** Judgement calls do not count toward it. If there is nothing at or above 80, say so and say
+what you checked to conclude that.

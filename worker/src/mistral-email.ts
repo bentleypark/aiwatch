@@ -5,14 +5,35 @@
  * impact or start time), so nothing from it is stored. Its arrival only sets `MISTRAL_WAKE_KEY` for the
  * `mistral-reader` Worker (#1851).
  *
- * Sender check: the From domain and the subject prefix. It is not proof of origin — rootly.com
- * publishes `p=quarantine`, and Email Routing's docs do not say whether that mode is rejected.
+ * Sender check: the From domain. It is not proof of origin — rootly.com publishes `p=quarantine`,
+ * and Email Routing's docs do not say whether that mode is rejected.
  */
 export const MISTRAL_WAKE_KEY = 'mistral:wake'
 const MISTRAL_WAKE_TTL_S = 60 * 60
 
+/** #2158 — when the `mistral-reader` last read because a mail woke it (ISO string). */
+export const MISTRAL_WAKE_READ_KEY = 'mistral:wake-read'
+export const MISTRAL_WAKE_READ_TTL_S = 2 * 60 * 60
+export const MISTRAL_WAKE_WINDOW_MS = 60 * 60 * 1000
+
+/**
+ * #2158 — the new-incident alerts for Mistral that no mail-woken read preceded within
+ * `MISTRAL_WAKE_WINDOW_MS`. `wakeReadAt` undefined = the marker could not be read: report nothing.
+ */
+export function mistralAlertsWithoutWake(
+  alerts: { key: string; svcIds?: string[] }[],
+  wakeReadAt: string | null | undefined,
+  nowMs: number,
+): string[] {
+  if (wakeReadAt === undefined) return []
+  const at = wakeReadAt === null ? NaN : Date.parse(wakeReadAt)
+  if (Number.isFinite(at) && nowMs - at <= MISTRAL_WAKE_WINDOW_MS) return []
+  return alerts
+    .filter((a) => a.key.startsWith('alerted:new:') && (a.svcIds ?? []).includes('mistral'))
+    .map((a) => a.key.slice('alerted:new:'.length))
+}
+
 const ROOTLY_DOMAIN = 'rootly.com'
-const MISTRAL_SUBJECT_PREFIX = 'Mistral AI | '
 
 /** The address inside `Name <addr>`, or the bare value. Lowercased. */
 export function headerAddress(from: string | null): string | null {
@@ -24,8 +45,7 @@ export function headerAddress(from: string | null): string | null {
 
 export function isMistralRootlyNotification(headers: Headers): boolean {
   const addr = headerAddress(headers.get('from'))
-  if (!addr || addr.slice(addr.lastIndexOf('@') + 1) !== ROOTLY_DOMAIN) return false
-  return (headers.get('subject') ?? '').startsWith(MISTRAL_SUBJECT_PREFIX)
+  return addr !== null && addr.slice(addr.lastIndexOf('@') + 1) === ROOTLY_DOMAIN
 }
 
 export interface MistralEmailEnv {

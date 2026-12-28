@@ -126,11 +126,11 @@ export type InitialAnalysisSkipReason = 'merged' | 'no-model' | 'generic'
  * Returns the reason string when skipping, `null` when the call should fire.
  */
 export function shouldSkipInitialAnalysis(
-  alert: { _mergedKeys?: unknown },
+  alert: { _mergedKeys?: unknown; _eventRosters?: unknown },
   inc: { title: string; timeline?: Array<{ text: string | null }> },
   hasModel: boolean,
 ): InitialAnalysisSkipReason | null {
-  if (alert._mergedKeys) return 'merged'
+  if (alert._mergedKeys && !alert._eventRosters) return 'merged'
   if (!hasModel) return 'no-model'
   if (isGenericIncident(inc.title, inc.timeline)) return 'generic'
   return null
@@ -161,13 +161,14 @@ export interface AIAnalysisResult {
   progress?: string
   estimatedRecovery: string
   estimatedRecoveryHours?: number  // upper bound parsed from estimatedRecovery (e.g., "4–6h" → 6)
+  // #2005 — 'parser' when the model's estimatedRecovery was absent or null and the parser filled 'N/A'.
+  estimateWrittenBy?: 'model' | 'parser'
   // #1003 — the FIRST estimate ever made for this incident, stamped on every write by `putAnalysis`
   // (which pins it in the durable `ai:first-est:` key). `estimatedRecoveryHours` is not
   // hindsight-free: a re-analysis is made hours into the incident, under the floor stated in
   // `ANALYSIS_SYSTEM_PROMPT`. Grading recovery against that
   // value turned every miss into a win ("4h 55m — faster than ~15h est." on an incident first
-  // estimated at 1–4h). Live surfaces show `estimatedRecoveryHours` (a user needs the CURRENT
-  // ETA); anything that SCORES the prediction reads this instead (`scoringBaselineHours`).
+  // estimated at 1–4h). Anything that SCORES the prediction reads this (`scoringBaselineHours`).
   firstEstimatedRecoveryHours?: number
   affectedScope: string[]
   needsFallback: boolean  // AI-assessed: true if incident warrants switching to alternative service
@@ -207,11 +208,10 @@ export function parseRecoveryHours(recovery: string): number | null {
 
 /**
  * Format recovery display text — replaces raw AI output with user-friendly text.
- * "N/A" → "Exceeded typical pattern", "No historical data..." → "Monitoring recovery signals..."
+ * "N/A" and "No historical data..." → "Monitoring recovery signals"
  */
 export function formatRecoveryDisplay(recovery: string): string {
-  if (recovery === 'No historical data for estimation') return 'Monitoring recovery signals...'
-  if (recovery === 'N/A') return 'Exceeded typical pattern'
+  if (recovery === 'No historical data for estimation' || recovery === 'N/A') return 'Monitoring recovery signals'
   return recovery
 }
 
@@ -344,6 +344,24 @@ export async function putAnalysis(
     console.warn('[kv] ai:analysis write failed:', svcId, incId, error)
     return { pinned, ok: false, error }
   }
+}
+
+/** #2072 — a joiner's alert carries the analysis a prior service of the same incident already has,
+ *  copied the way `refreshOrReanalyze` copies a sibling. Null when no prior service has one. */
+export async function copyPriorServiceAnalysis(
+  kv: KVLike,
+  svcId: string,
+  incId: string,
+  priorSvcIds: readonly string[],
+): Promise<AIAnalysisResult | null> {
+  for (const prior of priorSvcIds) {
+    if (prior === svcId) continue
+    const sibling = parseAnalysis(await kv.get(analysisKey(prior, incId)).catch(() => null))
+    if (!sibling || typeof sibling.summary !== 'string' || sibling.summary.length === 0) continue
+    const written = await putAnalysis(kv, svcId, incId, sibling, sibling, 3600, null)
+    return written.ok ? written.pinned : null
+  }
+  return null
 }
 
 /** Parse a raw `ai:analysis:*` KV value, returning null on absent/corrupt/non-object rather than
@@ -606,6 +624,7 @@ export function parseAnalysisResponse(
     ...(typeof parsed.progress === 'string' && parsed.progress.trim() && { progress: sanitize(parsed.progress) }),
     estimatedRecovery: recovery,
     ...(recoveryHours != null && { estimatedRecoveryHours: recoveryHours }),
+    estimateWrittenBy: parsed.estimatedRecovery == null ? 'parser' : 'model',
     affectedScope: (parsed.affectedScope ?? []).map(s => sanitize(s)),
     needsFallback: parsed.needsFallback === true || (parsed.needsFallback as unknown) === 'true',
     analyzedAt: new Date().toISOString(),
@@ -1178,14 +1197,15 @@ export interface RefreshResult {
 }
 
 /**
- * For each active service and each of its active incidents:
+ * For each service and each of its unresolved incidents:
  * - If analysis exists in KV: refresh TTL (every ~30min)
  * - If analysis missing: re-analyze (max `cap` per call, 30min cooldown on failure)
+ * - A `monitoring` incident never reaches the model (#2188)
  *
  * KV key: ai:analysis:{svcId}:{incidentId} (per-incident)
  */
 export async function refreshOrReanalyze(
-  activeServices: ServiceStatus[],
+  services: ServiceStatus[],
   kv: KVLike,
   apiKey: string | undefined,
   // #955 — the detailed variant: `refreshOrReanalyze` needs the FAILURE KIND to decide how long
@@ -1205,7 +1225,7 @@ export async function refreshOrReanalyze(
   // Track incidentId → KV key for dedup (same incident across multiple services)
   const analyzedIncidents = new Map<string, string>()
 
-  for (const svc of activeServices) {
+  for (const svc of services) {
     // #703 — collapse xAI per-region incidents (same event, different region) to ONE, so a 2-region
     // xAI event is analyzed once (not twice) and the Analyze modal shows a single entry. No-op for
     // every non-xAI service (only xAI titles carry an `XAI_REGION_RE` region tag).
@@ -1228,10 +1248,12 @@ export async function refreshOrReanalyze(
     for (const inc of activeIncs) {
       const key = analysisKey(svc.id, inc.id)
       const raw = await kv.get(key).catch(() => null)
+      const monitoring = inc.status === 'monitoring'
 
       if (raw) {
         try {
           const parsed = JSON.parse(raw)
+          if (monitoring && parsed.resolvedAt) continue
           // #299: sticky analyses (manual operator overrides) are never re-analyzed
           // while the incident is active — only TTL-refreshed. Clears naturally on
           // incident resolution (resolvedAt write overwrites this key with 2h TTL).
@@ -1244,7 +1266,7 @@ export async function refreshOrReanalyze(
           }
           // Time-based re-analysis: if 2h+ old, attempt update without deleting old analysis first
           const analysisAge = now - new Date(parsed.analyzedAt).getTime()
-          if (analysisAge >= 7_200_000 && (apiKey || ai) && reAnalysisCount < cap) {
+          if (!monitoring && analysisAge >= 7_200_000 && (apiKey || ai) && reAnalysisCount < cap) {
             // Check if estimated recovery time has been exceeded (relative to incident start, not analysis time)
             // Fallback: if estimatedRecoveryHours not stored (pre-deployment data), parse from estimatedRecovery string
             const estHours = typeof parsed.estimatedRecoveryHours === 'number' && parsed.estimatedRecoveryHours > 0
@@ -1323,7 +1345,7 @@ export async function refreshOrReanalyze(
               result.refreshed.push(svc.id)
             }
             continue
-          } else if (analysisAge >= 7_200_000) {
+          } else if (!monitoring && analysisAge >= 7_200_000) {
             // Cap exhausted or no API key — don't refresh TTL, let it expire for next cycle
             analyzedIncidents.set(inc.id, key)
             continue
@@ -1363,7 +1385,7 @@ export async function refreshOrReanalyze(
         }
       }
 
-      if (!(apiKey || ai) || reAnalysisCount >= cap) {
+      if (monitoring || !(apiKey || ai) || reAnalysisCount >= cap) {
         result.skipped.push(svc.id)
         continue
       }

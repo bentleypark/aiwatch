@@ -1,6 +1,7 @@
 // SSR HTML template for the /intro landing page
 
 import { CONSENT_INIT_COMMENT, consentInitScript } from '../_shared/consent-init'
+import { clarityInitScript } from '../_shared/clarity'
 import { cookieBannerHtml } from '../_shared/cookie-banner'
 import { nonceAttr } from '../_shared/csp-nonce'
 import { EXTENSION_STORES, renderExtInstallCta } from '../_shared/extension-cta'
@@ -42,11 +43,12 @@ export function renderLandingPage(opts: LandingOptions = {}): string {
 <title>AIWatch — Real-time AI Service Monitoring</title>
 ${CONSENT_INIT_COMMENT}
 ${consentInitScript(nonce)}
-<meta name="description" content="Track Claude, OpenAI, Gemini, Cursor and more. AI analyzes incidents and recommends fallback options instantly. Free.">
+${clarityInitScript(nonce)}
+<meta name="description" content="Track Claude, OpenAI, Gemini, Grok Build (Cursor) and more. AI analyzes incidents and recommends fallback options instantly. Free.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://ai-watch.dev/intro">
 <meta property="og:title" content="AIWatch — Real-time AI Service Monitoring">
-<meta property="og:description" content="Track Claude, OpenAI, Gemini, Cursor and more. AI analyzes incidents and recommends fallback options instantly. Free.">
+<meta property="og:description" content="Track Claude, OpenAI, Gemini, Grok Build (Cursor) and more. AI analyzes incidents and recommends fallback options instantly. Free.">
 <meta property="og:image" content="https://ai-watch.dev/og-intro.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -54,7 +56,7 @@ ${consentInitScript(nonce)}
 <meta property="og:site_name" content="AIWatch">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="AIWatch — Real-time AI Service Monitoring">
-<meta name="twitter:description" content="Track Claude, OpenAI, Gemini, Cursor and more. AI analyzes incidents and recommends fallback options instantly. Free.">
+<meta name="twitter:description" content="Track Claude, OpenAI, Gemini, Grok Build (Cursor) and more. AI analyzes incidents and recommends fallback options instantly. Free.">
 <meta name="twitter:image" content="https://ai-watch.dev/og-intro.png">
 <link rel="canonical" href="https://ai-watch.dev/intro">
 <meta name="theme-color" content="#080c10">
@@ -64,7 +66,7 @@ ${consentInitScript(nonce)}
   "@type": "WebApplication",
   "name": "AIWatch",
   "url": "https://ai-watch.dev",
-  "description": "Real-time status monitoring for 51 AI services including Claude, ChatGPT, Gemini, Cursor, and Codex. AI-powered incident analysis with fallback recommendations.",
+  "description": "Real-time status monitoring for 57 AI services including Claude, ChatGPT, Gemini, Grok Build (Cursor), and Codex. AI-powered incident analysis with fallback recommendations.",
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "Web",
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
@@ -81,6 +83,7 @@ ${consentInitScript(nonce)}
     --green: #3fb950; --green-dim: #1a3d25;
     --blue: #58a6ff; --amber: #e86235; --yellow: #faa72a; --red: #f85149;
     --border: #30363d; /* opaque equivalent for SSR — production uses rgba(255,255,255,0.07) */
+    --border-hi: #484f58;
     --font-mono: 'JetBrains Mono', monospace;
     --font-sans: 'Pretendard', -apple-system, sans-serif;
   }
@@ -245,7 +248,10 @@ ${consentInitScript(nonce)}
   .mock-stat-label { font-size: 9px; color: var(--text2); font-family: var(--font-mono); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 6px; }
   .mock-stat-value { font-size: 26px; font-weight: 600; font-family: var(--font-mono); }
   .mock-stat-sub { font-size: 10px; color: var(--text2); font-family: var(--font-mono); margin-top: 2px; }
-  .mock-section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .mock-controls { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+  .mock-cat-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+  .mock-cat-tab { font-family: var(--font-mono); font-size: 10px; padding: 4px 10px; border-radius: 4px; background: var(--bg2); border: 1px solid var(--border); color: var(--text2); white-space: nowrap; }
+  .mock-cat-tab.active { background: var(--bg3); border-color: var(--border-hi); color: var(--text0); }
   .mock-section-title { font-family: var(--font-mono); font-size: 10px; color: var(--text2); text-transform: uppercase; letter-spacing: 0.1em; display: flex; align-items: center; gap: 6px; }
   .mock-section-title .green-slash { color: var(--green); font-weight: 600; }
   .mock-filter-tabs { display: flex; background: var(--bg2); border: 1px solid var(--border); border-radius: 6px; padding: 2px; gap: 1px; }
@@ -269,7 +275,7 @@ ${consentInitScript(nonce)}
   .mock-card-score-badge { font-size: 10px; font-weight: 500; font-family: var(--font-mono); padding: 2px 6px; border-radius: 4px; }
   .mock-history { display: flex; gap: 2px; align-items: flex-end; height: 18px; }
   .mock-history span { flex: 1; border-radius: 4px; display: block; }
-  .mock-badge { font-family: var(--font-mono); font-size: 10px; padding: 3px 8px; border-radius: 4px; white-space: nowrap; }
+  .mock-badge { font-family: var(--font-mono); font-size: 9px; font-weight: 500; letter-spacing: 0.06em; padding: 3px 7px; border-radius: 4px; white-space: nowrap; }
   .badge-ok { background: rgba(63,185,80,0.15); color: var(--green); }
   .badge-warn { background: rgba(210,153,34,0.15); color: var(--amber); }
   .mock-panel { background: var(--bg1); border: 1px solid var(--border); border-radius: 8px; margin-top: 12px; }
@@ -458,19 +464,15 @@ ${consentInitScript(nonce)}
     .mock-analyze-desktop { display: none !important; }
     .mock-body { padding: 12px; }
     .mock-stats-row { grid-template-columns: repeat(2, 1fr); }
-    .mock-stat-card { padding: 8px 10px; }
-    .mock-stat-value { font-size: 16px; }
-    .mock-stat-label { font-size: 9px; }
     .mock-cards { grid-template-columns: 1fr; }
     .mock-card { padding: 10px 12px; }
     .mock-card-header { margin-bottom: 4px; }
-    .mock-card-name { font-size: 12px; }
     .mock-card-grid { display: none; }
     .mock-card-score { display: none; }
     .mock-card-compact { display: flex !important; }
     .mock-history { height: 10px; transform: scaleY(0.55); transform-origin: bottom; }
-    .mock-badge { font-size: 9px; padding: 2px 6px; }
-    .mock-filter-tabs { display: none; }
+    .mock-controls { flex-direction: column; align-items: flex-start; }
+    .mock-card-provider { display: none; }
     .mock-panel { display: none; }
 
     /* Features */
@@ -515,17 +517,17 @@ ${announcementHtml}
   </div>
   <div class="nav-right">
     <div class="nav-links">
-      <a href="#how" data-i18n="nav.how">동작 방식</a>
-      <a href="#features" data-i18n="nav.features">기능</a>
-      <a href="/methodology" data-i18n="nav.methodology">측정 방법론</a>
-      <a href="/reports/" data-i18n="nav.report">월간 리포트</a>
+      <a href="#how" data-i18n="nav.how">How it works</a>
+      <a href="#features" data-i18n="nav.features">Features</a>
+      <a href="/methodology" data-i18n="nav.methodology">Methodology</a>
+      <a href="/reports/" data-i18n="nav.report">Monthly Report</a>
       <a href="https://github.com/bentleypark/aiwatch">GitHub</a>
     </div>
     <div class="lang-toggle">
-      <button class="lang-btn active" data-lang="ko">KO</button>
-      <button class="lang-btn" data-lang="en">EN</button>
+      <button class="lang-btn" data-lang="ko">KO</button>
+      <button class="lang-btn active" data-lang="en">EN</button>
     </div>
-    <a href="https://ai-watch.dev" class="nav-cta" data-i18n="nav.cta" data-ga="click_dashboard" data-ga-loc="landing_nav">대시보드 열기 →</a>
+    <a href="https://ai-watch.dev" class="nav-cta" data-i18n="nav.cta" data-ga="click_dashboard" data-ga-loc="landing_nav">Check for Outages →</a>
   </div>
 </nav>
 
@@ -533,17 +535,17 @@ ${announcementHtml}
 <div class="hero-2col">
   <div class="hero-left">
     <div class="hero-badge"><span class="hero-badge-dot"></span><span data-i18n="hero.badge">LIVE MONITORING</span></div>
-    <h1 data-i18n="hero.title"><em>AI 서비스</em> 장애를 즉시 파악하고,<br>갈아탈 대안까지 한 번에.</h1>
-    <p data-i18n="hero.sub">51개 AI 서비스 상태를 한 화면에서.<span class="hero-sub-line"> AIWatch가 신뢰도를 랭킹하고 장애를 분석해,</span> 멈추는 순간 대안을 즉시 추천합니다. 무료 · 오픈소스 · 무가입.</p>
+    <h1 data-i18n="hero.title">Know when any <em>AI service</em> is down —<br>and what to switch to.</h1>
+    <p data-i18n="hero.sub">Real-time status for 57 AI services in one view.<span class="hero-sub-line"> AIWatch ranks reliability, analyzes incidents,</span> and recommends an instant fallback the moment something breaks. Free & open source — no signup.</p>
     <div class="hero-ctas">
-      <a href="https://ai-watch.dev" class="btn-primary" data-i18n="hero.cta1" data-ga="click_dashboard" data-ga-loc="landing_hero">대시보드 열기 →</a>
-      <a href="https://github.com/bentleypark/aiwatch" target="_blank" rel="noopener noreferrer" class="btn-secondary" data-i18n="hero.cta2" data-ga="click_github_header" data-ga-loc="landing_hero">GitHub에서 보기</a>
+      <a href="https://ai-watch.dev" class="btn-primary" data-i18n="hero.cta1" data-ga="click_dashboard" data-ga-loc="landing_hero">Open the dashboard →</a>
+      <a href="https://github.com/bentleypark/aiwatch" target="_blank" rel="noopener noreferrer" class="btn-secondary" data-i18n="hero.cta2" data-ga="click_github_header" data-ga-loc="landing_hero">View on GitHub</a>
     </div>
-    <p class="hero-trust" data-i18n="hero.trust">로그인 없음 · 실시간 상태 · 완전 무료 오픈소스 (AGPL)</p>
+    <p class="hero-trust" data-i18n="hero.trust">No signup · Live status · Free & open source (AGPL)</p>
     <div class="hero-pills">
-      <div class="stat-pill"><span class="stat-pill-num">51</span> <span data-i18n="hero.pill1">AI 서비스</span></div>
-      <div class="stat-pill"><span class="stat-pill-num" data-i18n="hero.pill2v">실시간</span> <span data-i18n="hero.pill2">알림</span></div>
-      <div class="stat-pill"><span class="stat-pill-num">AGPL</span> <span data-i18n="hero.pill3">오픈소스</span></div>
+      <div class="stat-pill"><span class="stat-pill-num">57</span> <span data-i18n="hero.pill1">AI Services</span></div>
+      <div class="stat-pill"><span class="stat-pill-num" data-i18n="hero.pill2v">Real-time</span> <span data-i18n="hero.pill2">Alerts</span></div>
+      <div class="stat-pill"><span class="stat-pill-num">AGPL</span> <span data-i18n="hero.pill3">Open Source</span></div>
     </div>
   </div>
   <div class="hero-right">
@@ -552,7 +554,7 @@ ${announcementHtml}
       <div class="flow-card fc-detect">
         <div class="flow-card-header">
           <span class="flow-dot fd-red"></span>
-          <span class="flow-title" style="color:#f85149;" data-i18n="flow.1.title">장애 감지</span>
+          <span class="flow-title" style="color:#f85149;" data-i18n="flow.1.title">Outage Detected</span>
           <span class="flow-tag ft-red">INCIDENT</span>
         </div>
         <div class="flow-body">
@@ -562,7 +564,7 @@ ${announcementHtml}
       </div>
     </div>
     <div class="flow-step" id="fw2">
-      <div class="flow-connector"><div class="flow-conn-line"></div><span class="flow-conn-label" data-i18n="flow.2.conn">AI 분석 시작</span></div>
+      <div class="flow-connector"><div class="flow-conn-line"></div><span class="flow-conn-label" data-i18n="flow.2.conn">AI analysis started</span></div>
       <div class="flow-card fc-ai">
         <div class="flow-card-header">
           <span class="flow-dot fd-purple"></span>
@@ -575,32 +577,32 @@ ${announcementHtml}
             <div class="flow-bar"></div>
             <div class="flow-bar"></div>
             <div class="flow-bar"></div>
-            <span style="font-size:10px;color:#555;" data-i18n="flow.2.bar">패턴 분석 중</span>
+            <span style="font-size:10px;color:#555;" data-i18n="flow.2.bar">Analyzing patterns</span>
           </div>
           <span class="flow-mono">⏱ Est. recovery: 30–90 min</span>
         </div>
       </div>
     </div>
     <div class="flow-step" id="fw3">
-      <div class="flow-connector"><div class="flow-conn-line"></div><span class="flow-conn-label" data-i18n="flow.3.conn">Discord · Slack · RSS 알림</span></div>
+      <div class="flow-connector"><div class="flow-conn-line"></div><span class="flow-conn-label" data-i18n="flow.3.conn">Discord · Slack · RSS alerts</span></div>
       <div class="flow-card fc-alert">
         <div class="flow-card-header">
           <span class="flow-dot fd-green"></span>
-          <span class="flow-title" style="color:#3fb950;" data-i18n="flow.3.title">알림 발송</span>
+          <span class="flow-title" style="color:#3fb950;" data-i18n="flow.3.title">Alert Sent</span>
           <span class="flow-tag ft-green">SENT</span>
         </div>
         <div class="flow-body">
-          <span data-i18n="flow.3.body">Discord · Slack · RSS 알림 발송</span><br>
+          <span data-i18n="flow.3.body">Discord · Slack · RSS alert sent</span><br>
           <span class="flow-mono">AIWatch Worker · 14:23 UTC</span>
         </div>
       </div>
     </div>
     <div class="flow-step" id="fw4">
-      <div class="flow-connector"><div class="flow-conn-line"></div><span class="flow-conn-label" data-i18n="flow.4.conn">대안 추천</span></div>
+      <div class="flow-connector"><div class="flow-conn-line"></div><span class="flow-conn-label" data-i18n="flow.4.conn">Alternatives suggested</span></div>
       <div class="flow-card fc-fallback">
         <div class="flow-card-header">
           <span class="flow-dot fd-blue"></span>
-          <span class="flow-title" style="color:#1d9bd1;" data-i18n="flow.4.title">Fallback 추천</span>
+          <span class="flow-title" style="color:#1d9bd1;" data-i18n="flow.4.title">Fallback Suggested</span>
           <span class="flow-tag ft-blue">SUGGESTED</span>
         </div>
         <div class="flow-body">
@@ -617,8 +619,8 @@ ${announcementHtml}
 <section class="demo-section">
   <div class="demo-inner">
   <p class="section-label">// dashboard preview</p>
-  <h2 class="section-title" data-i18n="demo.title">장애 파악부터 대안 선택까지</h2>
-  <p class="section-sub" data-i18n="demo.sub">지금 어떤 서비스가 안정적인지, 장애 중이라면 대안은 무엇인지 한 화면에서 파악합니다</p>
+  <h2 class="section-title" data-i18n="demo.title">From outage detection to fallback — in one view</h2>
+  <p class="section-sub" data-i18n="demo.sub">See which services are stable right now — and what to use instead when they're not</p>
   <div class="dashboard-mock">
     <!-- Topbar -->
     <div class="mock-nav">
@@ -652,49 +654,72 @@ ${announcementHtml}
       </div>
     </div>
     <div class="mock-body">
+      <!-- Overview banner -->
+      <div style="background:var(--bg1);border:1px solid var(--border);border-radius:8px;padding:10px 14px;margin-bottom:16px;line-height:1.5;">
+        <div style="font-size:10px;font-family:var(--font-mono);letter-spacing:0.1em;text-transform:uppercase;color:var(--text2);margin-bottom:4px;"><span style="color:var(--red);font-weight:600;">//</span> Affected now <span style="text-transform:none;letter-spacing:0;">· all categories</span></div>
+        <div style="font-size:13px;font-weight:500;color:var(--amber);">⚠️ Degraded 1</div>
+        <div style="background:var(--bg1);border:1px solid var(--border);border-left:3px solid var(--amber);border-radius:8px;padding:10px 12px;margin-top:10px;">
+          <div style="font-size:12px;font-weight:500;color:var(--text0);">Elevated error rates on Opus 4.6 Fast Mode</div>
+          <div style="font-size:10px;font-family:var(--font-mono);color:var(--text2);">Started 14:23 UTC · In Progress</div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;">
+            <span style="font-size:13px;font-weight:500;color:var(--text0);">Claude API <span style="font-family:var(--font-mono);font-size:10px;color:var(--text2);margin-left:8px;">Anthropic</span></span>
+            <span class="mock-badge badge-warn">DEGRADED</span>
+          </div>
+          <div style="font-size:11px;color:var(--text2);font-family:var(--font-mono);margin-top:6px;">
+            Suggested fallback: <span style="color:var(--text2);">LLM → </span><span style="color:var(--green);">OpenAI API (88)</span>, <span style="color:var(--green);">Gemini API (78)</span>
+          </div>
+        </div>
+      </div>
       <!-- Stats Cards -->
       <div class="mock-stats-row">
-        <div class="mock-stat-card stat-green"><div class="mock-stat-value" style="color:var(--green);">50</div><div class="mock-stat-sub">services running</div></div>
-        <div class="mock-stat-card stat-amber"><div class="mock-stat-value" style="color:var(--amber);">1</div><div class="mock-stat-sub">partially affected</div></div>
-        <div class="mock-stat-card stat-red"><div class="mock-stat-value" style="color:var(--red);">0</div><div class="mock-stat-sub">—</div></div>
-        <div class="mock-stat-card stat-blue"><div class="mock-stat-value" style="color:var(--blue);">99.6%</div><div class="mock-stat-sub">Overall average</div></div>
+        <div class="mock-stat-card stat-green"><div class="mock-stat-label">Operational</div><div class="mock-stat-value" style="color:var(--green);">56</div><div class="mock-stat-sub">services running</div></div>
+        <div class="mock-stat-card stat-amber"><div class="mock-stat-label">Degraded</div><div class="mock-stat-value" style="color:var(--amber);">1</div><div class="mock-stat-sub">partially affected</div></div>
+        <div class="mock-stat-card stat-red"><div class="mock-stat-label">Down</div><div class="mock-stat-value" style="color:var(--red);">0</div><div class="mock-stat-sub">service down</div></div>
+        <div class="mock-stat-card stat-blue"><div class="mock-stat-label">avg uptime</div><div class="mock-stat-value" style="color:var(--blue);">99.6%</div><div class="mock-stat-sub">Overall average</div></div>
       </div>
-      <!-- Action Banner -->
-      <div style="background:var(--bg1);border:1px solid var(--border);border-left:3px solid var(--amber);border-radius:8px;padding:10px 14px;margin-bottom:16px;line-height:1.5;">
-        <div style="font-size:13px;font-weight:500;color:var(--text0);">⚠️ Degraded <span style="color:var(--amber);">(1)</span>: Claude API</div>
-        <div style="font-size:11px;font-family:var(--font-mono);margin-top:3px;">
-          👉 <span style="color:var(--blue);cursor:pointer;">View incident details</span>
+      <!-- Services controls: category tabs, then the status filter -->
+      <div class="mock-controls">
+        <div class="mock-cat-tabs">
+          <span class="mock-cat-tab active">All</span>
+          <span class="mock-cat-tab">LLM APIs</span>
+          <span class="mock-cat-tab">Coding Agents</span>
+          <span class="mock-cat-tab">Voice</span>
+          <span class="mock-cat-tab">Inference &amp; Infra</span>
+          <span class="mock-cat-tab">Search</span>
+          <span class="mock-cat-tab">Observability</span>
+          <span class="mock-cat-tab">Video</span>
+          <span class="mock-cat-tab">Image</span>
+          <span class="mock-cat-tab">App Builders</span>
+          <span class="mock-cat-tab">AI Apps</span>
         </div>
-        <div style="font-size:11px;color:var(--text2);font-family:var(--font-mono);margin-top:4px;">
-          Suggested fallback: <span style="color:var(--text2);">API → </span><span style="color:var(--green);">OpenAI API (88)</span>, <span style="color:var(--green);">Gemini API (78)</span>
-        </div>
-      </div>
-      <!-- Section Header + Filter -->
-      <div class="mock-section-header">
-        <div class="mock-section-title"><span class="green-slash">//</span> Services</div>
         <div class="mock-filter-tabs">
-          <span class="mock-filter-tab active">All 51</span>
-          <span class="mock-filter-tab">Operational 50</span>
+          <span class="mock-filter-tab active">All 57</span>
+          <span class="mock-filter-tab">Operational 56</span>
           <span class="mock-filter-tab">Issues 1<span class="mock-filter-dot"></span></span>
         </div>
       </div>
+      <div class="mock-section-title" style="margin-bottom:8px;"><span class="green-slash">//</span> LLM APIs</div>
       <!-- Service Cards -->
       <div class="mock-cards">
         <!-- Claude API — degraded -->
         <div class="mock-card degraded">
           <div class="mock-card-header">
             <div><div class="mock-card-name">Claude API</div><div class="mock-card-provider">Anthropic</div></div>
-            <span class="mock-badge badge-warn">PARTIAL OUTAGE</span>
+            <span class="mock-badge badge-warn">DEGRADED</span>
           </div>
           <div class="mock-card-grid">
-            <div><div class="mock-card-metric-val" style="color:var(--green);">145ms</div><div class="mock-card-metric-label">status page</div></div>
-            <div><div class="mock-card-metric-val" style="color:var(--amber);">99.34%</div><div class="mock-card-metric-label">uptime</div></div>
+            <div><div class="mock-card-metric-val" style="color:var(--green);">145ms</div><div class="mock-card-metric-label">API response</div></div>
+            <div><div class="mock-card-metric-val" style="color:var(--green);">99.34%</div><div class="mock-card-metric-label">uptime</div></div>
             <div><div class="mock-card-metric-val" style="color:var(--text0);">1</div><div class="mock-card-metric-label">incidents</div></div>
           </div>
           <div class="mock-card-score">
             <span class="mock-card-score-label">Score</span>
             <div class="mock-card-score-bar"><div class="mock-card-score-fill" style="width:62%;background:var(--yellow);"></div></div>
             <span class="mock-card-score-badge" style="background:var(--yellow);color:var(--bg0);">62 fair</span>
+          </div>
+          <!-- Mobile compact -->
+          <div class="mock-card-compact" style="display:none;align-items:center;justify-content:space-between;font-family:var(--font-mono);font-size:10px;color:var(--text2);margin-bottom:4px;">
+            <span><span style="color:var(--green);">99.34%</span> · <span style="color:var(--red);">1 inc</span> · 62 fair</span>
           </div>
           <div class="mock-history">
             <span style="height:15px;background:var(--green);opacity:0.6;"></span><span style="height:18px;background:var(--green);opacity:0.6;"></span>
@@ -713,10 +738,6 @@ ${announcementHtml}
             <span style="height:15px;background:var(--green);opacity:0.6;"></span><span style="height:6px;background:var(--amber);opacity:0.8;"></span>
             <span style="height:17px;background:var(--green);opacity:0.6;"></span><span style="height:14px;background:var(--green);opacity:0.6;"></span>
           </div>
-          <!-- Mobile compact -->
-          <div class="mock-card-compact" style="display:none;align-items:center;justify-content:space-between;font-family:var(--font-mono);font-size:10px;color:var(--text2);">
-            <span>99.34% · 1 inc · 62 fair</span>
-          </div>
         </div>
         <!-- OpenAI API — operational -->
         <div class="mock-card ok">
@@ -725,7 +746,7 @@ ${announcementHtml}
             <span class="mock-badge badge-ok">OPERATIONAL</span>
           </div>
           <div class="mock-card-grid">
-            <div><div class="mock-card-metric-val" style="color:var(--green);">89ms</div><div class="mock-card-metric-label">status page</div></div>
+            <div><div class="mock-card-metric-val" style="color:var(--green);">89ms</div><div class="mock-card-metric-label">API response</div></div>
             <div><div class="mock-card-metric-val" style="color:var(--green);">99.99%</div><div class="mock-card-metric-label">uptime</div></div>
             <div><div class="mock-card-metric-val" style="color:var(--text0);">0</div><div class="mock-card-metric-label">incidents</div></div>
           </div>
@@ -733,6 +754,9 @@ ${announcementHtml}
             <span class="mock-card-score-label">Score</span>
             <div class="mock-card-score-bar"><div class="mock-card-score-fill" style="width:92%;background:var(--green);"></div></div>
             <span class="mock-card-score-badge" style="background:var(--green);color:var(--bg0);">92 excellent</span>
+          </div>
+          <div class="mock-card-compact" style="display:none;align-items:center;justify-content:space-between;font-family:var(--font-mono);font-size:10px;color:var(--text2);margin-bottom:4px;">
+            <span><span style="color:var(--green);">99.99%</span> · 92 excellent</span>
           </div>
           <div class="mock-history">
             <span style="height:17px;background:var(--green);opacity:0.6;"></span><span style="height:13px;background:var(--green);opacity:0.6;"></span>
@@ -751,9 +775,6 @@ ${announcementHtml}
             <span style="height:16px;background:var(--green);opacity:0.6;"></span><span style="height:13px;background:var(--green);opacity:0.6;"></span>
             <span style="height:14px;background:var(--green);opacity:0.6;"></span><span style="height:18px;background:var(--green);opacity:0.6;"></span>
           </div>
-          <div class="mock-card-compact" style="display:none;align-items:center;justify-content:space-between;font-family:var(--font-mono);font-size:10px;color:var(--text2);">
-            <span>99.99% · 0 inc · 92 excellent</span>
-          </div>
         </div>
         <!-- Gemini API — operational -->
         <div class="mock-card ok">
@@ -762,7 +783,7 @@ ${announcementHtml}
             <span class="mock-badge badge-ok">OPERATIONAL</span>
           </div>
           <div class="mock-card-grid">
-            <div><div class="mock-card-metric-val" style="color:var(--green);">112ms</div><div class="mock-card-metric-label">status page</div></div>
+            <div><div class="mock-card-metric-val" style="color:var(--green);">112ms</div><div class="mock-card-metric-label">API response</div></div>
             <div><div class="mock-card-metric-val" style="color:var(--green);">99.97%</div><div class="mock-card-metric-label">uptime</div></div>
             <div><div class="mock-card-metric-val" style="color:var(--text0);">0</div><div class="mock-card-metric-label">incidents</div></div>
           </div>
@@ -770,6 +791,9 @@ ${announcementHtml}
             <span class="mock-card-score-label">Score</span>
             <div class="mock-card-score-bar"><div class="mock-card-score-fill" style="width:78%;background:var(--green);"></div></div>
             <span class="mock-card-score-badge" style="background:var(--green);color:var(--bg0);">78 good</span>
+          </div>
+          <div class="mock-card-compact" style="display:none;align-items:center;justify-content:space-between;font-family:var(--font-mono);font-size:10px;color:var(--text2);margin-bottom:4px;">
+            <span><span style="color:var(--green);">99.97%</span> · 78 good</span>
           </div>
           <div class="mock-history">
             <span style="height:16px;background:var(--green);opacity:0.6;"></span><span style="height:13px;background:var(--green);opacity:0.6;"></span>
@@ -788,13 +812,10 @@ ${announcementHtml}
             <span style="height:18px;background:var(--green);opacity:0.6;"></span><span style="height:17px;background:var(--green);opacity:0.6;"></span>
             <span style="height:13px;background:var(--green);opacity:0.6;"></span><span style="height:14px;background:var(--green);opacity:0.6;"></span>
           </div>
-          <div class="mock-card-compact" style="display:none;align-items:center;justify-content:space-between;font-family:var(--font-mono);font-size:10px;color:var(--text2);">
-            <span>99.97% · 0 inc · 78 good</span>
-          </div>
         </div>
         <!-- More services -->
         <div class="mock-card ok" style="opacity:0.4;padding:10px 14px;grid-column:1/-1;">
-          <div style="font-size:12px;color:var(--text2);text-align:center;" data-i18n="demo.more">+ 48개 서비스 더 보기...</div>
+          <div style="font-size:12px;color:var(--text2);text-align:center;" data-i18n="demo.more">+ 54 more services...</div>
         </div>
       </div>
       <!-- Recent Incidents Panel -->
@@ -819,54 +840,54 @@ ${announcementHtml}
 
 <section class="how-section" id="how">
   <p class="section-label">// how it works</p>
-  <h2 class="section-title" data-i18n="how.title">이렇게 동작합니다</h2>
-  <p class="section-sub" data-i18n="how.sub">각 서비스의 공식 상태 페이지 데이터를 기반으로 동작합니다</p>
+  <h2 class="section-title" data-i18n="how.title">How it works</h2>
+  <p class="section-sub" data-i18n="how.sub">Powered by official status page data from each provider</p>
   <div class="how-grid">
 
     <div class="how-item fade-up">
-      <div class="how-badge" data-i18n="how.1.badge">자동</div>
+      <div class="how-badge" data-i18n="how.1.badge">Auto</div>
       <div class="how-icon-wrap">
         <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#3fb950" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="10"/>
           <path d="M12 6v6l4 2"/>
         </svg>
       </div>
-      <div class="how-title" data-i18n="how.1.title">수집</div>
-      <div class="how-desc" data-i18n="how.1.desc">공식 상태 페이지를 최대 5분 간격으로 자동 갱신</div>
+      <div class="how-title" data-i18n="how.1.title">Collect</div>
+      <div class="how-desc" data-i18n="how.1.desc">Official status pages auto-refreshed up to every 5 min</div>
     </div>
 
     <div class="how-arrow fade-up delay-1">→</div>
 
     <div class="how-item fade-up delay-1">
-      <div class="how-badge" data-i18n="how.2.badge">장애 감지 시</div>
+      <div class="how-badge" data-i18n="how.2.badge">On detection</div>
       <div class="how-icon-wrap">
         <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#3fb950" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="3"/>
           <path d="M12 2v3M12 19v3M4.22 4.22l2.12 2.12M17.66 17.66l2.12 2.12M2 12h3M19 12h3M4.22 19.78l2.12-2.12M17.66 6.34l2.12-2.12"/>
         </svg>
       </div>
-      <div class="how-title" data-i18n="how.2.title">분석</div>
-      <div class="how-desc" data-i18n="how.2.desc">하이브리드 AI(Gemma 4 + Claude Sonnet fallback)가 패턴 · 복구 시간 · 영향 범위 분석</div>
+      <div class="how-title" data-i18n="how.2.title">Analyze</div>
+      <div class="how-desc" data-i18n="how.2.desc">Hybrid AI (Gemma 4 + Claude Sonnet fallback) analyzes pattern, recovery time & scope</div>
     </div>
 
     <div class="how-arrow fade-up delay-2">→</div>
 
     <div class="how-item fade-up delay-2">
-      <div class="how-badge" data-i18n="how.3.badge">실시간</div>
+      <div class="how-badge" data-i18n="how.3.badge">Real-time</div>
       <div class="how-icon-wrap">
         <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#3fb950" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
           <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
           <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
         </svg>
       </div>
-      <div class="how-title" data-i18n="how.3.title">알림</div>
-      <div class="how-desc" data-i18n="how.3.desc">Discord · Slack · RSS 실시간 알림 + Fallback 추천</div>
+      <div class="how-title" data-i18n="how.3.title">Alert</div>
+      <div class="how-desc" data-i18n="how.3.desc">Real-time alerts via Discord · Slack · RSS + fallback recommendations</div>
     </div>
 
     <div class="how-arrow fade-up delay-3">→</div>
 
     <div class="how-item fade-up delay-3">
-      <div class="how-badge" data-i18n="how.4.badge">매월</div>
+      <div class="how-badge" data-i18n="how.4.badge">Monthly</div>
       <div class="how-icon-wrap">
         <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#3fb950" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
           <line x1="18" y1="20" x2="18" y2="10"/>
@@ -874,8 +895,8 @@ ${announcementHtml}
           <line x1="6" y1="20" x2="6" y2="14"/>
         </svg>
       </div>
-      <div class="how-title" data-i18n="how.4.title">리포트</div>
-      <div class="how-desc" data-i18n="how.4.desc">월간 신뢰도 랭킹 · Score · 인시던트 통계 공개</div>
+      <div class="how-title" data-i18n="how.4.title">Report</div>
+      <div class="how-desc" data-i18n="how.4.desc">Monthly uptime trends · incident statistics report</div>
     </div>
 
   </div>
@@ -884,32 +905,32 @@ ${announcementHtml}
 <section class="features-section" id="features">
   <div class="features-inner">
     <p class="section-label">// features</p>
-    <h2 class="section-title" data-i18n="feat.title">단순 상태 표시를 넘어</h2>
-    <p class="section-sub" data-i18n="feat.sub">의사결정까지 도와주는 AI 모니터링 대시보드</p>
+    <h2 class="section-title" data-i18n="feat.title">Beyond status monitoring</h2>
+    <p class="section-sub" data-i18n="feat.sub">An AI monitoring dashboard that helps you make decisions</p>
     <div class="feature-grid">
       <div class="feature-card fade-up">
         <div class="feature-tag">SCORE</div>
         <div class="feature-icon">📊</div>
         <div class="feature-title" data-i18n="feat.1.title">AIWatch Score</div>
-        <div class="feature-desc" data-i18n="feat.1.desc">Uptime(40) + 인시던트 영향 일수(25) + 복구 시간(15) + 응답성(20)을 종합한 0~100점 신뢰도 지표입니다. 서비스마다 흩어진 공식 데이터를 통합해 한눈에 비교할 수 있게 합니다. 데이터 미제공 서비스는 업계 평균 + 패널티가 적용됩니다.</div>
+        <div class="feature-desc" data-i18n="feat.1.desc">A 0–100 reliability score combining Uptime (40) + Incident impact days (25) + Recovery time (15) + Responsiveness (20).</div>
       </div>
       <div class="feature-card fade-up delay-1">
         <div class="feature-tag">AI ANALYSIS BETA</div>
         <div class="feature-icon">🤖</div>
-        <div class="feature-title" data-i18n="feat.2.title">AI 장애 분석</div>
-        <div class="feature-desc" data-i18n="feat.2.desc">장애 발생 시 AIWatch가 패턴을 분석해 예상 복구 시간과 영향 범위를 알려줍니다. "언제쯤 복구될까?"에 빠르게 답합니다.</div>
+        <div class="feature-title" data-i18n="feat.2.title">AI Incident Analysis</div>
+        <div class="feature-desc" data-i18n="feat.2.desc">When an outage hits, AIWatch analyzes the pattern and tells you the estimated recovery time and impact scope. No more guessing.</div>
       </div>
       <div class="feature-card fade-up delay-2">
         <div class="feature-tag">FALLBACK</div>
         <div class="feature-icon">🔄</div>
-        <div class="feature-title" data-i18n="feat.3.title">Fallback 추천</div>
-        <div class="feature-desc" data-i18n="feat.3.desc">장애 중인 서비스의 대안을 같은 카테고리 Score 상위 순으로 즉시 제안합니다. 같은 제공사 서비스는 자동 제외됩니다.</div>
+        <div class="feature-title" data-i18n="feat.3.title">Fallback Recommendations</div>
+        <div class="feature-desc" data-i18n="feat.3.desc">Get instant alternative suggestions ranked by Score within the same category. Same-provider services are automatically excluded.</div>
       </div>
       <div class="feature-card fade-up delay-3">
         <div class="feature-tag">SEO PAGE</div>
         <div class="feature-icon">🔍</div>
-        <div class="feature-title" data-i18n="feat.4.title">"Is X Down?" 전용 페이지</div>
-        <div class="feature-desc" data-i18n="feat.4.desc">ai-watch.dev/is-claude-api-down 같은 전용 페이지에서 실시간 상태, AI 분석, 대안 추천을 한 번에 확인합니다.</div>
+        <div class="feature-title" data-i18n="feat.4.title">"Is X Down?" Dedicated Pages</div>
+        <div class="feature-desc" data-i18n="feat.4.desc">Pages like ai-watch.dev/is-claude-api-down show real-time status, AI analysis, and fallback recommendations — all in one place. When incidents from different providers name the same third party (such as Microsoft 365), AIWatch flags a likely shared cause.</div>
       </div>
     </div>
   </div>
@@ -918,47 +939,47 @@ ${announcementHtml}
 <section class="compare-section">
   <div class="compare-inner">
     <p class="section-label">// why aiwatch</p>
-    <h2 class="section-title" data-i18n="compare.title">공식 상태 페이지와 비교</h2>
-    <p class="section-sub" data-i18n="compare.sub">기존 도구로는 부족했던 이유</p>
+    <h2 class="section-title" data-i18n="compare.title">How is AIWatch different?</h2>
+    <p class="section-sub" data-i18n="compare.sub">Built on official status data — aggregated across 57 services in one place</p>
     <table class="compare-table">
       <thead>
         <tr>
           <th></th>
-          <th class="col-old" data-i18n="compare.col1">공식 상태 페이지</th>
+          <th class="col-old" data-i18n="compare.col1">Official Status Page</th>
           <th class="col-new">AIWatch</th>
         </tr>
       </thead>
       <tbody>
 
         <tr>
-          <td data-i18n="compare.r2">장애 알림</td>
-          <td class="no" data-i18n="compare.r2a">제공사마다 개별 구독</td>
-          <td class="yes" data-i18n="compare.r2b">51개를 한 곳에서 — Discord · Slack · RSS</td>
+          <td data-i18n="compare.r2">Alerts</td>
+          <td class="no" data-i18n="compare.r2a">Subscribe per provider, separately</td>
+          <td class="yes" data-i18n="compare.r2b">All 57 in one — Discord · Slack · RSS</td>
         </tr>
         <tr>
           <td data-i18n="compare.r3">AIWatch Score</td>
-          <td class="no" data-i18n="compare.r3a">종합 점수 없음 (업타임 %만)</td>
-          <td class="yes" data-i18n="compare.r3b">AIWatch Score — Uptime + 영향 일수 + 복구 + 응답성</td>
+          <td class="no" data-i18n="compare.r3a">No composite score (uptime % only)</td>
+          <td class="yes" data-i18n="compare.r3b">AIWatch Score — Uptime + Impact days + Recovery + Responsiveness</td>
         </tr>
         <tr>
-          <td data-i18n="compare.r4">장애 분석</td>
+          <td data-i18n="compare.r4">Incident analysis</td>
           <td class="no">—</td>
-          <td class="yes" data-i18n="compare.r4b">AI가 원인 · 복구 시간 분석</td>
+          <td class="yes" data-i18n="compare.r4b">AI analyzes cause & recovery</td>
         </tr>
         <tr>
-          <td data-i18n="compare.r5">대안 추천</td>
+          <td data-i18n="compare.r5">Fallback</td>
           <td class="no">—</td>
-          <td class="yes" data-i18n="compare.r5b">Fallback 서비스 즉시 제안</td>
+          <td class="yes" data-i18n="compare.r5b">Alternative services suggested</td>
         </tr>
         <tr>
-          <td data-i18n="compare.r6">월간 리포트</td>
+          <td data-i18n="compare.r6">Monthly report</td>
           <td class="no">—</td>
-          <td class="yes" data-i18n="compare.r6b">매월 신뢰도 랭킹 공개</td>
+          <td class="yes" data-i18n="compare.r6b">Monthly report published</td>
         </tr>
         <tr>
-          <td data-i18n="compare.r7">비용</td>
-          <td class="val-old" data-i18n="compare.r7a">무료</td>
-          <td class="yes" data-i18n="compare.r7b">완전 무료 · 오픈소스</td>
+          <td data-i18n="compare.r7">Cost</td>
+          <td class="val-old" data-i18n="compare.r7a">Free</td>
+          <td class="yes" data-i18n="compare.r7b">Free & open source</td>
         </tr>
       </tbody>
     </table>
@@ -968,20 +989,20 @@ ${announcementHtml}
 <section class="alert-section">
   <div class="alert-inner">
     <p class="section-label">// real-time alerts</p>
-    <h2 class="section-title" data-i18n="alert.title">장애 알림, 원하는 방식으로</h2>
-    <p class="section-sub" data-i18n="alert.sub">장애 발생 시 실시간 알림 + AI 분석 + Fallback 추천까지 한 번에. 무료입니다.</p>
+    <h2 class="section-title" data-i18n="alert.title">Get notified, your way</h2>
+    <p class="section-sub" data-i18n="alert.sub">Real-time incident alerts with AI analysis and fallback recommendations. Free. Discord and Slack can also get Scheduled Maintenance Alerts, if you turn them on.</p>
     <div class="alert-channels">
       <a class="ch-badge ch-discord" href="https://ai-watch.dev/#settings?focus=alerts" title="Set up Discord push alerts" data-ga="click_cta_alerts" data-ga-loc="landing_alert" data-ga-source="discord_badge"><svg width="14" height="14" viewBox="0 0 24 24" fill="#5865F2" aria-hidden="true"><path d="M20.317 4.37a19.791 19.791 0 00-4.885-1.515.074.074 0 00-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 00-5.487 0 12.64 12.64 0 00-.617-1.25.077.077 0 00-.079-.037A19.736 19.736 0 003.677 4.37a.07.07 0 00-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 00.031.057 19.9 19.9 0 005.993 3.03.078.078 0 00.084-.028 14.09 14.09 0 001.226-1.994.076.076 0 00-.041-.106 13.107 13.107 0 01-1.872-.892.077.077 0 01-.008-.128 10.2 10.2 0 00.372-.292.074.074 0 01.077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 01.078.01c.12.098.246.198.373.292a.077.077 0 01-.006.127 12.299 12.299 0 01-1.873.892.077.077 0 00-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 00.084.028 19.839 19.839 0 006.002-3.03.077.077 0 00.032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 00-.031-.03z"/></svg>Discord</a>
       <a class="ch-badge ch-slack" href="${slackInstallUrl()}" title="Add AIWatch to a Slack channel" data-ga="click_add_to_slack" data-ga-loc="landing_alert" data-ga-source="slack_badge">${slackLogoSvg(13)}<span>Slack</span></a>
       <button type="button" class="ch-badge ch-rss" data-action="copy-rss" title="Copy RSS feed URL" aria-label="Copy RSS feed URL"><svg width="13" height="13" viewBox="0 0 24 24" fill="#f26522" aria-hidden="true"><circle cx="6.18" cy="17.82" r="2.18"/><path d="M4 4.44v2.83c7.03 0 12.73 5.7 12.73 12.73h2.83C19.56 11.4 12.6 4.44 4 4.44zm0 5.66v2.83c3.9 0 7.07 3.17 7.07 7.07h2.83c0-5.47-4.43-9.9-9.9-9.9z"/></svg><span class="rss-label">RSS</span></button>
     </div>
     <div class="alert-cta">
-      <p class="alert-cta-help"><button type="button" class="alert-feed-alt" data-action="copy-slack"><span class="slack-label" data-i18n="alert.slack.feedAlt">앱 설치가 막혀 있다면: /feed 명령어 복사</span></button></p>
+      <p class="alert-cta-help"><button type="button" class="alert-feed-alt" data-action="copy-slack"><span class="slack-label" data-i18n="alert.slack.feedAlt">Can't install Slack apps? Copy the /feed command</span></button></p>
     </div>
     <div class="alert-grid">
       <div>
         <div class="discord-wrap">
-          <!-- incident + AI Analysis 통합 -->
+          <!-- incident + AI Analysis -->
           <div class="bot-msg">
             <div class="bot-avatar" style="background:#1a3d25;">
               <img src="/favicon.png" alt="" width="22" height="22" style="border-radius:4px;">
@@ -998,7 +1019,7 @@ ${announcementHtml}
                 <div class="d-embed-text" style="color:#b5bac1;margin-bottom:6px;">📡 Scope: Qwen3 Coder 480B, Code generation</div>
                 <div class="d-embed-text" style="color:#949ba4;font-family:var(--font-mono);font-size:11px;margin-bottom:6px;">┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈</div>
                 <div class="d-embed-text" style="color:#dbdee1;font-weight:500;margin-bottom:4px;">👉 SUGGESTED FALLBACK</div>
-                <div class="d-embed-text" style="color:#3fb950;margin-bottom:6px;">• Cohere API (Score 100) · DeepSeek API (Score 100)</div>
+                <div class="d-embed-text" style="color:#3fb950;margin-bottom:6px;">• Cohere (Score 100) · DeepSeek API (Score 100)</div>
                 <div class="d-embed-text" style="color:#949ba4;font-family:var(--font-mono);font-size:11px;margin-bottom:6px;">┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈</div>
                 <a href="https://ai-watch.dev" class="d-embed-link" style="color:#00a8fc;">View on AIWatch</a>
                 <div class="d-embed-footer" style="color:#949ba4;margin-top:4px;">AIWatch Worker · Today 2:48 PM</div>
@@ -1030,9 +1051,9 @@ ${announcementHtml}
 <section class="report-section" id="report">
   <div class="report-inner">
   <p class="section-label">// monthly report</p>
-  <h2 class="section-title" data-i18n="report.title">월간 AI 서비스 신뢰도 리포트</h2>
-  <p class="section-sub" data-i18n="report.hook" style="color:var(--amber);font-size:15px;font-weight:500;margin-bottom:8px;">가장 안정적인 AI 서비스는? 답은 의외일 수 있습니다.</p>
-  <p class="section-sub" data-i18n="report.sub">매월 51개 서비스의 AIWatch Score 순위, 인시던트 요약, 공식 업타임, 주요 장애 분석, 프로바이더 추천까지 한 리포트로 공개합니다.</p>
+  <h2 class="section-title" data-i18n="report.title">Monthly AI Reliability Report</h2>
+  <p class="section-sub" data-i18n="report.hook" style="color:var(--amber);font-size:15px;font-weight:500;margin-bottom:8px;">Which AI service is most reliable? The answer may surprise you.</p>
+  <p class="section-sub" data-i18n="report.sub">AIWatch Score rankings, incident summaries, official uptime, notable outage analysis, and provider recommendations — all in one monthly report for 57 services.</p>
   <div class="report-chart">
     <svg viewBox="0 0 320 356" xmlns="http://www.w3.org/2000/svg" style="width:100%;font-family:'JetBrains Mono',monospace;">
   <rect width="320" height="356" fill="#0d1117" rx="8"/>
@@ -1073,7 +1094,7 @@ ${announcementHtml}
 </svg>
   </div>
   <a href="${reportUrl}" class="report-link" data-ga="click_reports" data-ga-loc="landing_report">
-    <span data-i18n="report.link">전체 리포트 보기 →</span>
+    <span data-i18n="report.link">View All Reports →</span>
   </a>
   </div>
 </section>
@@ -1095,18 +1116,18 @@ ${announcementHtml}
 
 <section class="cta-section">
   <div class="cta-box">
-    <h2 data-i18n="cta.title">지금 바로 확인하세요</h2>
-    <p data-i18n="cta.sub">완전 무료 · 설치 불필요 · Discord/Slack 알림 무료</p>
+    <h2 data-i18n="cta.title">Check it out now</h2>
+    <p data-i18n="cta.sub">Completely free · No installation · Discord · Slack · RSS alerts</p>
     <div class="cta-btns">
-      <a href="https://ai-watch.dev" class="btn-primary" style="font-size:16px;padding:14px 32px;" data-i18n="cta.btn1" data-ga="click_dashboard" data-ga-loc="landing_cta">대시보드 열기 →</a>
-      <a class="btn-slack" href="${slackInstallUrl()}" style="padding:12px 24px;" data-ga="click_add_to_slack" data-ga-loc="landing_cta">${slackLogoSvg(16)}<span data-i18n="alert.slack.btn">Slack에 추가</span></a>
-      <a href="https://ai-watch.dev/#settings?focus=alerts" class="btn-secondary" style="font-size:14px;padding:12px 24px;" data-i18n="cta.btn2" data-ga="click_cta_alerts" data-ga-loc="landing_cta">알림 설정하기</a>
+      <a href="https://ai-watch.dev" class="btn-primary" style="font-size:16px;padding:14px 32px;" data-i18n="cta.btn1" data-ga="click_dashboard" data-ga-loc="landing_cta">Check for Outages Now →</a>
+      <a class="btn-slack" href="${slackInstallUrl()}" style="padding:12px 24px;" data-ga="click_add_to_slack" data-ga-loc="landing_cta">${slackLogoSvg(16)}<span data-i18n="alert.slack.btn">Add to Slack</span></a>
+      <a href="https://ai-watch.dev/#settings?focus=alerts" class="btn-secondary" style="font-size:14px;padding:12px 24px;" data-i18n="cta.btn2" data-ga="click_cta_alerts" data-ga-loc="landing_cta">Set Up Alerts</a>
     </div>
     ${renderExtInstallCta(EXTENSION_STORES, { loc: 'landing_cta', variant: 'landing' })}
     <div class="cta-rss">
       <button type="button" data-action="copy-rss" title="Copy RSS feed URL">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="#f26522" aria-hidden="true"><circle cx="6.18" cy="17.82" r="2.18"/><path d="M4 4.44v2.83c7.03 0 12.73 5.7 12.73 12.73h2.83C19.56 11.4 12.6 4.44 4 4.44zm0 5.66v2.83c3.9 0 7.07 3.17 7.07 7.07h2.83c0-5.47-4.43-9.9-9.9-9.9z"/></svg>
-        <span class="rss-label" data-i18n="cta.rss">RSS 피드 복사</span>
+        <span class="rss-label" data-i18n="cta.rss">Copy RSS feed</span>
       </button>
     </div>
   </div>
@@ -1117,9 +1138,12 @@ ${announcementHtml}
     <div class="footer-left">© 2026 AIWatch · AGPL-3.0</div>
     <div class="footer-links">
       <a href="https://github.com/bentleypark/aiwatch">GitHub</a>
-      <a href="/reports/" data-i18n="footer.report">월간 리포트</a>
-      <a href="https://ai-watch.dev/#settings?focus=alerts" data-i18n="footer.alert" data-ga="click_cta_alerts" data-ga-loc="landing_footer">알림 설정</a>
+      <a href="/reports/" data-i18n="footer.report">Monthly Report</a>
+      <a href="https://ai-watch.dev/#settings?focus=alerts" data-i18n="footer.alert" data-ga="click_cta_alerts" data-ga-loc="landing_footer">Alert Settings</a>
       <a href="https://ai-watch.dev/is-claude-down">Is Claude Down?</a>
+      <a href="/badges" data-i18n="footer.badges">Status Badges</a>
+      <a href="/plugin" data-i18n="footer.plugin">Claude Code Plugin</a>
+      <a href="https://ai-watch.dev/#statusline" data-i18n="footer.statusline">Statusline</a>
     </div>
   </div>
 </footer>
@@ -1131,59 +1155,57 @@ const i18n = {
     'nav.features': '기능', 'nav.how': '동작 방식', 'nav.methodology': '측정 방법론', 'nav.report': '월간 리포트', 'nav.cta': '장애 확인하기 →',
     'hero.badge': 'LIVE MONITORING',
     'hero.title': '<em>AI 서비스</em> 장애를 즉시 파악하고,<br>갈아탈 대안까지 한 번에.',
-    'hero.sub': '51개 AI 서비스 상태를 한 화면에서.<span class="hero-sub-line"> AIWatch가 신뢰도를 랭킹하고 장애를 분석해,</span> 멈추는 순간 대안을 즉시 추천합니다. 무료 · 오픈소스 · 무가입.',
+    'hero.sub': '57개 AI 서비스 상태를 한 화면에서.<span class="hero-sub-line"> AIWatch가 신뢰도를 랭킹하고 장애를 분석해,</span> 멈추는 순간 대안을 즉시 추천합니다. 무료 · 오픈소스 · 무가입.',
     'hero.cta1': '대시보드 열기 →', 'hero.trust': '로그인 없음 · 실시간 상태 · 완전 무료 오픈소스 (AGPL)', 'hero.cta2': 'GitHub에서 보기',
     'hero.pill1': 'AI 서비스', 'hero.pill2v': '실시간', 'hero.pill2': '알림', 'hero.pill3': '오픈소스',
     'flow.1.title': '장애 감지', 'flow.2.conn': 'AI 분석 시작', 'flow.2.bar': '패턴 분석 중', 'flow.3.conn': 'Discord · Slack · RSS 알림', 'flow.3.title': '알림 발송', 'flow.3.body': 'Discord · Slack · RSS 알림 발송', 'flow.4.conn': '대안 추천', 'flow.4.title': 'Fallback 추천',
-    'stats.services': '모니터링 서비스', 'stats.interval': '자동 수집', 'stats.free': 'Discord · Slack · RSS 알림 포함', 'stats.oss': '오픈소스',
-    'demo.title': '장애 파악부터 대안 선택까지', 'demo.sub': '지금 어떤 서비스가 안정적인지, 장애 중이라면 대안은 무엇인지 한 화면에서 파악합니다', 'demo.more': '+ 48개 서비스 더 보기...',
+    'demo.title': '장애 파악부터 대안 선택까지', 'demo.sub': '지금 어떤 서비스가 안정적인지, 장애 중이라면 대안은 무엇인지 한 화면에서 파악합니다', 'demo.more': '+ 54개 서비스 더 보기...',
     'feat.title': '단순 상태 표시를 넘어', 'feat.sub': '의사결정까지 도와주는 AI 모니터링 대시보드',
-    'feat.1.title': 'AIWatch Score', 'feat.1.desc': 'Uptime(40) + 인시던트 영향 일수(25) + 복구 시간(15) + 응답성(20)을 종합한 0~100점 신뢰도 지표입니다. 서비스마다 흩어진 공식 데이터를 통합해 한눈에 비교할 수 있게 합니다. 데이터 미제공 서비스는 업계 평균 + 패널티가 적용됩니다.',
+    'feat.1.title': 'AIWatch Score', 'feat.1.desc': 'Uptime(40) + 인시던트 영향 일수(25) + 복구 시간(15) + 응답성(20)을 종합한 0~100점 신뢰도 지표입니다. 서비스마다 흩어진 공식 데이터를 통합해 한눈에 비교할 수 있게 합니다.',
     'feat.2.title': 'AI 장애 분석', 'feat.2.desc': '장애 발생 시 AIWatch가 패턴을 분석해 예상 복구 시간과 영향 범위를 알려줍니다. "언제쯤 복구될까?"에 빠르게 답합니다.',
     'feat.3.title': 'Fallback 추천', 'feat.3.desc': '장애 중인 서비스의 대안을 같은 카테고리 Score 상위 순으로 즉시 제안합니다. 같은 제공사 서비스는 자동 제외됩니다.',
-    'feat.4.title': '"Is X Down?" 전용 페이지', 'feat.4.desc': 'ai-watch.dev/is-claude-api-down 같은 전용 페이지에서 실시간 상태, AI 분석, 대안 추천을 한 번에 확인합니다.',
+    'feat.4.title': '"Is X Down?" 전용 페이지', 'feat.4.desc': 'ai-watch.dev/is-claude-api-down 같은 전용 페이지에서 실시간 상태, AI 분석, 대안 추천을 한 번에 확인합니다. 여러 제공사의 인시던트가 같은 외부 서비스(예: Microsoft 365)를 가리키면 공통 원인 가능성으로 함께 표시합니다.',
     'how.title': '이렇게 동작합니다', 'how.sub': '각 서비스의 공식 상태 페이지 데이터를 기반으로 동작합니다',
-    'compare.title': '공식 상태 페이지와 무엇이 다른가요?', 'compare.sub': '공식 페이지 데이터를 기반으로, 51개를 한 화면에서 통합합니다', 'compare.col1': '공식 상태 페이지', 'compare.r2': '장애 알림', 'compare.r2a': '제공사마다 개별 구독', 'compare.r2b': '51개를 한 곳에서 — Discord · Slack · RSS', 'compare.r3': 'AIWatch Score', 'compare.r3a': '종합 점수 없음 (업타임 %만)', 'compare.r3b': 'AIWatch Score — Uptime + 영향 일수 + 복구 + 응답성', 'compare.r4': '장애 분석', 'compare.r4b': 'AI가 원인 · 복구 시간 분석', 'compare.r5': '대안 추천', 'compare.r5b': 'Fallback 서비스 즉시 제안', 'compare.r6': '월간 리포트', 'compare.r6b': '매월 리포트 공개', 'compare.r7': '비용', 'compare.r7a': '무료', 'compare.r7b': '완전 무료 · 오픈소스',
+    'compare.title': '공식 상태 페이지와 무엇이 다른가요?', 'compare.sub': '공식 페이지 데이터를 기반으로, 57개를 한 화면에서 통합합니다', 'compare.col1': '공식 상태 페이지', 'compare.r2': '장애 알림', 'compare.r2a': '제공사마다 개별 구독', 'compare.r2b': '57개를 한 곳에서 — Discord · Slack · RSS', 'compare.r3': 'AIWatch Score', 'compare.r3a': '종합 점수 없음 (업타임 %만)', 'compare.r3b': 'AIWatch Score — Uptime + 영향 일수 + 복구 + 응답성', 'compare.r4': '장애 분석', 'compare.r4b': 'AI가 원인 · 복구 시간 분석', 'compare.r5': '대안 추천', 'compare.r5b': 'Fallback 서비스 즉시 제안', 'compare.r6': '월간 리포트', 'compare.r6b': '매월 리포트 공개', 'compare.r7': '비용', 'compare.r7a': '무료', 'compare.r7b': '완전 무료 · 오픈소스',
     'how.1.badge': '자동', 'how.2.badge': '장애 감지 시', 'how.3.badge': '실시간', 'how.4.badge': '매월',
     'how.1.title': '수집', 'how.1.desc': '공식 상태 페이지를 최대 5분 간격으로 자동 갱신',
     'how.2.title': '분석', 'how.2.desc': '하이브리드 AI(Gemma 4 + Claude Sonnet fallback)가 패턴 · 복구 시간 · 영향 범위 분석',
     'how.3.title': '알림', 'how.3.desc': 'Discord · Slack · RSS 실시간 알림 + Fallback 추천',
     'how.4.title': '리포트', 'how.4.desc': '월간 업타임 추이 · 인시던트 통계 리포트 공개',
     'cta.title': '지금 바로 확인하세요', 'cta.sub': '완전 무료 · 설치 불필요 · Discord · Slack · RSS 알림', 'cta.btn1': '지금 장애 확인하기 →', 'cta.btn2': '알림 설정하기', 'cta.rss': 'RSS 피드 복사',
-    'alert.title': '장애 알림, 원하는 방식으로', 'alert.sub': '장애 발생 시 실시간 알림 + AI 분석 + Fallback 추천까지 한 번에. 무료입니다.',
+    'alert.title': '장애 알림, 원하는 방식으로', 'alert.sub': '장애 발생 시 실시간 알림 + AI 분석 + Fallback 추천까지 한 번에. 무료입니다. Discord·Slack은 점검 알림을 선택해 받을 수도 있습니다.',
     'alert.rss.copied': '복사됨 ✓', 'alert.rss.prompt': 'RSS 피드 URL 복사:',
     'alert.slack.btn': 'Slack에 추가', 'alert.slack.feedAlt': '앱 설치가 막혀 있다면: /feed 명령어 복사', 'alert.slack.copied': '복사됨! Slack 채널에 붙여넣으세요', 'alert.slack.prompt': 'Slack 명령어 복사:',
-    'report.title': '월간 AI 서비스 신뢰도 리포트', 'report.hook': '가장 안정적인 AI 서비스는? 답은 의외일 수 있습니다.', 'report.link': '전체 리포트 보기 →', 'report.sub': '매월 51개 서비스의 AIWatch Score 순위, 인시던트 요약, 공식 업타임, 주요 장애 분석, 프로바이더 추천까지 한 리포트로 공개합니다.', 'report.chart.note': '* 하위 점수는 리포팅 방식 차이일 수 있으며, 실제 불안정성을 의미하지 않습니다',
-    'footer.report': '월간 리포트', 'footer.alert': '알림 설정'
+    'report.title': '월간 AI 서비스 신뢰도 리포트', 'report.hook': '가장 안정적인 AI 서비스는? 답은 의외일 수 있습니다.', 'report.link': '전체 리포트 보기 →', 'report.sub': '매월 57개 서비스의 AIWatch Score 순위, 인시던트 요약, 공식 업타임, 주요 장애 분석, 프로바이더 추천까지 한 리포트로 공개합니다.', 'report.chart.note': '* 하위 점수는 리포팅 방식 차이일 수 있으며, 실제 불안정성을 의미하지 않습니다',
+    'footer.report': '월간 리포트', 'footer.alert': '알림 설정', 'footer.badges': '상태 배지', 'footer.plugin': 'Claude Code 플러그인', 'footer.statusline': '스테이터스라인'
   },
   en: {
     'nav.features': 'Features', 'nav.how': 'How it works', 'nav.methodology': 'Methodology', 'nav.report': 'Monthly Report', 'nav.cta': 'Check for Outages →',
     'hero.badge': 'LIVE MONITORING',
     'hero.title': 'Know when any <em>AI service</em> is down —<br>and what to switch to.',
-    'hero.sub': 'Real-time status for 51 AI services in one view.<span class="hero-sub-line"> AIWatch ranks reliability, analyzes incidents,</span> and recommends an instant fallback the moment something breaks. Free & open source — no signup.',
+    'hero.sub': 'Real-time status for 57 AI services in one view.<span class="hero-sub-line"> AIWatch ranks reliability, analyzes incidents,</span> and recommends an instant fallback the moment something breaks. Free & open source — no signup.',
     'hero.cta1': 'Open the dashboard →', 'hero.trust': 'No signup · Live status · Free & open source (AGPL)', 'hero.cta2': 'View on GitHub',
     'hero.pill1': 'AI Services', 'hero.pill2v': 'Real-time', 'hero.pill2': 'Alerts', 'hero.pill3': 'Open Source',
     'flow.1.title': 'Outage Detected', 'flow.2.conn': 'AI analysis started', 'flow.2.bar': 'Analyzing patterns', 'flow.3.conn': 'Discord · Slack · RSS alerts', 'flow.3.title': 'Alert Sent', 'flow.3.body': 'Discord · Slack · RSS alert sent', 'flow.4.conn': 'Alternatives suggested', 'flow.4.title': 'Fallback Suggested',
-    'stats.services': 'Services monitored', 'stats.interval': 'Auto-collected', 'stats.free': 'Discord · Slack · RSS alerts included', 'stats.oss': 'Open source',
-    'demo.title': 'From outage detection to fallback — in one view', 'demo.sub': 'See which services are stable right now — and what to use instead when they\\\'re not', 'demo.more': '+ 48 more services...',
+    'demo.title': 'From outage detection to fallback — in one view', 'demo.sub': 'See which services are stable right now — and what to use instead when they\\\'re not', 'demo.more': '+ 54 more services...',
     'feat.title': 'Beyond status monitoring', 'feat.sub': 'An AI monitoring dashboard that helps you make decisions',
-    'feat.1.title': 'AIWatch Score', 'feat.1.desc': 'A 0–100 reliability score combining Uptime (40) + Incident impact days (25) + Recovery time (15) + Responsiveness (20). Services without official data use industry averages with a penalty.',
+    'feat.1.title': 'AIWatch Score', 'feat.1.desc': 'A 0–100 reliability score combining Uptime (40) + Incident impact days (25) + Recovery time (15) + Responsiveness (20).',
     'feat.2.title': 'AI Incident Analysis', 'feat.2.desc': 'When an outage hits, AIWatch analyzes the pattern and tells you the estimated recovery time and impact scope. No more guessing.',
     'feat.3.title': 'Fallback Recommendations', 'feat.3.desc': 'Get instant alternative suggestions ranked by Score within the same category. Same-provider services are automatically excluded.',
-    'feat.4.title': '"Is X Down?" Dedicated Pages', 'feat.4.desc': 'Pages like ai-watch.dev/is-claude-api-down show real-time status, AI analysis, and fallback recommendations — all in one place.',
+    'feat.4.title': '"Is X Down?" Dedicated Pages', 'feat.4.desc': 'Pages like ai-watch.dev/is-claude-api-down show real-time status, AI analysis, and fallback recommendations — all in one place. When incidents from different providers name the same third party (such as Microsoft 365), AIWatch flags a likely shared cause.',
     'how.title': 'How it works', 'how.sub': 'Powered by official status page data from each provider',
-    'compare.title': 'How is AIWatch different?', 'compare.sub': 'Built on official status data — aggregated across 51 services in one place', 'compare.col1': 'Official Status Page', 'compare.r2': 'Alerts', 'compare.r2a': 'Subscribe per provider, separately', 'compare.r2b': 'All 51 in one — Discord · Slack · RSS', 'compare.r3': 'AIWatch Score', 'compare.r3a': 'No composite score (uptime % only)', 'compare.r3b': 'AIWatch Score — Uptime + Impact days + Recovery + Responsiveness', 'compare.r4': 'Incident analysis', 'compare.r4b': 'AI analyzes cause & recovery', 'compare.r5': 'Fallback', 'compare.r5b': 'Alternative services suggested', 'compare.r6': 'Monthly report', 'compare.r6b': 'Monthly report published', 'compare.r7': 'Cost', 'compare.r7a': 'Free', 'compare.r7b': 'Free & open source',
+    'compare.title': 'How is AIWatch different?', 'compare.sub': 'Built on official status data — aggregated across 57 services in one place', 'compare.col1': 'Official Status Page', 'compare.r2': 'Alerts', 'compare.r2a': 'Subscribe per provider, separately', 'compare.r2b': 'All 57 in one — Discord · Slack · RSS', 'compare.r3': 'AIWatch Score', 'compare.r3a': 'No composite score (uptime % only)', 'compare.r3b': 'AIWatch Score — Uptime + Impact days + Recovery + Responsiveness', 'compare.r4': 'Incident analysis', 'compare.r4b': 'AI analyzes cause & recovery', 'compare.r5': 'Fallback', 'compare.r5b': 'Alternative services suggested', 'compare.r6': 'Monthly report', 'compare.r6b': 'Monthly report published', 'compare.r7': 'Cost', 'compare.r7a': 'Free', 'compare.r7b': 'Free & open source',
     'how.1.badge': 'Auto', 'how.2.badge': 'On detection', 'how.3.badge': 'Real-time', 'how.4.badge': 'Monthly',
     'how.1.title': 'Collect', 'how.1.desc': 'Official status pages auto-refreshed up to every 5 min',
     'how.2.title': 'Analyze', 'how.2.desc': 'Hybrid AI (Gemma 4 + Claude Sonnet fallback) analyzes pattern, recovery time & scope',
     'how.3.title': 'Alert', 'how.3.desc': 'Real-time alerts via Discord · Slack · RSS + fallback recommendations',
     'how.4.title': 'Report', 'how.4.desc': 'Monthly uptime trends · incident statistics report',
     'cta.title': 'Check it out now', 'cta.sub': 'Completely free · No installation · Discord · Slack · RSS alerts', 'cta.btn1': 'Check for Outages Now →', 'cta.btn2': 'Set Up Alerts', 'cta.rss': 'Copy RSS feed',
-    'alert.title': 'Get notified, your way', 'alert.sub': 'Real-time incident alerts with AI analysis and fallback recommendations. Free.',
+    'alert.title': 'Get notified, your way', 'alert.sub': 'Real-time incident alerts with AI analysis and fallback recommendations. Free. Discord and Slack can also get Scheduled Maintenance Alerts, if you turn them on.',
     'alert.rss.copied': 'Copied ✓', 'alert.rss.prompt': 'Copy this RSS feed URL:',
     'alert.slack.btn': 'Add to Slack', 'alert.slack.feedAlt': "Can't install Slack apps? Copy the /feed command", 'alert.slack.copied': 'Copied! Paste into any Slack channel', 'alert.slack.prompt': 'Copy Slack command:',
-    'report.title': 'Monthly AI Reliability Report', 'report.hook': 'Which AI service is most reliable? The answer may surprise you.', 'report.link': 'View All Reports →', 'report.sub': 'AIWatch Score rankings, incident summaries, official uptime, notable outage analysis, and provider recommendations — all in one monthly report for 51 services.', 'report.chart.note': '* Lower scores may reflect reporting granularity, not actual instability',
-    'footer.report': 'Monthly Report', 'footer.alert': 'Alert Settings'
+    'report.title': 'Monthly AI Reliability Report', 'report.hook': 'Which AI service is most reliable? The answer may surprise you.', 'report.link': 'View All Reports →', 'report.sub': 'AIWatch Score rankings, incident summaries, official uptime, notable outage analysis, and provider recommendations — all in one monthly report for 57 services.', 'report.chart.note': '* Lower scores may reflect reporting granularity, not actual instability',
+    'footer.report': 'Monthly Report', 'footer.alert': 'Alert Settings', 'footer.badges': 'Status Badges', 'footer.plugin': 'Claude Code Plugin', 'footer.statusline': 'Statusline'
   }
 };
 

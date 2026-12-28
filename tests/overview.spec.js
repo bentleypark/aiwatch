@@ -15,9 +15,9 @@ test.describe('Overview page', () => {
 
   test('renders all service cards', async ({ page }) => {
     const serviceNames = [
-      'claude.ai', 'ChatGPT', 'Character.AI',
+      'claude.ai', 'ChatGPT', 'DeepSeek App',
       'Claude API', 'OpenAI API', 'Gemini API', 'Amazon Bedrock', 'Azure OpenAI',
-      'Mistral API', 'Cohere API', 'GroqCloud', 'Together AI', 'Perplexity',
+      'Mistral API', 'Cohere', 'GroqCloud', 'Together AI', 'Perplexity',
       'SpaceXSI API', 'DeepSeek API', 'OpenRouter',
       'Hugging Face', 'Replicate', 'ElevenLabs', 'Pinecone', 'Stability AI',
       'Claude Code', 'GitHub Copilot', 'Cursor', 'Windsurf',
@@ -174,17 +174,6 @@ test.describe('Overview page', () => {
     await expect(analyzeBtn.first()).toBeAttached()
   })
 
-  test('action banner navigates to Incidents page on click', async ({ page }) => {
-    // Banner only shows when services are degraded/down — check if it exists
-    const banner = page.locator('main').getByText(/인시던트 상세 확인|View incident details/)
-    if (await banner.isVisible({ timeout: 3000 }).catch(() => false)) {
-      await banner.click()
-      // Should navigate to Incidents page
-      // Incidents page has filter selects
-      await expect(page.locator('main select').first()).toBeVisible({ timeout: 5000 })
-    }
-  })
-
   test('Recent Incidents shows all affected services for bulk-linked incident (#285)', async ({ page }) => {
     // Regression: Anthropic bulk-links one incident ID to claude.ai + Claude API + Claude Code.
     // Overview previously showed only the first service's name via Set-based dedup.
@@ -211,6 +200,24 @@ test.describe('Overview page', () => {
     expect(entryText).toContain('Claude API')
     expect(entryText).toContain('claude.ai')
     expect(entryText).toContain('Claude Code')
+  })
+
+  test('one event filed under two incident ids is one Affected now entry and one Recent Incidents row (#2209)', async ({ page }) => {
+    const base = { status: 'investigating', impact: 'minor', startedAt: new Date(Date.now() - 60_000).toISOString(), duration: null, timeline: [], crossEventKey: 'xai:k2209' }
+    const mock = { json: { services: [
+      { id: 'xai', category: 'api', name: 'SpaceXSI API', provider: 'SpaceXSI', status: 'degraded', latency: 120, uptime30d: null, calendarDays: 30, incidents: [{ ...base, id: 'xai-evt:2209', title: '[Grok API: Chat] Outage 2209' }] },
+      { id: 'cursor', category: 'agent', name: 'Grok Build (Cursor)', provider: 'Anysphere', status: 'operational', latency: 150, uptime30d: null, calendarDays: 30, incidents: [{ ...base, id: 'ps_2209', status: 'monitoring', title: 'Outage 2209' }] },
+    ], lastUpdated: new Date().toISOString() } }
+    await page.route('**/api/status**', (route) => route.fulfill(mock))
+    await page.route('**/api/status/cached', (route) => route.fulfill(mock))
+    await page.goto('/')
+    await waitForDataLoad(page)
+    const entry = page.getByTestId('affected-entry').filter({ hasText: 'Outage 2209' })
+    await expect(entry).toHaveCount(1)
+    await expect(entry.getByTestId('affected-member')).toHaveCount(2)
+    const row = page.locator('main').getByText(/ — .*Outage 2209/)
+    await expect(row).toHaveCount(1)
+    await expect(row).toContainText('SpaceXSI API, Grok Build (Cursor)')
   })
 
   test('Recent Incidents spans all categories — a category filter does not hide other-category incidents (#676)', async ({ page }) => {
@@ -297,7 +304,7 @@ test.describe('Overview page', () => {
     const mkDegraded = (id, name, provider) => ({
       id, category: 'api', name, provider, status: 'degraded', latency: 150, uptime30d: 99.5,
       calendarDays: 30,
-      incidents: [{ id: `${id}-inc`, title: `${name} elevated errors`, status: 'investigating',
+      incidents: [{ id: 'shared-inc', title: 'Elevated errors', status: 'investigating',
         impact: 'major', startedAt: new Date(Date.now() - 60_000).toISOString(), duration: null, timeline: [] }],
     })
     const multiTierMock = { json: {
@@ -322,7 +329,7 @@ test.describe('Overview page', () => {
     // `api` and are precisely what produced the pre-fix `key='api'` collision. Two groups in
     // *different* categories wouldn't trigger the bug, so a generic " · " separator count isn't
     // strong enough. If the fixture or tier mapping changes so only one group renders, these fail.
-    const banner = page.locator('main .rounded-lg').filter({ hasText: /Suggested fallback|대체 추천/ }).first()
+    const banner = page.locator('[data-testid="affected-fallback"]').first()
     await expect(banner).toBeVisible({ timeout: 5000 })
     const bannerText = (await banner.textContent()) ?? ''
     expect(bannerText, 'fixture no longer renders LLM-tier fallback group; bug path not exercised').toMatch(/LLM →/)
@@ -449,10 +456,6 @@ test.describe('ActionBanner region recommendation', () => {
   ]
 
   test('global outage (no region keyword) does NOT show region line', async ({ page }) => {
-    // Title and componentNames carry no region substring → regionStatusOf falls
-    // into the "global incident → mark all regions affected" branch, which sets
-    // hasRegionSpecific=false. Recommending any region in this state would be
-    // misleading. Banner must show the cross-service fallback ONLY.
     const inc = {
       id: 'pinecone-global-422',
       title: 'API authentication broken',
@@ -483,51 +486,7 @@ test.describe('ActionBanner region recommendation', () => {
 
     // Down banner present (sanity)
     await expect(page.locator('main').getByText(/Down|중단/).first()).toBeVisible({ timeout: 10000 })
-    // Region recommendation line is NOT shown — the algorithm marks every
-    // region affected, so there's no OK region to recommend.
     await expect(page.locator('main').getByText(/Switch region|리전 전환/)).not.toBeVisible()
-  })
-
-  test('region-AWARE but non-switchable service shows fallback, not a region line (#973)', async ({ page }) => {
-    // The regression #973 fixed. OpenAI HAS a SERVICE_REGIONS map and this incident names
-    // `us-east-1`, so hasRegionSpecific=true and two regions stay OK — every pre-#973 gate
-    // passed and the banner printed "Switch region: OpenAI API → US West (us-west-2)", an
-    // endpoint OpenAI does not let a caller select, while suppressing the Claude fallback.
-    // REGION_SWITCHABLE now nulls recommendedRegion, so the line is gone and the fallback returns.
-    //
-    // NOTE this must be a REGION-SPECIFIC incident: the sibling "global outage" test above is
-    // suppressed by the older !allDown gate and would pass against the un-fixed code too.
-    const inc = {
-      id: 'openai-region-973',
-      title: 'Elevated error rates in us-east-1',
-      status: 'investigating',
-      impact: 'major',
-      startedAt: new Date(Date.now() - 60_000).toISOString(),
-      componentNames: [],
-      timeline: [],
-    }
-    const mockData = { json: {
-      services: [
-        { id: 'openai', category: 'api', name: 'OpenAI API', provider: 'OpenAI',
-          status: 'degraded', latency: 250, uptime30d: 99.7, calendarDays: 30, incidents: [inc] },
-        { id: 'claude', category: 'api', name: 'Claude API', provider: 'Anthropic',
-          status: 'operational', latency: 120, uptime30d: 99.95, calendarDays: 30, incidents: [], aiwatchScore: 95 },
-        operationalize('xai', 'SpaceXSI API'),
-        operationalize('huggingface', 'Hugging Face'),
-        operationalize('elevenlabs', 'ElevenLabs'),
-      ],
-      lastUpdated: new Date().toISOString(),
-    } }
-    await page.route('**/api/status**', async (route) => { await route.fulfill(mockData) })
-    await page.route('**/api/status/cached', async (route) => { await route.fulfill(mockData) })
-    await page.goto('/')
-    await page.locator('main button').first().waitFor({ state: 'visible', timeout: 20000 })
-
-    // No unactionable region-switch instruction …
-    await expect(page.locator('main').getByText(/Switch region|리전 전환/)).not.toBeVisible()
-    await expect(page.locator('main').getByText(/US West \(us-west-2\)/)).not.toBeVisible()
-    // … and the cross-service fallback the reader CAN act on is no longer suppressed.
-    await expect(page.locator('main').getByText(/Suggested fallback|대체 서비스/)).toBeVisible({ timeout: 10000 })
   })
 
   test('affected service without region data does not show region line', async ({ page }) => {

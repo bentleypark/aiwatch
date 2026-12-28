@@ -32,10 +32,23 @@ export const SUBSTITUTES: Record<string, readonly SubstituteGroup[]> = {
       evidence: [{ url: 'https://docs.together.ai/docs/serverless-models', checked: '2026-10-22' }, { url: 'https://fireworks.ai/models/fireworks/kimi-k3', checked: '2026-10-22' }] },
     { use: 'another LLM API', label: 'LLM', ids: GENERAL_LLM },
   ],
+  lyceum: [
+    { use: 'open models on another host', label: 'Open models', ids: ['together', 'fireworks'],
+      evidence: [{ url: 'https://lyceum.technology/models/', checked: '2026-12-28' }, { url: 'https://docs.together.ai/docs/serverless/models', checked: '2026-12-28' }, { url: 'https://docs.fireworks.ai/serverless/pricing', checked: '2026-12-28' }] },
+  ],
   openrouter: [
+    { use: 'the same models through another router', label: 'LLM Router', ids: ['kilogateway'],
+      evidence: [{ url: 'https://kilo.ai/docs/gateway', checked: '2026-12-16' }] },
     { use: 'closed models at their provider', label: 'LLM', ids: GENERAL_LLM },
     { use: 'open models at a host', label: 'LLM Hosting', ids: OPEN_MODEL_HOSTS,
       evidence: [{ url: 'https://openrouter.ai/api/v1/providers', checked: '2026-09-15' }] },
+  ],
+  kilogateway: [
+    { use: 'the same models through another router', label: 'LLM Router', ids: ['openrouter'],
+      evidence: [{ url: 'https://openrouter.ai/docs/quickstart', checked: '2026-12-16' }] },
+    { use: 'closed models at their provider', label: 'LLM', ids: GENERAL_LLM },
+    { use: 'open models at a host', label: 'LLM Hosting', ids: OPEN_MODEL_HOSTS,
+      evidence: [{ url: 'https://ai-gateway.kilo.ai/api/v1/models', checked: '2026-12-16' }] },
   ],
 }
 

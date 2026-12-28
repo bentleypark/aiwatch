@@ -3,7 +3,7 @@
 // The fixtures run category order against start order, and include a pair that shares an incident id
 // outside any family (deepseek + deepseekapp) and a family pair with different ids (openai + chatgpt).
 import { describe, it, expect } from 'vitest'
-import { buildAffectedEntries, anchorIncidentOf, isEntryExpandable, issueSort, otherOpenIncidentsOf } from '../affectedServices'
+import { buildAffectedEntries, buildOpenIncidentEntries, entryFallbackGroups, anchorIncidentOf, hasPopoverApi, isEntryExpandable, issueSort, otherOpenIncidentsOf } from '../affectedServices'
 
 const H = 3_600_000
 const NOW = Date.parse('2026-11-11T12:00:00Z')
@@ -244,5 +244,93 @@ describe('otherOpenIncidentsOf (#1978)', () => {
     expect(otherOpenIncidentsOf(svc('a', 'A', 'degraded', [inc('only', ago(H))]))).toEqual([])
     expect(otherOpenIncidentsOf(svc('b', 'B', 'degraded', [inc('1', ago(H)), inc('2', ago(2 * H))], { incidentSourceStale: true }))).toEqual([])
     expect(otherOpenIncidentsOf(svc('c', 'C', 'degraded'))).toEqual([])
+  })
+})
+
+describe('hasPopoverApi (#2013)', () => {
+  const hide = () => {}
+  it.each([
+    ['a prototype with the popover property and hidePopover', { popover: null, hidePopover: hide }, true],
+    ['the popover property with no hidePopover (happy-dom shape)', { popover: null }, false],
+    ['hidePopover with no popover property', { hidePopover: hide }, false],
+    ['popover only inherited, not own', Object.create({ popover: null, hidePopover: hide }), false],
+    ['no prototype (server render)', undefined, false],
+  ])('%s → %s', (_label, proto, expected) => {
+    expect(hasPopoverApi(proto ?? null)).toBe(expected)
+  })
+})
+
+// #2184 — each Affected-now card recommends alternatives for its own members only.
+describe('#2209 — one incident is one entry', () => {
+  const start = ago(H)
+  const xaiInc = { ...inc('xai-evt:1', start, 'investigating', '[Grok API: Chat] Outage'), crossEventKey: 'xai:k' }
+  const pageInc = { ...inc('ps_1', start, 'monitoring', 'Outage'), crossEventKey: 'xai:k' }
+
+  it('joins cards that carry one event under different ids, showing the half still in progress', () => {
+    for (const order of [['xai', 'cursor'], ['cursor', 'xai']]) {
+      const byId = { xai: svc('xai', 'SpaceXSI API', 'degraded', [xaiInc]), cursor: svc('cursor', 'Grok Build', 'degraded', [pageInc]) }
+      const entries = buildAffectedEntries(order.map((id) => byId[id]))
+      expect(entries).toHaveLength(1)
+      expect(entries[0].members.map((m) => m.id).sort()).toEqual(['cursor', 'xai'])
+      expect(entries[0].incident).toBe(xaiInc)
+    }
+  })
+
+  it.each([['under another id', pageInc], ['under the same id', xaiInc]])('an operational card carrying the incident %s joins the affected entry, not the still-open list', (_, own) => {
+    const services = [svc('xai', 'SpaceXSI API', 'degraded', [xaiInc]), svc('cursor', 'Grok Build', 'operational', [own])]
+    expect(keysOf(buildAffectedEntries(services))).toEqual(['incident:xai-evt:1 [xai,cursor]'])
+    expect(buildAffectedEntries(services)[0].status).toBe('degraded')
+    expect(buildOpenIncidentEntries(services)).toEqual([])
+  })
+
+  it('an operational card with a different open incident stays in the still-open list', () => {
+    const services = [svc('xai', 'SpaceXSI API', 'degraded', [xaiInc]), svc('cursor', 'Grok Build', 'operational', [inc('other', start)])]
+    expect(keysOf(buildAffectedEntries(services))).toEqual(['incident:xai-evt:1 [xai]'])
+    expect(keysOf(buildOpenIncidentEntries(services))).toEqual(['incident:other [cursor]'])
+  })
+
+  it('a card whose status cannot be read does not join', () => {
+    const services = [svc('xai', 'SpaceXSI API', 'degraded', [xaiInc]), svc('cursor', 'Grok Build', 'unknown', [pageInc])]
+    expect(keysOf(buildAffectedEntries(services))).toEqual(['incident:xai-evt:1 [xai]'])
+  })
+
+  it('suggests no alternative for a joined operational card', () => {
+    const services = [svc('deepgram', 'Deepgram', 'degraded', [xaiInc]), svc('openai', 'OpenAI API', 'operational', [pageInc]), svc('cohere', 'Cohere API', 'operational'), svc('fishaudio', 'Fish Audio', 'operational')]
+    const [entry] = buildAffectedEntries(services)
+    expect(entry.members).toHaveLength(2)
+    expect(entryFallbackGroups(entry, services).flatMap((g) => g.items.map((f) => f.id))).toEqual(['fishaudio'])
+  })
+})
+
+describe('entryFallbackGroups', () => {
+  const pool = [
+    svc('cohere', 'Cohere API', 'operational'),
+    svc('fishaudio', 'Fish Audio', 'operational'),
+    svc('turbopuffer', 'turbopuffer', 'operational'),
+  ]
+  const idsOf = (groups) => groups.flatMap((g) => g.items.map((f) => f.id))
+  const entryOf = (...members) => ({ key: 'k', incident: null, status: 'degraded', members })
+
+  it('answers each entry with its own members\' alternatives, not another entry\'s', () => {
+    const openai = svc('openai', 'OpenAI API', 'degraded', [inc('o', ago(H))])
+    const deepgram = svc('deepgram', 'Deepgram', 'degraded', [inc('d', ago(H))])
+    const services = [openai, deepgram, ...pool]
+    expect(idsOf(entryFallbackGroups(entryOf(openai), services))).toEqual(['cohere'])
+    expect(idsOf(entryFallbackGroups(entryOf(deepgram), services))).toEqual(['fishaudio'])
+  })
+
+  it('covers every affected member of a shared-incident entry', () => {
+    const openai = svc('openai', 'OpenAI API', 'degraded', [inc('shared', ago(H))])
+    const deepgram = svc('deepgram', 'Deepgram', 'degraded', [inc('shared', ago(H))])
+    const ids = idsOf(entryFallbackGroups(entryOf(openai, deepgram), [openai, deepgram, ...pool]))
+    expect(ids).toContain('cohere')
+    expect(ids).toContain('fishaudio')
+  })
+
+  it('leaves out a member that has a region switch', () => {
+    const regional = svc('pinecone', 'Pinecone', 'degraded', [{ ...inc('p', ago(H), 'investigating', '[AWS][us-east-1] 5xx errors on read'), componentNames: ['AWS us-east-1'] }])
+    const global = svc('pinecone', 'Pinecone', 'degraded', [inc('p', ago(H), 'investigating', 'Elevated errors')])
+    expect(entryFallbackGroups(entryOf(regional), [regional, ...pool])).toEqual([])
+    expect(idsOf(entryFallbackGroups(entryOf(global), [global, ...pool]))).toEqual(['turbopuffer'])
   })
 })

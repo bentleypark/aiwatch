@@ -16,7 +16,7 @@ const PAGES = [
   { slug: 'chatgpt', title: 'Is ChatGPT Down?', displayName: 'ChatGPT' },
   { slug: 'gemini', title: 'Is Gemini Down?', displayName: 'Gemini' },
   { slug: 'github-copilot', title: 'Is GitHub Copilot Down?', displayName: 'GitHub Copilot' },
-  { slug: 'cursor', title: 'Is Cursor Down?', displayName: 'Cursor' },
+  { slug: 'cursor', title: 'Is Grok Build \\(Cursor\\) Down', displayName: 'Grok Build (Cursor)' },
   { slug: 'claude-ai', title: 'Is claude.ai Down?', displayName: 'claude.ai' },
   // Phase B — representative samples per category (#263)
   // Skip exhaustive 19-page coverage to keep CI fast; spot-check covers each parser/branch
@@ -25,7 +25,7 @@ const PAGES = [
   { slug: 'elevenlabs', title: 'Is ElevenLabs Down?', displayName: 'ElevenLabs' }, // estimate source, voice
   { slug: 'replicate', title: 'Is Replicate Down?', displayName: 'Replicate' },   // EXCLUDE_FALLBACK
   { slug: 'pinecone', title: 'Is Pinecone Down?', displayName: 'Pinecone' },      // top-ranked vector DB
-  { slug: 'character-ai', title: 'Is Character.AI Down?', displayName: 'Character.AI' }, // dashed slug, app category
+  { slug: 'deepseek-app', title: 'Is DeepSeek App Down?', displayName: 'DeepSeek App' }, // dashed slug, app category
   { slug: 'codex', title: 'Is Codex Down?', displayName: 'Codex' }, // coding agent, no umbrella component (#294)
 ]
 
@@ -75,29 +75,30 @@ test.describe('Is X Down? SSR pages', () => {
 
       test(`has AIWatch Data summary`, async ({ page: p }) => {
         await p.goto(`/is-${page.slug}-down`, { waitUntil: 'domcontentloaded' })
-        // Data summary should contain "Based on AIWatch data" or not exist (when service data unavailable)
         const body = await p.locator('body').textContent()
         if (body?.includes('AIWatch Data:')) {
-          expect(body).toMatch(/Based on AIWatch data from the last 30 days/)
-          // Should contain either incident count or "zero incidents"
-          expect(body).toMatch(/experienced \d+ incident|zero incidents/)
+          expect(body).toMatch(/AIWatch Data:[^<]*the last 30 days/i)
+          expect(body).toMatch(/\d+ incidents?\b|(no|zero) incidents/)
         }
       })
 
       test(`has CTA alert banner`, async ({ page: p }) => {
         await p.goto(`/is-${page.slug}-down`, { waitUntil: 'domcontentloaded' })
         await expect(p.locator('.cta')).toBeVisible()
-        // #1581: the PRIMARY CTA is Add to Slack, with the /feed copy kept as a fallback; RSS is the
-        // secondary button; the Discord double-opt-in stays a de-emphasized secondary text link
-        // (.cta-alt) that still carries the focus=alerts href.
-        await expect(p.locator('.cta a.btn-slack')).toBeVisible()
-        await expect(p.locator('.cta button.link-btn[data-slack]')).toBeVisible()
+        // #2129: the PRIMARY CTA is the Slack /feed copy button, RSS is the second button, and Add to
+        // Slack is a secondary text link; the Discord double-opt-in is a de-emphasized secondary
+        // text link (.cta-alt) that carries the focus=alerts href.
+        await expect(p.locator('.cta button.btn-slack[data-slack]')).toBeVisible()
+        await expect(p.locator('.cta .cta-alt a[data-ga="click_add_to_slack"]')).toBeVisible()
         await expect(p.locator('.cta button[data-rss]')).toBeVisible()
         await expect(p.locator('.cta a.btn-primary')).toHaveCount(0)
-        await expect(p.locator('.cta .cta-alt a')).toHaveAttribute('href', 'https://ai-watch.dev/#settings?focus=alerts')
+        await expect(p.locator('.cta .cta-alt a[data-ga="click_cta_alerts"]')).toHaveAttribute('href', 'https://ai-watch.dev/#settings?focus=alerts')
       })
 
-      test(`has GA4 tag`, async ({ page: p }) => {
+      test(`has GA4 tag once analytics consent is stored`, async ({ page: p }) => {
+        await p.addInitScript(() => {
+          try { localStorage.setItem('aiwatch-cookie-consent', 'granted') } catch {}
+        })
         await p.goto(`/is-${page.slug}-down`, { waitUntil: 'domcontentloaded' })
         const ga = p.locator('script[src*="googletagmanager.com/gtag/js"]')
         await expect(ga).toHaveAttribute('src', /G-D4ZWVHQ7JK/)
@@ -290,7 +291,7 @@ test.describe('Is X Down? SSR pages', () => {
   })
 
   test('hides "Uptime: N/A" when no uptime data is available', async ({ page }) => {
-    // Services like xai/perplexity/gemini/mistral/character-ai/etc. don't always have
+    // Services like xai/perplexity/gemini/mistral/etc. don't always have
     // uptime data. The header meta line must omit the Uptime segment entirely rather
     // than show "Uptime: N/A" (regression: previously hardcoded with N/A literal).
     // #654 — the "(30d)" window qualifier was dropped (the source window varies: official pages
@@ -345,17 +346,20 @@ test.describe('Is X Down? SSR pages', () => {
       if (aiIdx >= 0) expect(aiIdx).toBeGreaterThan(ctaIdx)
     })
 
-    test('primary CTA is Add to Slack; /feed copy and RSS secondary; Discord demoted to a text link (#547/#696/#1581)', async ({ page }) => {
+    test('primary CTA is the Slack /feed copy; RSS second; Add to Slack and Discord demoted to text links (#547/#696/#1581/#2129)', async ({ page }) => {
       await page.goto('/is-claude-api-down', { waitUntil: 'domcontentloaded' })
-      const primary = page.locator('.cta a.btn-slack')
-      await expect(primary).toBeVisible()
-      expect(await primary.getAttribute('href')).toBe('https://aiwatch-worker.p2c2kbf.workers.dev/api/slack/install?services=claude')
-      expect(await primary.getAttribute('data-ga')).toBe('click_add_to_slack')
       // #482: the /feed copy fires from the delegated [data-action] dispatcher (no inline onclick).
-      const feedCopy = page.locator('.cta button.link-btn[data-slack]')
+      const feedCopy = page.locator('.cta button.btn-slack[data-slack]')
       await expect(feedCopy).toBeVisible()
       expect(await feedCopy.getAttribute('data-action')).toBe('copy-slack')
       expect(await feedCopy.getAttribute('onclick')).toBeNull()
+      // It leads the button row: the first button is the Slack copy, the RSS copy follows.
+      expect(await page.locator('.cta .cta-buttons > :first-child').getAttribute('data-action')).toBe('copy-slack')
+      // Add to Slack is the secondary text link, not a button.
+      const install = page.locator('.cta .cta-alt a[data-ga="click_add_to_slack"]')
+      await expect(install).toBeVisible()
+      expect(await install.getAttribute('href')).toBe('https://aiwatch-worker.p2c2kbf.workers.dev/api/slack/install?services=claude')
+      expect(await install.getAttribute('class')).toBeNull()
       // RSS is the secondary button now (.btn, not .btn-primary).
       const rss = page.locator('.cta button[data-rss]')
       await expect(rss).toBeVisible()
@@ -382,9 +386,10 @@ test.describe('Is X Down? SSR pages', () => {
       const isOperationalCopy = /Get notified the next time .* goes down/i.test(ctaText || '')
       expect(isDownCopy || isOperationalCopy).toBe(true)
 
-      // #1581: the primary is Add to Slack (both states).
-      const btnText = (await page.locator('.cta a.btn-slack').textContent()) || ''
-      expect(btnText).toMatch(/Add to Slack/i)
+      // #2129: the primary is the Slack /feed copy (both states), with Add to Slack as a text link.
+      const btnText = (await page.locator('.cta button.btn-slack').textContent()) || ''
+      expect(btnText).toMatch(/Copy Slack \/feed command/i)
+      expect((await page.locator('.cta .cta-alt a[data-ga="click_add_to_slack"]').textContent()) || '').toMatch(/Add to Slack/i)
     })
   })
 
@@ -417,4 +422,70 @@ test.describe('Is X Down? SSR pages', () => {
       expect(res.status()).toBe(404)
     })
   })
+})
+
+// #2009 — the floating "Check connection" button. Where the browser puts the boxes decides the layout,
+// so this reads real rectangles instead of CSS text. The provider's answer is fulfilled by a route:
+// no network, and the same status every run.
+test.describe('Check connection button (#2009)', () => {
+  const PAGES = [
+    { path: '/is-openai-api-down', host: 'api.openai.com', surface: 'service' },
+    { path: '/is-openai-down', host: 'api.openai.com', surface: 'group' },
+  ]
+  const VIEWPORTS = [{ width: 1280, height: 800 }, { width: 375, height: 812 }]
+  const rect = (page, sel) => page.evaluate((s) => {
+    const r = document.querySelector(s).getBoundingClientRect()
+    return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, height: r.height }
+  }, sel)
+  const overlap = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+
+  for (const { path, host, surface } of PAGES) {
+    for (const vp of VIEWPORTS) {
+      test(`${path} at ${vp.width}px: above Report an issue, the answer card fits the screen and closes`, async ({ page }) => {
+        await page.setViewportSize(vp)
+        await page.addInitScript(() => { try { localStorage.setItem('aiwatch-cookie-consent', 'denied') } catch { /* storage blocked */ } })
+        await page.route(`https://${host}/**`, (route) => route.fulfill({ status: 401, headers: { 'access-control-allow-origin': '*' }, body: '' }))
+        await page.goto(path, { waitUntil: 'domcontentloaded' })
+
+        const pill = page.locator('.dc-pill')
+        await expect(pill).toContainText('Check connection')
+
+        // Before a click: only the pill is on screen, stacked directly above the report button.
+        await expect(page.locator('.dc-close')).toBeHidden()
+        await expect(page.locator('.dc-note')).toBeHidden()
+        expect((await rect(page, '.dc-card')).height).toBe(0)
+        const p0 = await rect(page, '.dc-pill')
+        const fab = await rect(page, '.report-fab')
+        expect(overlap(p0, fab)).toBe(false)
+        expect(p0.bottom).toBeLessThanOrEqual(fab.top)
+        expect(Math.abs(p0.right - fab.right)).toBeLessThanOrEqual(1)
+        expect(p0.left).toBeGreaterThanOrEqual(0)
+
+        // After a click: the card holds the answer and the note, inside the viewport, off both buttons.
+        // The finished check also posts to the consent-free counter; the fixture aborts that POST, so
+        // the request is read as it fails.
+        const counted = page.waitForEvent('requestfailed', (req) => req.url().endsWith('/api/device-check'))
+        await pill.click()
+        await expect(page.locator('[data-device-out]')).toContainText('HTTP 401')
+        const counter = await counted
+        expect(counter.failure()?.errorText).toBe('net::ERR_BLOCKED_BY_CLIENT.Inspector')
+        const posted = JSON.parse(counter.postData())
+        expect(posted).toMatchObject({ svc: 'openai', surface, outcome: 'ok' })
+        expect(typeof posted.active).toBe('boolean')
+        await expect(page.locator('.dc-note')).toContainText('not through AIWatch')
+        await expect(page.locator('.dc-close')).toBeVisible()
+        const card = await rect(page, '.dc-card')
+        expect(card.left).toBeGreaterThanOrEqual(0)
+        expect(card.right).toBeLessThanOrEqual(vp.width)
+        expect(overlap(card, await rect(page, '.dc-pill'))).toBe(false)
+        expect(overlap(card, await rect(page, '.report-fab'))).toBe(false)
+
+        // Closing empties the card and hands focus back to the pill.
+        await page.locator('.dc-close').click()
+        await expect.poll(async () => (await rect(page, '.dc-card')).height).toBe(0)
+        await expect(page.locator('.dc-close')).toBeHidden()
+        await expect(pill).toBeFocused()
+      })
+    }
+  }
 })

@@ -598,16 +598,8 @@ describe('region-switch hint (#422)', () => {
     expect(buildRegionHint(mistral)).toBeUndefined()
   })
 
-  it('buildRegionHint returns undefined for a region-AWARE but non-switchable service (#973)', () => {
-    // openai names regions in incident text but exposes no selectable region endpoint, so the
-    // Discord hint must stay silent — "📍 Try region: US West" was an unactionable instruction.
-    const openai = mockService({ id: 'openai', name: 'OpenAI API', status: 'degraded',
-      incidents: [inc({ id: 'o1', title: 'Elevated errors in us-east-1', status: 'investigating', startedAt: recentDate, impact: 'major' })] })
-    expect(buildRegionHint(openai)).toBeUndefined()
-  })
-
   it('buildRegionHint returns undefined for a global (non-region-specific) incident', () => {
-    // No region in title/components → every region marked down via fallback → allDown → no recommendation
+    // No region in title/components → regionStatusOf returns null → no recommendation
     const pinecone = mockService({ id: 'pinecone', name: 'Pinecone', status: 'down',
       incidents: [inc({ id: 'pc-global', title: 'Major outage', status: 'investigating', startedAt: recentDate, impact: 'critical' })] })
     expect(buildRegionHint(pinecone)).toBeUndefined()
@@ -677,33 +669,6 @@ describe('region-switch hint (#422)', () => {
     const globalAlert = buildIncidentAlerts([globalPinecone, turbopuffer], alertedMap(), NOW).find(a => a.key === 'alerted:new:pc-g')
     expect(globalAlert!.regionText).toBeUndefined()
     expect(globalAlert!.fallbackText).toContain('turbopuffer')
-  })
-
-  it('#973 keeps the cross-service fallback for a region-AWARE but non-switchable service', () => {
-    // The inverse of the case above, and the regression #973 fixed. OpenAI names us-east-1 in the
-    // incident, so the pre-#973 code offered "📍 Try region: US West (us-west-2)" — an endpoint the
-    // caller cannot select — AND suppressed the Claude fallback, which they CAN act on. Now the
-    // region hint is silent and the fallback survives.
-    const openai = mockService({ id: 'openai', name: 'OpenAI API', status: 'degraded', incidents: [
-      inc({ id: 'oai-r', title: 'Elevated errors', status: 'investigating', startedAt: recentDate, impact: 'major', componentNames: ['us-east-1'] }),
-    ] })
-    const claude = mockService({ id: 'claude', name: 'Claude API', provider: 'Anthropic', status: 'operational', aiwatchScore: 95 })
-    const alert = buildIncidentAlerts([openai, claude], alertedMap(), NOW).find(a => a.key === 'alerted:new:oai-r')
-    expect(alert).toBeDefined()
-    expect(alert!.regionText).toBeUndefined()
-    expect(alert!.fallbackText).toContain('Claude API')
-  })
-
-  it('#641 still shows the cross-service fallback for a GLOBAL (non-region) incident', () => {
-    // No region switch applies → the cross-service fallback is the only actionable alternative.
-    const openai = mockService({ id: 'openai', name: 'OpenAI API', status: 'down', incidents: [
-      inc({ id: 'oai-g', title: 'Major outage', status: 'investigating', startedAt: recentDate, impact: 'critical' }),
-    ] })
-    const claude = mockService({ id: 'claude', name: 'Claude API', provider: 'Anthropic', status: 'operational', aiwatchScore: 95 })
-    const alert = buildIncidentAlerts([openai, claude], alertedMap(), NOW).find(a => a.key === 'alerted:new:oai-g')
-    expect(alert).toBeDefined()
-    expect(alert!.regionText).toBeUndefined()        // global → no region hint
-    expect(alert!.fallbackText).toContain('Claude API') // fallback shown
   })
 
   it('mergeTogetherAlerts preserves regionText from the first merged alert', () => {
@@ -1737,39 +1702,19 @@ describe('short-incident hold (#792)', () => {
     })
   })
 
-  describe('Mistral opt-in (#929)', () => {
-    // status.mistral.ai (Instatus, Nuxt) auto-posts frequent short "○○ API Degraded" MEDIUM (→ minor)
-    // flaps that self-resolve in seconds/minutes and get pruned, so each fired a phantom "New Incident"
-    // alert (the 2026-07-03 AI Registry Prompts/Skills case). Mistral now opts into the #792 hold.
-    const mistralFlap = (overrides: Partial<Incident> = {}): Incident => inc({
-      id: 'mistral-reg-1',
-      title: 'AI Registry Prompts API Degraded',
+  describe('Mistral is not held (#2158)', () => {
+    const mistralMinor = inc({
+      id: 'c98f0978',
+      title: 'Increased network latency on models',
       status: 'investigating',
-      impact: 'minor', // Nuxt severity MEDIUM → mapInstatusImpact → 'minor'
+      impact: 'minor',
       startedAt: new Date(NOW - 60_000).toISOString(),
       timeline: [],
-      ...overrides,
     })
 
-    it('the real SERVICES config opts Mistral into holdShortIncidents', () => {
-      const s = SERVICES.find((x) => x.id === 'mistral')
-      expect(s, 'mistral missing from SERVICES').toBeDefined()
-      expect(s!.holdShortIncidents, 'mistral must opt into the #792/#929 short-incident hold').toBe(true)
-    })
-
-    it('holds a Registry-shaped minor flap on first sight, using the real config', () => {
+    it('alerts a minor Mistral incident on first sight, using the real config', () => {
       const cfg = SERVICES.find((x) => x.id === 'mistral')!
-      expect(shouldHoldNewIncident('mistral', cfg, mistralFlap(), firstSight)).toBe(true)
-    })
-
-    it('fires once the flap survives ~2 cycles (a genuine longer incident, e.g. the 120h Fine Tuning)', () => {
-      const cfg = SERVICES.find((x) => x.id === 'mistral')!
-      expect(shouldHoldNewIncident('mistral', cfg, mistralFlap(), confirmed)).toBe(false)
-    })
-
-    it('does NOT hold a `major` Mistral incident — a real broad outage alerts immediately', () => {
-      const cfg = SERVICES.find((x) => x.id === 'mistral')!
-      expect(shouldHoldNewIncident('mistral', cfg, mistralFlap({ impact: 'major' }), firstSight)).toBe(false)
+      expect(shouldHoldNewIncident('mistral', cfg, mistralMinor, firstSight)).toBe(false)
     })
   })
 
@@ -1780,7 +1725,7 @@ describe('short-incident hold (#792)', () => {
     // this coverage, flapSuppression would be silently inert for fireworks and every per-model blip
     // (observed live 2026-08-02: 18 incidents/7d, 8-41min each) would fire an unheld Discord New+Resolved pair —
     // exactly the phantom-alert failure #633/#835/#792 exist to prevent. fireworks now opts into
-    // holdShortIncidents instead (the mistral/langfuse mechanism), which holds on `impact` alone.
+    // holdShortIncidents instead (the langfuse mechanism), which holds on `impact` alone.
     const fireworksBlip = (overrides: Partial<Incident> = {}): Incident => inc({
       id: 'fireworks-blip-1',
       title: 'Service Degradation for one of our models on Serverless',

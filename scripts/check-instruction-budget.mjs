@@ -11,6 +11,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { isMain } from './is-main.mjs'
 
 const REPO_ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -114,8 +115,12 @@ export const ALWAYS_LOADED = ['CLAUDE.md', '.claude/hooks/workflow-gates.txt']
  *  Stop hook only checks the line exists.
  *  46_813 → 47_061 (#1974): the hook table gains a row for service-add-gate.mjs and the evidence-line row names
  *  its Step-0 clause.
- *  47_062 → 47_188 (#1991): the directory layout gains a line for the new module shared-upstream.ts. */
-export const BUDGET_CHARS = 47_195
+ *  47_062 → 47_188 (#1991): the directory layout gains a line for the new module shared-upstream.ts.
+ *  47_188 → 47_202 (#2026): the WAE instrumentation line names csp-violation.ts.
+ *  47_363 → 47_465 (#2102): the hook table gains a row for repro-run-reminder.mjs.
+ *  47_591 → 47_608 (#2224): the WAE instrumentation line names report-click.ts.
+ *  47_608 → 47_615 (#1979): the service list names Lyceum. */
+export const BUDGET_CHARS = 47_615
 
 /** A ratchet only ratchets if it is tight. Left with headroom it permits exactly the drift it exists
  *  to stop, so a REDUCTION that opens more than this much slack fails too, and the same PR lowers the
@@ -180,9 +185,6 @@ export function report({ total, budget, over, slack, status }, parts) {
   ].join('\n')
 }
 
-function isMain() {
-  try { return fileURLToPath(import.meta.url) === fs.realpathSync(process.argv[1] ?? '') } catch { return false }
-}
 /** `--root=` / `--budget=` let the tests drive THIS file — the one CI runs — over and under the cap
  *  without editing the repo's own CLAUDE.md. Unusable input throws rather than coercing. */
 export function parseArgs(argv) {
@@ -201,7 +203,7 @@ export function parseArgs(argv) {
   return opts
 }
 
-if (isMain()) {
+if (isMain(import.meta.url)) {
   let v, parts
   try {
     const { root, budget } = parseArgs(process.argv.slice(2))

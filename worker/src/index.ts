@@ -2,11 +2,11 @@
 // Fetches AI service status pages and returns normalized ServiceStatus[]
 // Uses KV cache to serve last-known-good data on fetch failures
 
-import { fetchAllServices, recordFeedDepthGaps, mistralFeedResolvedIds, fetchRosterAuditHtml, collectDetectablePages, CACHE_KEY, COMPONENT_ID_SERVICES, PARTIAL_COMPONENT_SERVICES, SERVICES, TRACKED_COMPONENT_IDS, rosterAuditPages, atlassianRosterAuditServices, uptimeScopeOf, type ServiceStatus } from './services'
+import { fetchAllServices, recordFeedDepthGaps, mistralFeedResolvedIds, fetchRosterAuditHtml, collectDetectablePages, CACHE_KEY, COMPONENT_ID_SERVICES, PARTIAL_COMPONENT_SERVICES, SERVICES, TRACKED_COMPONENT_IDS, rosterAuditPages, atlassianRosterAuditPages, uptimeScopeOf, hasSufficientCoverage, type ServiceStatus } from './services'
 import { statusVerdict, isAffectedStatus, isHealthyStatus, isUnreadableStatus, normalizeCachedServices } from './status-verdict'
 import { SUPPRESSIONS_KEY, normalizeSuppressionsCounted, classifyOperatorList, type OperatorListRead, mutateSuppressions, invalidateSuppressionCache, readSuppressionsFresh, isSuppressedByIdTitle, readSuppressionsFreshOrNull, readSuppressionsFreshResult, type SuppressionEntry } from './suppression'
 import { edgeFallbackLead } from './edge-fallback-text'
-import { OVERRIDES_KEY, normalizeOverridesCounted, mutateOverrides, readOverridesFresh, readOverridesFreshResult, applyDurationOverrides, noOverridesApplied, findOverrideId, type DurationOverride } from './overrides'
+import { OVERRIDES_KEY, normalizeOverridesCounted, parseOverrideStart, mutateOverrides, readOverridesFresh, readOverridesFreshResult, applyDurationOverrides, noOverridesApplied, findOverrideId, readOverrides, applyOverridesToServices, invalidateOverrideCache, type DurationOverride } from './overrides'
 import { calculateAIWatchScore, classifyProbe } from './score'
 import { serviceGroupOf } from './service-groups'
 import { createReadCensus, formatCensus } from './kv-read-census'
@@ -15,26 +15,28 @@ import { pageIncidents } from './incident-presence'
 import { markWithdrawalsAnnounced, markWithdrawalsClosedByResolved, readWithdrawalLog, withdrawalOutcome, withdrawalIdsFromAlertKeys, monthsBackFrom, type WithdrawalLogEntry, type WithdrawalOutcome } from './withdrawal-log'
 import type { AlertCandidate } from './alerts'
 import { fallbackEmbedSection } from './fallback'
-import { buildIncidentAlerts, buildWithdrawalAlerts, buildMaintenanceAlerts, sinkDeferrableAlerts, buildServiceAlerts, mergeTogetherAlerts, ALERTED_NEW_TTL_S, mergeXaiRegionalAlerts, detectServiceCountDrop, isFlapSuppressible, flapSuppressionKey, shouldHoldNewIncident, pendingNewKey, markerReadPlan, PENDING_NEW_TTL_S, buildTweetDrafts, appendTweetDraftSection, buildTweetSearches, buildTweetSearchUrl, buildReplyDraft, pushTargetFor, appendTweetSearchSection, buildRedditEngageTargets, appendRedditSection, buildBlueskyEngageTargets, appendBlueskySection, buildHnEngageTargets, appendHnSection, buildEngageReplyDrafts, defuseAutolinkDomain, parseAlertedRoster, sourceLivenessOf, decideSourceDeadAction, shouldSuppressSourceDeadAlert, pendingSourceDeadKey, PENDING_SOURCE_DEAD_TTL_S, buildSourceDeadEmbed } from './alerts'
-import { analyzeIncidentDetailed, analyzeIncidentWithBudget, analyzeWithSonnetDetailed, refreshOrReanalyze, analysisKey, buildAnalysisPrompt, findSimilarIncidents, formatAnalysisEmbedSection, parseAnalysis, putAnalysis, shouldSkipInitialAnalysis, recordUsage, recordEnrichCounts, parseUsage, summarizeAiUsageTrend, type AIAnalysisResult, type AnalysisAttempt, type AnalysisFailureKind } from './ai-analysis'
+import { buildIncidentAlerts, buildWithdrawalAlerts, buildMaintenanceAlerts, sinkDeferrableAlerts, buildServiceAlerts, mergeTogetherAlerts, ALERTED_NEW_TTL_S, mergeXaiRegionalAlerts, mergeCrossEventAlerts, detectServiceCountDrop, isFlapSuppressible, flapSuppressionKey, shouldHoldNewIncident, pendingNewKey, markerReadPlan, PENDING_NEW_TTL_S, buildTweetDrafts, appendTweetDraftSection, buildTweetSearches, buildTweetSearchUrl, buildReplyDraft, pushTargetFor, appendTweetSearchSection, buildRedditEngageTargets, appendRedditSection, buildBlueskyEngageTargets, appendBlueskySection, buildHnEngageTargets, appendHnSection, buildEngageReplyDrafts, defuseAutolinkDomain, parseAlertedRoster, sourceLivenessOf, decideSourceDeadAction, shouldSuppressSourceDeadAlert, pendingSourceDeadKey, PENDING_SOURCE_DEAD_TTL_S, buildSourceDeadEmbed } from './alerts'
+import { analyzeIncidentDetailed, analyzeIncidentWithBudget, copyPriorServiceAnalysis, analyzeWithSonnetDetailed, refreshOrReanalyze, analysisKey, buildAnalysisPrompt, findSimilarIncidents, formatAnalysisEmbedSection, parseAnalysis, putAnalysis, shouldSkipInitialAnalysis, recordUsage, recordEnrichCounts, parseUsage, summarizeAiUsageTrend, type AIAnalysisResult, type AnalysisAttempt, type AnalysisFailureKind } from './ai-analysis'
 import type { AnthropicOutcome } from './anthropic'
 import { kvPut, kvDel, detectComponentMismatches, detectPartialResolves, formatPartialResolveAlert, diffPageComponents, partitionFirstSeen, placeNewComponents, formatNewComponentAlert, isCacheStale, isAllowedAlertWebhook, countsAsUptimeOk, appendUtm, parseSnapshotWindow, HISTORY_RETENTION_DAYS, fetchWithTimeout, settleWithin, omitsTimeSeries, isResolvedWithoutEnd } from './utils'
-import { parseIncidentIoAllComponentUptimes } from './parsers/incident-io'
+import { parseIncidentIoAllComponentUptimes, publishesNoComponentUptimes } from './parsers/incident-io'
 import { rosterAgedInFindings, nextRosterFindingSeen, formatRosterAuditAlert } from './roster-audit'
 import { restoreArchivedCalendar, isArchiveRestoreEligible } from './uptime-archive'
 import { recordRestoreObservations, type RestoreObservation } from './uptime-archive-trace'
 import { readRecoveryBaselines, readRecoveryValue, rebuildRecoveryBaselines } from './recovery-baseline'
 import { readStatusAnalyses } from './analysis-reads'
-import { appendIncidentHistoryBatch, readIncidentHistory, predictedVsActualText, resolvedPredictionLine, summarizeAccuracy, type IncidentHistoryRecord, type AccuracyStats } from './incident-history'
+import { appendIncidentHistoryBatch, readIncidentHistory, readIncidentHistoryOrThrow, predictedVsActualText, resolvedPredictionLine, summarizeAccuracy, type IncidentHistoryRecord, type AccuracyStats } from './incident-history'
 import { markIncidentResolved, isMarkableOnStatusEdge, buildResolvedRecord } from './recovery-mark'
 import { buildPredictionSnapshot, summarizeSnapshotCoverage, type SnapshotCoverage } from './prediction-snapshot'
 import { checkPersistentFetchFailures } from './persistent-failure'
 import { recordDiscordSend } from './discord-send-log'
 import { checkUptimeLiveness } from './uptime-liveness'
 import { checkLateResolutions } from './late-resolution'
+import { runDurationAudit } from './duration-audit'
 import { runMistralPublicApiProbe } from './mistral-public-api'
-import { handleMistralEmail } from './mistral-email'
+import { handleMistralEmail, MISTRAL_WAKE_READ_KEY, mistralAlertsWithoutWake } from './mistral-email'
 import { recordCronHeartbeat, checkCronHeartbeat, createWatchdogThrottle, WATCHDOG_INTERVAL_MS } from './cron-heartbeat'
+import { withLocalOutboundMuted } from './local-outbound'
 import { parseDetectionEntry, resolveDetectionUpdate, serializeDetectionEntry, getDetectionTimestamp } from './detection'
 import { XREPLY_PATH, buildXReplyMarkMessage, handleXReplyMarkRequest, xReplyMarkTarget } from './x-reply-mark'
 import { appendAlertFeed, readAlertFeed, buildFeedEntry, kindFromKey, svcIdsForAlert, type AlertFeedEntry } from './alert-feed'
@@ -49,7 +51,7 @@ import { corsHeaders, matchOrigin } from './cors'
 import { buildSitemapFeed, isSitemapRequest } from './sitemap-feed'
 import { buildStatuslinePayload, isStatuslineRequest, isStatuslinePreset, renderStatuslineBrief, buildStatuslineDownResponse, buildStatuslinePresetResponse, STATUSLINE_BRIEF_UNKNOWN } from './statusline'
 import { buildExtClaudePayload, isExtClaudeRequest, EXT_CLAUDE_IDS } from './ext-claude'
-import { readLatestReportSummary, refreshLatestReportSummary, isReportPublished } from './latest-report'
+import { readLatestReportSummary, readReportNotice, refreshLatestReportSummary, isReportPublished } from './latest-report'
 import { writeLastGoodCopy } from './last-good-copy'
 import type { FeedTrafficCounts, StatuslineTrafficCounts } from './api-traffic'
 import { EXT_INDEX, PLUGIN_MONITOR_INDEX, PLUGIN_BRIEF_INDEX, recordCacheReadOutcome, recordV1Traffic, queryV1Traffic, recordFeedTraffic, queryFeedTraffic, readFeedPolls, readExtPolls, readPluginPolls, readStatuslinePolls, recordBadgeTraffic, queryBadgeTraffic, queryExtTraffic, queryStatuslineTraffic, queryPluginTraffic, countNewFeedItems, computeStatuslineDelta, serializeStatuslineSnapshot } from './api-traffic'
@@ -58,10 +60,10 @@ import { CACHE_TTL_SECONDS, CACHE_STALE_THRESHOLD_MS } from './cache-ttl'
 import { DEEPSEEK_FEED_KV_KEY, DEEPSEEK_FEED_TTL_S, type FlashdutyFeed, type StoredFlashdutyFeed } from './parsers/flashduty'
 import { MISTRAL_FEED_KV_KEY, MISTRAL_FEED_TTL_S, isStorableRootlyFeed, rootlyScoringImpact, type StoredRootlyFeed } from './parsers/rootly'
 import { atlassianRosterEntries } from './parsers/statuspage'
-import { parseMistralFeedObservation, recordMistralFeedObservation, observeMistralPageContract } from './mistral-feed-observation'
+import { parseMistralFeedObservation, recordMistralFeedObservation, observeMistralPageContract, observeMistralRejectedPushes } from './mistral-feed-observation'
 import { recordStatusFetchRun } from './status-fetch-run'
 import { isDue, REFRESH_COMPONENT_INTERVAL_MS, REFRESH_COUNTER_INTERVAL_MS, shouldRequestRefresh, shouldScheduleRun } from './status-refresh'
-import { maybeDispatchWorkflow, DEEPSEEK_DISPATCH_CONFIG, MISTRAL_DISPATCH_CONFIG } from './workflow-dispatch'
+import { maybeDispatchWorkflow, DEEPSEEK_DISPATCH_CONFIG } from './workflow-dispatch'
 import { isReportableService, hashIp, reportDateKey, reportCountKey, reportSeenKey, extReportCountKey, isExtReportSource, nextCount, REPORT_COUNT_TTL_SECONDS, REPORT_SEEN_TTL_SECONDS, REPORT_MAX_PER_HOUR, formatReportCountsSection, isValidCategory, sanitizeReportDescription, reportFeedKey, appendReportFeed, recentReportFeed, reportWindowFloor, REPORT_FEED_TTL_SECONDS, shouldSurfaceReports, type ReportFeedEntry } from './report'
 
 interface Env {
@@ -102,14 +104,15 @@ interface Env {
   // this. Set via `wrangler secret put DEEPSEEK_FEED_TOKEN` and the same value as a GH Action
   // secret. Absent secret → endpoint always 401.
   DEEPSEEK_FEED_TOKEN?: string
-  // #1381: Bearer token for POST /api/internal/mistral-feed — the Action that browser-renders
+  // #1381: Bearer token for POST /api/internal/mistral-feed — what `mistral-reader` and the
+  // `mistral-feed` Action push with after browser-rendering
   // status.mistral.ai (Rootly, behind a Cloudflare managed challenge no server-side fetch clears).
-  // Set via `wrangler secret put MISTRAL_FEED_TOKEN` and the same value as a GH Action secret.
+  // Set via `wrangler secret put MISTRAL_FEED_TOKEN`, and the same value on both pushers.
   MISTRAL_FEED_TOKEN?: string
   // #629/#1395: fine-grained GitHub PAT (actions: write on this repo) so the */5 cron can dispatch
-  // deepseek-feed AND mistral-feed itself rather than relying on GitHub's own `schedule` alone (see
+  // deepseek-feed itself rather than relying on GitHub's own `schedule` alone (see
   // workflow-dispatch.ts's header). Set via `wrangler secret put GH_DISPATCH_TOKEN`. Absent → the
-  // worker skips both dispatches.
+  // worker skips the dispatch.
   GH_DISPATCH_TOKEN?: string
   // #1510 Part B: verified Email Routing destination the email() handler forwards every mail to. Set
   // via `wrangler secret put MISTRAL_EMAIL_FORWARD_TO`. Absent → mail is not forwarded.
@@ -458,7 +461,10 @@ export async function runStatusRefresh(env: Env, writeCounters: boolean, detectC
 /** #1910 — singleton Durable Object. A cached read asks it for a run; its alarm runs one at a time, with no
  *  client attached, so a slow run is not cancelled the way a request's `waitUntil` is after 30 s. */
 export class StatusRefresher {
-  constructor(private readonly state: DurableObjectState, private readonly env: Env) {}
+  private readonly env: Env
+  constructor(private readonly state: DurableObjectState, env: Env) {
+    this.env = withLocalOutboundMuted(env)
+  }
 
   async fetch(): Promise<Response> {
     const storage = this.state.storage
@@ -592,7 +598,20 @@ export function scoreFor(svc: ServiceStatus, summaries: Map<string, ProbeSummary
 
 // The Score fields a fallback candidate carries; `orderForFallback` reads scoreBreakdown/scoreMetrics (#1682).
 export function withScore<T extends ServiceStatus>(svc: T, s: ReturnType<typeof scoreFor>) {
-  return { ...svc, aiwatchScore: s.score, scoreGrade: s.grade, scoreConfidence: s.confidence, scoreBreakdown: s.breakdown, scoreMetrics: s.metrics }
+  return { ...svc, ...scoreFields(svc, s) }
+}
+
+// #2061 — the published Score fields. A service under the 30-day coverage gate (#802) carries no number
+// or grade, like a low-confidence one (#713); the breakdown and confidence stay.
+export function scoreFields(svc: { coverageDays?: number }, s: ReturnType<typeof scoreFor>) {
+  const withheld = !hasSufficientCoverage(svc)
+  return {
+    aiwatchScore: withheld ? null : s.score,
+    scoreGrade: withheld ? null : s.grade,
+    scoreConfidence: s.confidence,
+    scoreBreakdown: s.breakdown,
+    scoreMetrics: s.metrics,
+  }
 }
 
 const ROOTLY_SERVICE_IDS = new Set(SERVICES.filter((s) => s.rootlyFeed).map((s) => s.id))
@@ -673,7 +692,7 @@ export async function writeProbeSnapshot(kv: KVNamespace, analytics: AnalyticsEn
 
 // `upstreamFeeds` is OPTIONAL on read while REQUIRED on write (#1072) — deliberately asymmetric, and
 // the asymmetry is not laziness. A snapshot written by the currently-deployed worker predates this
-// key, and the worker deploy is manual + batched (CLAUDE.md), so for hours after merge every read hits
+// key, and the worker deploys separately from its readers (#2107), so after a merge a read can hit
 // a feed-less snapshot. Modelling it as required would be a type that lies about the bytes in KV.
 // Absence means "no feeds known" → the link stays quiet, which is the correct fail-closed answer.
 // #1227 — the reader is where "we have no usable snapshot" is decided, ONCE, for all ~11 callers.
@@ -703,6 +722,7 @@ async function cacheRead(
     recordCacheReadOutcome(analytics, 'no-binding')
     return null
   }
+  const overridesRead = readOverrides(kv)
   let raw: string | null
   try {
     raw = await kv.get(CACHE_KEY)
@@ -749,7 +769,7 @@ async function cacheRead(
   // daily summary) now reads `degraded` as a real outage. Without this, the rollout window republishes
   // the exact defect this change removes. A no-op on any payload the current worker wrote.
   const normalized = snapshot as { services: ServiceStatus[]; upstreamFeeds?: UpstreamCandidate[]; cachedAt: string }
-  return { ...normalized, services: normalizeCachedServices(normalized.services) }
+  return { ...normalized, services: applyOverridesToServices(normalizeCachedServices(normalized.services), await overridesRead) }
 }
 
 // Read uptime history for last N days (includes today's live counter + archived days)
@@ -1494,9 +1514,9 @@ async function cronAlertCheck(env: Env, scheduledTimeMs: number = Date.now()): P
     }
   }
 
-  // Merge concurrent Together AI model-level (#283) + xAI per-region (#686) alerts into single grouped
-  // alerts. Disjoint services, so order is irrelevant; both set `_mergedKeys` for the roster write below.
-  const merged = mergeXaiRegionalAlerts(mergeTogetherAlerts(toSend))
+  // Merge concurrent Together AI model-level (#283), xAI per-region (#686) and cross-page same-event (#2209)
+  // alerts into single grouped alerts. All set `_mergedKeys` for the roster write below.
+  const merged = mergeCrossEventAlerts(mergeXaiRegionalAlerts(mergeTogetherAlerts(toSend)), scored)
   const mergedToSend = sinkDeferrableAlerts(merged)
 
   // Send + mark as alerted
@@ -1524,15 +1544,12 @@ async function cronAlertCheck(env: Env, scheduledTimeMs: number = Date.now()): P
     const kvValue = isStatusAlert ? new Date().toISOString() : '1'
     // Write dedup keys for all merged alerts (Together AI grouping)
     const keysToWrite = alert._mergedKeys ?? [alert.key]
-    // The new-incident AI section: an existing (non-empty) KV analysis first, else one inline call.
-    // When neither yields one, the alert ships without it and is edited later (#1152).
     // The operator embed AND the per-user relay share this single analysisSection.
     let analysisSection = ''
     let enrichTarget: { svcId: string; incId: string } | null = null
     if (alert.key.startsWith('alerted:new:')) {
       const incId = alert.key.replace('alerted:new:', '')
-      // #545: scope AI analysis to the service this alert actually represents (alert.svcIds[0]) — for a
-      // late joiner that's the newly-affected service (e.g. ChatGPT), not the incident's first service.
+      // #545: the service this alert actually represents (alert.svcIds[0]).
       const primaryId = alert.svcIds?.[0]
       const svc = (primaryId && scored.find(s => s.id === primaryId))
         || scored.find(s => (s.incidents ?? []).some(i => i.id === incId))
@@ -1547,6 +1564,7 @@ async function cronAlertCheck(env: Env, scheduledTimeMs: number = Date.now()): P
             if (p && typeof p.summary === 'string' && p.summary.length > 0) existing = p
           } catch { existing = null }
         }
+        if (!existing && alert.priorSvcIds?.length) existing = await copyPriorServiceAnalysis(env.STATUS_CACHE, svc.id, inc.id, alert.priorSvcIds)
         // #1697 — this service's past recovery times, shown under the estimate.
         const baseline = (await readRecoveryBaselines(env.STATUS_CACHE))[svc.id]
         if (existing) {
@@ -1611,7 +1629,7 @@ async function cronAlertCheck(env: Env, scheduledTimeMs: number = Date.now()): P
       await Promise.all(keysToWrite.map(async k => {
         const incId = k.slice('alerted:new:'.length)
         const roster = alertedNewMap.get(incId) ?? new Set<string>()
-        for (const id of newSvcIds) roster.add(id)
+        for (const id of alert._eventRosters?.[k] ?? newSvcIds) roster.add(id)
         const ok = await kvPut(env.STATUS_CACHE, k, JSON.stringify([...roster]), { expirationTtl: 604800 })
         if (!ok) console.error('[cron] #545 alerted:new roster write FAILED — incident will re-alert next cycle:', k)
         // #750 — stamp the incident's first-detected time ONCE (get-or-set; first write wins so the
@@ -1767,6 +1785,7 @@ async function cronAlertCheck(env: Env, scheduledTimeMs: number = Date.now()): P
     // Build sectioned description: incident → AI analysis → (recovery prediction) → fallback → link
     const parts = [alert.description]
     if (alert.impactText) parts.push(alert.impactText)
+    if (alert.joinText) parts.push(alert.joinText)
     const aiAt = parts.join('\n').length
     if (analysisSection) parts.push(analysisSection)
     if (recoverySection) parts.push(recoverySection) // #827 F4 status-edge recovery + #846 alerted:res: prediction
@@ -1965,6 +1984,18 @@ async function cronAlertCheck(env: Env, scheduledTimeMs: number = Date.now()): P
       console.error('[cron] push alert failed (Discord alert sent):', alert.key, err instanceof Error ? err.message : err)
     }
   }
+  // #2158
+  if (env.DISCORD_WEBHOOK_URL && sent.some((a) => (a.svcIds ?? []).includes('mistral'))) {
+    const wakeReadAt = await env.STATUS_CACHE.get(MISTRAL_WAKE_READ_KEY).catch(() => undefined)
+    const missed = mistralAlertsWithoutWake(sent, wakeReadAt, Date.now())
+    if (missed.length > 0) {
+      await sendDiscordAlert(env.DISCORD_WEBHOOK_URL, {
+        title: '⚠️ Mistral mail wake missed',
+        description: `Mistral incidents alerted with no mail-woken read recorded in the hour before.\n\nWhere to look: \`aiwatch-worker\`'s \`email\` events in Workers Logs, and the \`mistral-reader\` Worker's logs.\n\nIncidents: \`${missed.join('`, `')}\``,
+        color: 0xFFA500,
+      })
+    }
+  }
   // #475 — single read-modify-write after the send loop (alerts are infrequent; negligible KV budget).
   // Best-effort (must not affect the operator sends above), but a failure means EVERY per-user webhook
   // misses this cycle's alerts — log loudly so a whole-cohort relay miss is diagnosable, not buried.
@@ -2123,11 +2154,7 @@ async function cronAlertCheck(env: Env, scheduledTimeMs: number = Date.now()): P
   }
 
   // Refresh TTL on existing AI analyses / re-analyze missing ones (max 2 per cron)
-  // A service whose only open incidents are `monitoring` is skipped here: no TTL refresh, no first analysis.
-  const activeServices = scored.filter(s =>
-    (s.incidents ?? []).some(i => i.status !== 'resolved' && i.status !== 'monitoring')
-  )
-  await refreshOrReanalyze(activeServices, env.STATUS_CACHE, env.ANTHROPIC_API_KEY, analyzeIncidentDetailed, 2, Date.now(), env.AI, heldNewIncIds)
+  await refreshOrReanalyze(scored, env.STATUS_CACHE, env.ANTHROPIC_API_KEY, analyzeIncidentDetailed, 2, Date.now(), env.AI, heldNewIncIds)
 
   // #1152 — edit the AI section into operator alerts that went out without it.
   const enrichCounts = await runEnrichment(
@@ -2240,22 +2267,26 @@ import { generateOgSvg } from './og'
 import { detectRedditPosts, isRedditScanTick, formatRedditAlert, formatCompetitiveAlert, formatSecurityAlert as formatRedditSecurityAlert, promoteReason, promoteStatusGate, promoteJoinReading, promoteIncidentWindows, matchPromoteIncident, gatePromotes, buildPromoteRecord, PROMOTE_RECORD_TTL_SEC, readRedditSourceDead, type PromoteJoinReading, type PromoteIncidentWindow } from './reddit'
 import { detectSecurityAlerts, fetchOSVAlerts, formatSecurityDigest, securityDetectedKey, incrementSecurityCount, appendSecurityMonthly, readRecentSecurityAlerts, planOsvTimelineCycle } from './security-monitor'
 import { detectNewRepos, formatGitHubAlert } from './competitive'
-import { buildDailySummary, isInSummaryWindow, readWithheldMonitoring } from './daily-summary'
+import { buildDailySummaryGroups, isInSummaryWindow, packDailyReport, readWithheldMonitoring } from './daily-summary'
 import { parseFailKey, parseParseFailDay, reasonsFor } from './parse-failure-log'
 import { collectChangelogs, readStaleSourcesCounted } from './changelog'
 import { runProviderChanges } from './provider-changes'
-import { getBriefingWindow, previousWindowDates, buildIncidentSummary, buildStabilityChanges, liveStabilityUptime, accumulatePrevWeekCounters, type HistoryUptimeRow, buildWeeklyBriefing, buildSecuritySummary, parseMonthlyIncidents, filterChangelogToWeek, weekDateStrings, parseStrategyBrief } from './weekly-briefing'
+import { getBriefingWindow, previousWindowDates, buildIncidentSummary, buildStabilityChanges, liveStabilityUptime, accumulatePrevWeekCounters, type HistoryUptimeRow, buildWeeklyBriefing, buildSecuritySummary, parseMonthlyIncidents, filterChangelogToWeek, weekDateStrings, parseStrategyBrief, mergeProbeDaily, weeklyDegradation, summarizeWeeklyVitals } from './weekly-briefing'
 import { searchBadgeEmbeds, diffBadgeRepoDiscovery, parseBadgeReposSeen, type BadgeRepoDiscoveryDiff } from './badge-repo-discovery'
-import { parseVitals, writeVitalsToKV, readVitalsSummary, archiveVitals } from './vitals'
+import { parseVitals, writeVitalsToKV, archiveVitals, vitalsHistoryRow, type VitalsHistoryRow } from './vitals'
 import { parseReferralBody, recordReferral, type ReferralCounts } from './referral'
-import { buildGrowthDailyRow, recordGrowthDaily, countIncidentsInWindow, fillOutageWindows, nominalWindowEnd, previousPeriod, periodsCoveringWindow, type GrowthDailyRow } from './growth-series'
+import { buildGrowthDailyRow, recordGrowthDaily, growthSeriesKey, parseGrowthSeries, preserveMeasured, priorWeekRows, countIncidentsInWindow, fillOutageWindows, nominalWindowEnd, previousPeriod, periodsCoveringWindow, type GrowthDailyRow } from './growth-series'
 import { parsePageviewBody, recordOutageView, queryOutageAudience, classifyAgent, type AudienceCounts } from './outage-audience'
 import { parseHistoryClickBody, recordHistoryClick, queryHistoryClicks } from './history-click'
+import { parseDeviceCheckBody, recordDeviceCheck, queryDeviceChecks } from './device-check-click'
+import { parseSlackCtaBody, recordSlackCtaClick, querySlackCtaClicks } from './slack-cta-click'
+import { parseReportClickBody, recordReportClick, queryReportClicks } from './report-click'
+import { parseCspViolationBody, recordCspViolation, queryCspViolations } from './csp-violation'
 import { recordDrop, queryDrops } from './drop-log'
-import { archiveProbeDaily, cacheProbeSummaries, getCachedProbeSummaries, type ProbeDailyData } from './probe-archival'
+import { archiveProbeDaily, cacheProbeSummaries, getCachedProbeSummaries, probeDailyForDate, type ProbeDailyData } from './probe-archival'
 import { recordDegradation } from './degradation-count'
 import type { ProbeSummary, Incident } from './types'
-import { buildMonthlyArchive, expiredDaysInMonth, MONTH_NOT_ENDED, archiveContentCensus, censusRegressions, mergeRebuiltArchive, attachMonthlyNarrative, type CarriedFieldGroup, type ArchiveCensus, type MonthlyArchive, isInMonthlyArchiveWindow, accumulateIncidentsOnlyIfChanged, accumulateCurrentAndPreviousMonth, previousMonthArchivePending, buildPartialIncidentArchive, filterSuppressedFromMonthly, archiveReadyEmbedFromRaw, shortArchiveOf, type ArchiveHealth, archiveNotifiedKey, toArchiveScoreInput, type ArchiveScoreInput, type ScoreGrade, type MonthlyIncidents, readGuardSkipCount, readGuard3Holds, officialUptimeSnapshot } from './monthly-archive'
+import { buildMonthlyArchive, expiredDaysInMonth, MONTH_NOT_ENDED, archiveContentCensus, censusRegressions, mergeRebuiltArchive, attachMonthlyNarrative, type CarriedFieldGroup, type ArchiveCensus, type MonthlyArchive, isInMonthlyArchiveWindow, accumulateIncidentsOnlyIfChanged, accumulateCurrentAndPreviousMonth, previousMonthArchivePending, buildPartialIncidentArchive, filterSuppressedFromMonthly, archiveReadyEmbedFromRaw, shortArchiveOf, type ArchiveHealth, archiveNotifiedKey, toArchiveScoreInput, type ArchiveScoreInput, type ScoreGrade, type MonthlyIncidents, readGuardSkipCount, readGuard3Holds, officialUptimeSnapshot, normalizeDegradationMonthly } from './monthly-archive'
 import { startStageWatchdog, type StageWatchdog } from './stage-watchdog'
 import { recordStageStall, stageStallContext } from './stage-stall-log'
 import { parseStatusView, buildStatusView, type LeanStatusPayload } from './status-view'
@@ -2459,7 +2490,7 @@ async function handleAdminAnalyze(request: Request, env: Env, cors: Record<strin
 
   if (sticky) analysis.sticky = true
 
-  // Bump ai:usage:{date} so the Daily Summary attributes the manual call. Routed through the
+  // Bump ai:usage:{date} so the manual call counts in the day's usage. Routed through the
   // shared `recordUsage`/`applyAttempt` (#955) so the manual path books attempt counts too and
   // cannot drift from the cron's ledger. Bookkeeping — never fails the request.
   //
@@ -2587,7 +2618,8 @@ export async function handleDeepseekFeed(request: Request, env: Env, cors: Recor
 // challenge. Unlike DeepSeek's TLS-fingerprint wall (#618), a headless browser does not clear it
 // either — only a headed one, which on a runner means xvfb, has ever gotten past. #1510 — headed does
 // not reliably SOLVE a served challenge; most passes are simply not challenged in the first place. So
-// a scheduled Action reads the page and POSTs what it saw; we cache it and `fetchService('mistral')`
+// the `mistral-reader` Worker (or a manual `mistral-feed` Action run) reads the page and POSTs what
+// it saw; we cache it and `fetchService('mistral')`
 // normalizes at READ time via
 // parsers/rootly.ts, so a malformed push cannot corrupt the served status mid-write.
 //
@@ -2655,7 +2687,16 @@ export async function handleMistralFeedObservation(request: Request, env: Env, c
       color: 0xFFA500,
     })
   })
-  return json(200, { ok: true, coverage: observation.coverage, delivery: observation.delivery, contract })
+  // #2014
+  const rejected = await observeMistralRejectedPushes(env.STATUS_CACHE, observation, async () => {
+    if (!env.DISCORD_WEBHOOK_URL) return false
+    return sendDiscordAlert(env.DISCORD_WEBHOOK_URL, {
+      title: '⚠️ Mistral feed pushes are being refused',
+      description: 'Two Mistral scraper runs read status.mistral.ai but the Worker did not accept their push, with no accepted push between them.\n\nSee the scraper log, e.g. `[scrape] unmapped component icon on <component>: <class>` (#1751).',
+      color: 0xFFA500,
+    })
+  })
+  return json(200, { ok: true, coverage: observation.coverage, delivery: observation.delivery, contract, rejected })
 }
 
 // ── POST /api/admin/rebuild-archive ─────────────────────────────
@@ -2762,10 +2803,10 @@ async function handleAdminRebuildArchive(request: Request, env: Env, cors: Recor
     })
   }
 
-  // Compute scoreData via the same path the (fixed) cron now uses.
-  let scoreData: ArchiveScoreInput[] = []
+  // Compute the score inputs via the same path the (fixed) cron now uses.
+  let scoreWith: (list: DurationOverride[]) => ArchiveScoreInput[] = () => []
   // service id → display name, for the AI narrative prompt (#426). Populated
-  // from the same services:latest read as scoreData.
+  // from the same services:latest read as scoreWith.
   const serviceNames: Record<string, string> = {}
   // #1260 — a fault here is not "no cache": with empty scoreData the rebuild writes a null score for
   // every service, which is the corruption operators invoke this endpoint to REPAIR. The relative
@@ -2787,7 +2828,7 @@ async function handleAdminRebuildArchive(request: Request, env: Env, cors: Recor
       const p = JSON.parse(cachedRaw)
       const services: ServiceStatus[] = Array.isArray(p) ? p : (p.services ?? [])
       const probeSummaries = await readProbeSummaries(env.STATUS_CACHE, 'admin/rebuild-archive')
-      scoreData = services.map((s) => toArchiveScoreInput(s, scoreFor(s, probeSummaries)))
+      scoreWith = (list) => applyOverridesToServices(services, list).map((s) => toArchiveScoreInput(s, scoreFor(s, probeSummaries)))
       for (const s of services) serviceNames[s.id] = s.name
     } catch (parseErr) {
       // Same key, same policy as the read above (#1260): continuing here writes a null score for
@@ -2840,6 +2881,7 @@ async function handleAdminRebuildArchive(request: Request, env: Env, cors: Recor
       : json(503, { ok: false, error: 'could not read the duration-override list', retryable: true })
   }
   const overrides = overrideRead.list
+  const scoreData = scoreWith(overrides)
 
   let overrideMatches = noOverridesApplied(overrides)
   let archive: MonthlyArchive
@@ -2941,8 +2983,9 @@ async function handleAdminRebuildArchive(request: Request, env: Env, cors: Recor
     period: archive.period,
     services: Object.keys(archive.services).length,
     daysCollected: archive.daysCollected,
+    ...(archive.daysCollected === 0 ? { emptyBuild: true } : {}),
     servicesWithScore: Object.values(archive.services).filter((s) => s.score != null).length,
-    overrides: { applied: overrideMatches.matched.length, notInThisMonth: overrideMatches.unmatched.length, appliedIds: overrideMatches.matched },
+    overrides: { applied: overrideMatches.matched.length, notInThisMonth: overrideMatches.unmatched.length, appliedIds: overrideMatches.matched, startNotAppliedIds: overrideMatches.startNotApplied },
   })
 }
 
@@ -3033,13 +3076,13 @@ async function handleAdminSuppress(request: Request, env: Env, cors: Record<stri
 
 // ── #1019: GET/POST /api/admin/duration-override ──────────────────
 // Operator-managed incident duration-override list (see overrides.ts). GET returns the current list;
-// POST { action:'add'|'remove', id, durationMin?, reason? } mutates it. Auth via X-Admin-Key (same
-// ADMIN_API_KEY). Pure add/remove logic lives in mutateOverrides; no cache to invalidate (the apply
-// sites read fresh). Corrects a paperwork-inflated duration WITHOUT hiding the incident.
+// POST { action:'add'|'remove', id, durationMin?, startedAt?, reason? } mutates it. Auth via X-Admin-Key (same
+// ADMIN_API_KEY). Pure add/remove logic lives in mutateOverrides. Corrects a paperwork-inflated duration WITHOUT hiding the incident.
 interface AdminOverrideRequest {
   action?: unknown
   id?: unknown
   durationMin?: unknown
+  startedAt?: unknown
   reason?: unknown
 }
 
@@ -3067,10 +3110,14 @@ async function handleAdminOverride(request: Request, env: Env, cors: Record<stri
   let body: AdminOverrideRequest
   try { body = await request.json() } catch { return json(400, { ok: false, error: 'invalid JSON body' }) }
 
+  if (body.action === 'add' && body.startedAt !== undefined && !parseOverrideStart(body.startedAt)) {
+    return json(400, { ok: false, error: 'startedAt must be an ISO date-time with a zone' })
+  }
   const result = mutateOverrides(current, {
     action: body.action === 'remove' ? 'remove' : body.action === 'add' ? 'add' : ('' as 'add'),
     id: typeof body.id === 'string' ? body.id : undefined,
     durationMin: typeof body.durationMin === 'number' ? body.durationMin : undefined,
+    startedAt: typeof body.startedAt === 'string' ? body.startedAt : undefined,
     reason: typeof body.reason === 'string' ? body.reason : undefined,
     by: 'admin',
     createdAt: new Date().toISOString(),
@@ -3080,17 +3127,18 @@ async function handleAdminOverride(request: Request, env: Env, cors: Record<stri
   if (result.changed) {
     try {
       await env.STATUS_CACHE.put(OVERRIDES_KEY, JSON.stringify(result.list))
+      invalidateOverrideCache()
     } catch (err) {
       console.error('[admin/duration-override] KV write failed:', err instanceof Error ? err.message : err)
       return json(502, { ok: false, error: 'failed to write override list' })
     }
   }
-  const lookup = body.action === 'add' && typeof body.id === 'string' ? await findOverrideId(env.STATUS_CACHE, body.id) : undefined
+  const lookup = body.action === 'add' && typeof body.id === 'string' ? await findOverrideId(env.STATUS_CACHE, body.id, new Date(), parseOverrideStart(body.startedAt) ?? undefined) : undefined
   return json(200, {
     ok: true,
     changed: result.changed,
     overrides: result.list,
-    ...(lookup !== undefined ? { match: lookup === null ? { matched: null } : { matched: lookup.months.length > 0, months: lookup.months, searched: lookup.searched } } : {}),
+    ...(lookup !== undefined ? { match: lookup === null ? { matched: null } : { matched: lookup.months.length > 0, months: lookup.months, searched: lookup.searched, ...(lookup.startApplied !== undefined ? { startApplied: lookup.startApplied } : {}) } } : {}),
   })
 }
 
@@ -3246,6 +3294,7 @@ export async function buildCachedStatusPayload(
   const reportFeedRead = track('report-feed', buildReportFeedMap(env.STATUS_CACHE!, cached.services))
   const probeSummariesRead = track('probe-summaries', readProbeSummaries(env.STATUS_CACHE, 'status-cached'))
   const recoveryBaselineRead = track('recovery-baseline', readRecoveryValue(env.STATUS_CACHE!))
+  const latestReportRead = track('latest-report', readReportNotice(env.STATUS_CACHE!))
 
   const probeRaw = await seriesRead
   await analysesRead
@@ -3254,6 +3303,7 @@ export async function buildCachedStatusPayload(
   const reportFeed = await reportFeedRead
   const cachedProbeSummaries = await probeSummariesRead
   const { baselines: recoveryBaseline, estimateAccuracy } = await recoveryBaselineRead
+  const latestReport = await latestReportRead
   if (probeRaw) {
     try { probe24h = JSON.parse(probeRaw).snapshots ?? [] } catch (err) { console.warn('[kv] cached probe24h parse failed:', err instanceof Error ? err.message : err) }
   }
@@ -3261,7 +3311,7 @@ export async function buildCachedStatusPayload(
   // Calculate scores for cached services (same as /api/status)
   const scoredCached = cached.services.map((svc) => {
     const s = scoreFor(svc, cachedProbeSummaries)
-    return { ...svc, aiwatchScore: s.score, scoreGrade: s.grade, scoreConfidence: s.confidence, scoreBreakdown: s.breakdown, scoreMetrics: s.metrics, ...(PROBE_INHERIT[svc.id] ? { probeInheritedFrom: PROBE_INHERIT[svc.id] } : {}) }
+    return { ...svc, ...scoreFields(svc, s), ...(PROBE_INHERIT[svc.id] ? { probeInheritedFrom: PROBE_INHERIT[svc.id] } : {}) }
   })
 
   // #574 — supply-chain banner (AWS region degraded + dependent AI service also degraded).
@@ -3272,7 +3322,7 @@ export async function buildCachedStatusPayload(
   // Emitted UNCONDITIONALLY (an empty array when the gate stays quiet), unlike the
   // alertFeed/reportFeed/supplyChainBanner neighbours below which omit their key. Deliberate:
   // this gate fires only during a live cross-provider outage — a handful of times a year — and
-  // the worker deploy is manual + batched, so with a conditional key `upstreamLinks ===
+  // the worker deploys separately from Vercel, so with a conditional key `upstreamLinks ===
   // undefined` would mean EITHER "no #1053 worker deployed" OR "deployed and correctly quiet",
   // with no observable separating them, ever. The feature could be dead on arrival for weeks
   // with zero signal (#1032's stale-branch deploy is a live way for that to happen). Presence of
@@ -3296,6 +3346,7 @@ export async function buildCachedStatusPayload(
     ...(supplyChainBanner ? { supplyChainBanner } : {}),
     ...(Object.keys(recoveryBaseline).length > 0 ? { recoveryBaseline } : {}),
     ...(estimateAccuracy ? { estimateAccuracy } : {}),
+    ...(latestReport ? { latestReport } : {}),
     upstreamLinks,
   }
   return payload
@@ -3320,7 +3371,7 @@ const workerExport = {
     // `ai-analysis.ts` uses), i.e. the instrument breaking the thing it measures, invisibly.
     const kvCensus = createReadCensus()
     const censusedKv = rawEnv.STATUS_CACHE ? kvCensus.wrapKv(rawEnv.STATUS_CACHE) : undefined
-    const env: Env = new Proxy(rawEnv, {
+    const env: Env = new Proxy(withLocalOutboundMuted(rawEnv), {
       get: (target, prop) => (prop === 'STATUS_CACHE' && censusedKv) ? censusedKv : Reflect.get(target, prop),
     })
     discordSendLogKv = env.STATUS_CACHE
@@ -3345,12 +3396,6 @@ const workerExport = {
           console.warn('[cron] deepseek dispatch failed:', err instanceof Error ? err.message : err)
         )
       )
-      // #1395 — same mechanism, ~hourly cadence (its own cooldown, not */5) — see MISTRAL_DISPATCH_CONFIG.
-      ctx.waitUntil(
-        maybeDispatchWorkflow(env, MISTRAL_DISPATCH_CONFIG).catch((err) =>
-          console.warn('[cron] mistral dispatch failed:', err instanceof Error ? err.message : err)
-        )
-      )
       // #1510 — also writes the active-incident overlay `services.ts` reads when the Mistral scrape
       // feed is unreadable (Slice 2); waitUntil so it never delays the cycle.
       ctx.waitUntil(runMistralPublicApiProbe(env, scheduledNow.toISOString(), mistralFeedResolvedIds))
@@ -3362,7 +3407,7 @@ const workerExport = {
         )
       }
 
-      // Probe spike detection — record earliest detection (no Discord alert, aggregated in daily report)
+      // Probe spike detection — record earliest detection (no Discord alert; counted in the weekly briefing and the monthly archive)
       if (env.STATUS_CACHE) {
         try {
           const probeRaw = await env.STATUS_CACHE.get('probe:24h').catch(() => null)
@@ -3730,13 +3775,11 @@ const workerExport = {
             if (html === null) continue
             const entries = parseIncidentIoAllComponentUptimes(html)
             if (entries.length === 0) {
-              // A 200 that yields no entries is not a genuinely component-free page — every real
-              // incident.io page carries `component_uptimes` — it is the same "read succeeded, payload
-              // unusable" case. Treating it as a clean audit would WRITE an
-              // empty seen-set (below), and every standing finding would re-alert in full the next time
-              // parsing recovers — the whole-value-rewrite failure mode this codebase fails closed on
-              // elsewhere. Skip the page entirely rather than touch its KV state on an unreadable cycle.
-              console.warn(`[cron] roster audit: ${page.statusUrl} returned 200 but yielded no component_uptimes entries — treating as unreadable, skipping this page this cycle`)
+              // Treating no entries as a clean audit would WRITE an empty seen-set (below), and every
+              // standing finding would re-alert in full the next time parsing recovers — the
+              // whole-value-rewrite failure mode this codebase fails closed on elsewhere. Skip the page
+              // entirely rather than touch its KV state.
+              if (!publishesNoComponentUptimes(html)) console.warn(`[cron] roster audit: ${page.statusUrl} returned 200 but yielded no component_uptimes entries — treating as unreadable, skipping this page this cycle`)
               continue
             }
             const names = new Map<string, string>()
@@ -3796,12 +3839,13 @@ const workerExport = {
         // here either — its `data-…-since-value` turned out to be the CHART'S shared window start,
         // identical across every component (verified live), not a per-component date. See
         // discord-alert-paths.md for the full account.
-        for (const config of atlassianRosterAuditServices()) {
+        for (const page of atlassianRosterAuditPages()) {
+          const label = page.serviceNames.join(', ')
           try {
-            const componentsUrl = config.componentsUrl ?? config.apiUrl!
+            const componentsUrl = page.componentsUrl
             const componentsRes = await fetchWithTimeout(componentsUrl, 8000)
             if (!componentsRes.ok) {
-              console.warn(`[cron] roster audit (atlassian): ${config.id} components fetch returned HTTP ${componentsRes.status} — skipping this cycle`)
+              console.warn(`[cron] roster audit (atlassian): ${label} components fetch returned HTTP ${componentsRes.status} — skipping this cycle`)
               componentsRes.body?.cancel()
               continue
             }
@@ -3810,29 +3854,29 @@ const workerExport = {
             const names = new Map<string, string>()
             for (const c of rawComponents) if (typeof c.name === 'string') names.set(c.id, c.name)
             if (rawComponents.length === 0) {
-              console.warn(`[cron] roster audit (atlassian): ${config.id} returned 200 but no usable component ids — treating as unreadable, skipping this cycle`)
+              console.warn(`[cron] roster audit (atlassian): ${label} returned 200 but no usable component ids — treating as unreadable, skipping this cycle`)
               continue
             }
             const entries = atlassianRosterEntries(rawComponents)
-            const scopeIds = uptimeScopeOf(config)
-            const agedIn = rosterAgedInFindings(entries, scopeIds, config.rosterAuditExclude ?? [], config.rosterAuditFixedScope ?? false, Date.now())
-            const agedInKey = `roster-audit-seen:${config.statusUrl}:agedin`
+            const scopeIds = page.scopeIds
+            const agedIn = rosterAgedInFindings(entries, scopeIds, page.exclude, page.fixedScope, Date.now())
+            const agedInKey = `roster-audit-seen:${page.statusUrl}:agedin`
             const seenRaw = await env.STATUS_CACHE.get(agedInKey).catch(() => null)
             const prevSeen = (() => { if (seenRaw === null) return null; try { const p = JSON.parse(seenRaw); return Array.isArray(p) ? p : null } catch { return null } })()
             const diff = nextRosterFindingSeen(prevSeen, agedIn)
             if (diff.toAlert.length > 0) {
               const sent = await sendDiscordAlert(env.DISCORD_WEBHOOK_URL, {
-                title: `📋 Roster audit: ${config.name}`,
-                description: formatRosterAuditAlert([config.name], diff.toAlert, names),
+                title: `📋 Roster audit: ${label}`,
+                description: formatRosterAuditAlert(page.serviceNames, diff.toAlert, names),
                 color: 0x3B82F6,
               })
               if (sent) await kvPut(env.STATUS_CACHE, agedInKey, JSON.stringify(diff.nextSeen))
-              else console.error(`[cron] roster audit alert for ${config.id} was NOT delivered — not deduped, retries at tomorrow's run`)
+              else console.error(`[cron] roster audit alert for ${label} was NOT delivered — not deduped, retries at tomorrow's run`)
             } else if (diff.nextSeen.length !== (prevSeen ?? []).length) {
               await kvPut(env.STATUS_CACHE, agedInKey, JSON.stringify(diff.nextSeen))
             }
           } catch (err) {
-            console.error(`[cron] roster audit (atlassian) failed for ${config.id}:`, err instanceof Error ? err.message : err)
+            console.error(`[cron] roster audit (atlassian) failed for ${label}:`, err instanceof Error ? err.message : err)
           }
         }
 
@@ -3925,11 +3969,13 @@ const workerExport = {
             const serviceNames: Record<string, string> = {}
             for (const svc of SERVICES) serviceNames[svc.id] = svc.name
             let currentUptime: Record<string, number | null> = {}
+            let latestServices: ServiceStatus[] | null = null
             const latestRaw = await env.STATUS_CACHE.get('services:latest').catch(() => null)
             if (latestRaw) {
               try {
                 const p = JSON.parse(latestRaw)
                 const live: ServiceStatus[] = Array.isArray(p) ? p : (p.services ?? [])
+                latestServices = live
                 currentUptime = liveStabilityUptime(live)
               } catch { console.warn('[cron] services:latest parse failed for stability') }
             }
@@ -3969,8 +4015,7 @@ const workerExport = {
             }
 
             // #1158 — GitHub repo discovery for badge embeds (weekly Code Search sweep). Best-effort,
-            // like the sections above. searchBadgeEmbeds returns null on missing token/HTTP failure/
-            // unparseable response — GitHub API trouble never affects /badge/:serviceId serving (this
+            // like the sections above. GitHub API trouble never affects /badge/:serviceId serving (this
             // cron branch is fully separate from that handler).
             //
             // `badge:repos:seen` (no TTL — a permanent accumulator) is FAIL-CLOSED on both a KV read
@@ -4029,12 +4074,56 @@ const workerExport = {
               console.warn('[cron] weekly strategy:brief read failed:', err instanceof Error ? err.message : err)
             }
 
-            const briefing = buildWeeklyBriefing({ weekStart, weekEnd, changelog, incidents, stabilityChanges, stabilityDataAvailable, security, staleSources, aiUsageTrend, strategyBrief, strategyBriefMalformed, badgeRepoDiscovery })
-            await sendDiscordAlert(env.DISCORD_WEBHOOK_URL, {
-              title: `📋 Weekly Briefing (${weekStart} ~ ${weekEnd})`,
-              description: briefing,
-              color: 0x58a6ff, // blue
-            })
+            const weekDates = weekDateStrings(weekStart, weekEnd)
+            let accuracy: AccuracyStats | null = null
+            let snapshotCoverage: SnapshotCoverage | null = null
+            try {
+              const allHistory = (await Promise.all(SERVICES.map((svc) => readIncidentHistoryOrThrow(env.STATUS_CACHE, svc.id)))).flat()
+              accuracy = summarizeAccuracy(allHistory)
+              snapshotCoverage = summarizeSnapshotCoverage(allHistory, now.getTime(), 7 * 86_400_000)
+            } catch (err) {
+              console.warn('[cron] weekly accuracy aggregate failed:', err instanceof Error ? err.message : err)
+            }
+            const readJson = async <T,>(key: string): Promise<T | null> => {
+              const raw = await env.STATUS_CACHE.get(key)
+              return raw ? JSON.parse(raw) as T : null
+            }
+            // The window's last day is archived later in this same cron cycle, so it is built here from
+            // the source the archiver reads when its row is not stored yet.
+            const responseTime = mergeProbeDaily(await Promise.all(weekDates.map(async (d) => {
+              const row = await readJson<ProbeDailyData>(`probe:daily:${d}`).catch(() => null)
+              if (row || d !== weekEnd) return row
+              return readJson<{ snapshots?: ProbeSnapshot[] }>('probe:24h').then((p) => (p ? probeDailyForDate(p.snapshots ?? [], d) : null)).catch(() => null)
+            })))
+            let degradation: { counts: Record<string, number>; noStatus: Record<string, number> } | null = null
+            try {
+              const monthlies = (await Promise.all([previousPeriod(currPeriod), currPeriod].map((m) => readJson<unknown>(`probe-degradation:monthly:${m}`))))
+                .map((m) => normalizeDegradationMonthly(m))
+              degradation = weeklyDegradation(monthlies, weekStart, weekEnd)
+            } catch (err) {
+              console.warn('[cron] weekly degradation read failed:', err instanceof Error ? err.message : err)
+            }
+            const vitalsReads = await Promise.allSettled(weekDates.map(async (d) => {
+              const row = await readJson<VitalsHistoryRow>(`vitals:history:${d}`)
+              if (row || d !== weekEnd) return row
+              const raw = await env.STATUS_CACHE.get(`vitals:${d}`)
+              return raw ? vitalsHistoryRow(raw) : null
+            }))
+            const vitals = summarizeWeeklyVitals(vitalsReads.map((r) => r.status === 'fulfilled' ? r.value : null))
+              ?? (vitalsReads.some((r) => r.status === 'rejected') ? null : { count: 0, days: 0, p75: {} })
+            const csp = await queryCspViolations(env.CF_ACCOUNT_ID, env.CF_ANALYTICS_TOKEN, 7)
+            const ops = { services: latestServices, accuracy, snapshotCoverage, responseTime, degradation, vitals, csp }
+
+            const briefing = buildWeeklyBriefing({ weekStart, weekEnd, changelog, incidents, stabilityChanges, stabilityDataAvailable, security, staleSources, aiUsageTrend, strategyBrief, strategyBriefMalformed, badgeRepoDiscovery, ops })
+            const parts = packDailyReport([briefing])
+            for (const [i, description] of parts.entries()) {
+              const sent = await sendDiscordAlert(env.DISCORD_WEBHOOK_URL, {
+                title: `📋 Weekly Briefing (${weekStart} ~ ${weekEnd})${parts.length > 1 ? ` (${i + 1}/${parts.length})` : ''}`,
+                description,
+                color: 0x58a6ff, // blue
+              })
+              if (!sent) throw new Error(`weekly briefing send failed (part ${i + 1}/${parts.length}, description ${description.length} chars)`)
+            }
             await kvPut(env.STATUS_CACHE, weeklyKey, '1', { expirationTtl: 604_800 }) // 7d dedup
 
             // Clear accumulated changelog entries after sending
@@ -4097,7 +4186,7 @@ const workerExport = {
             // are computed on-demand at /api/status response time via scoreFor(),
             // never persisted to that cache. Reading the cache directly produced
             // archive entries with score: null for every service — see #monthly-archive-score.
-            let scoreData: ArchiveScoreInput[] = []
+            let scoreWith: (list: DurationOverride[]) => ArchiveScoreInput[] = () => []
             // service id → display name, for the AI narrative prompt (#426).
             const serviceNames: Record<string, string> = {}
             let cachedRaw: string | null
@@ -4116,7 +4205,7 @@ const workerExport = {
                 throw new Error('services:latest has no services')
               }
               const probeSummaries = await readProbeSummaries(env.STATUS_CACHE, 'monthly-archive')
-              scoreData = services.map((s) => toArchiveScoreInput(s, scoreFor(s, probeSummaries)))
+              scoreWith = (list) => applyOverridesToServices(services, list).map((s) => toArchiveScoreInput(s, scoreFor(s, probeSummaries)))
               for (const s of services) serviceNames[s.id] = s.name
             } catch (parseErr) {
               console.error('[monthly-archive] Failed to parse services:latest — skipping archive build:',
@@ -4158,18 +4247,15 @@ const workerExport = {
             // Bake the AI retrospective narrative into the archive (#426). Best-effort:
             // generateMonthlyNarrative degrades to null on any AI failure, the
             // deterministic archive ships regardless.
-            const archive = await buildMonthlyArchive(env.STATUS_CACHE, prevYear, prevMon, scoreData, {
+            const overrideList = overrideRead.state === 'ok' ? overrideRead.list : []
+            const archive = await buildMonthlyArchive(env.STATUS_CACHE, prevYear, prevMon, scoreWith(overrideList), {
               ai: env.AI,
               apiKey: env.ANTHROPIC_API_KEY,
               serviceNames,
-            }, undefined, overrideRead.state === 'ok' ? overrideRead.list : [])
-            const writeOk = await kvPut(env.STATUS_CACHE, archiveKey, JSON.stringify(archive))
-            if (!writeOk) {
-              console.error(`[monthly-archive] KV write failed for ${archive.period} — archive NOT persisted`)
-            } else {
-              if (isArchiveCatchUp) console.log(`[monthly-archive] catch-up run for ${archive.period}`)
-              console.log(`[monthly-archive] Archived ${archive.period}: ${Object.keys(archive.services).length} services, ${archive.daysCollected} days`)
-            }
+            }, undefined, overrideList)
+            await env.STATUS_CACHE.put(archiveKey, JSON.stringify(archive))
+            if (isArchiveCatchUp) console.log(`[monthly-archive] catch-up run for ${archive.period}`)
+            console.log(`[monthly-archive] Archived ${archive.period}: ${Object.keys(archive.services).length} services, ${archive.daysCollected} days`)
           } catch (err) {
             const detail = err instanceof Error ? err.message : String(err)
             console.error('[monthly-archive] Failed:', err)
@@ -4188,7 +4274,7 @@ const workerExport = {
                 if (!sent) {
                   console.error(`[monthly-archive] failure alert NOT delivered for ${archiveKey}`)
                 } else {
-                  await kvPut(env.STATUS_CACHE, failureNotifiedKey, '1', { expirationTtl: 60 * 24 * 60 * 60 })
+                  await kvPut(env.STATUS_CACHE, failureNotifiedKey, JSON.stringify({ at: now.toISOString(), reason: sanitize(detail) }), { expirationTtl: 60 * 24 * 60 * 60 })
                 }
               }
             }
@@ -4209,6 +4295,10 @@ const workerExport = {
       // Also catches up if yesterday's summary was missed (e.g., deploy during the window)
       const { inWindow: inSummaryWindow, isCatchUp } = isInSummaryWindow(now.getUTCHours(), now.getUTCMinutes())
       if (inSummaryWindow) {
+        if (env.STATUS_CACHE && env.DISCORD_WEBHOOK_URL) {
+          const webhook = env.DISCORD_WEBHOOK_URL
+          ctx.waitUntil(runDurationAudit(env.STATUS_CACHE, embed => sendDiscordAlert(webhook, embed), now))
+        }
         const today = now.toISOString().split('T')[0]
         const summaryMarker = env.STATUS_CACHE
           ? await env.STATUS_CACHE.get(`daily-summary:${today}`).catch((err) => {
@@ -4221,7 +4311,7 @@ const workerExport = {
             // Gather data for expanded daily report
             const [cachedRaw, aiUsageRaw, probeRaw] = await Promise.all([
               env.STATUS_CACHE.get(CACHE_KEY).catch(() => null),
-              env.STATUS_CACHE.get(`ai:usage:${today}`).catch(() => null),
+              env.STATUS_CACHE.get(`ai:usage:${new Date(now.getTime() - 86_400_000).toISOString().split('T')[0]}`).catch(() => null),
               env.STATUS_CACHE.get('probe:24h').catch(() => null),
             ])
 
@@ -4364,15 +4454,6 @@ const workerExport = {
               console.warn('[daily-summary] Failed to flush delivery counts:', err instanceof Error ? err.message : err)
             }
 
-            // Read web vitals summary for today
-            const vitalsSummary = await readVitalsSummary(env.STATUS_CACHE).catch((err) => {
-              console.error('[daily-summary] vitals read failed:', err instanceof Error ? err.message : err)
-              return null
-            })
-
-            // #679 — the Detection Lead audit log + diagnostics reads were removed (the lead metric was
-            // structurally null). RTT-degradation counters below are the kept observability signal.
-
             // #500 — status page fetch failure observability: read per-service daily counters.
             // fetch-fail:daily:{svcId}:{date}: threshold crossings today (rising-edge incremented).
             // cross-valid:suppressed:{svcId}:{date}: times probe overrode degraded → operational.
@@ -4394,24 +4475,6 @@ const workerExport = {
               if (supCount > 0) crossValidSuppressed[svc.id] = supCount
             })).catch((err) => {
               console.warn('[daily-summary] fetch failure counts read failed:', err instanceof Error ? err.message : err)
-            })
-
-            // #464 — RTT degradation observability: read per-service daily counters.
-            // probe-degradation:daily — RTT degradation count; :nostatus — subset not on the
-            // official status page (the differentiator). Probe targets only; best-effort.
-            const degradationCounts: Record<string, number> = {}
-            const degradationNoStatusCounts: Record<string, number> = {}
-            await Promise.all(PROBE_TARGETS.map(async (t) => {
-              const [degRaw, nsRaw] = await Promise.all([
-                env.STATUS_CACHE.get(`probe-degradation:daily:${t.id}:${today}`).catch(() => null),
-                env.STATUS_CACHE.get(`probe-degradation:nostatus:daily:${t.id}:${today}`).catch(() => null),
-              ])
-              const degCount = parseInt(degRaw ?? '0', 10) || 0
-              const nsCount = parseInt(nsRaw ?? '0', 10) || 0
-              if (degCount > 0) degradationCounts[t.id] = degCount
-              if (nsCount > 0) degradationNoStatusCounts[t.id] = nsCount
-            })).catch((err) => {
-              console.warn('[daily-summary] degradation counts read failed:', err instanceof Error ? err.message : err)
             })
 
             // #518 — public API (/api/v1) traffic for the daily report. Query the last-24h count from
@@ -4488,6 +4551,9 @@ const workerExport = {
               console.warn('[daily-summary] outage audience read failed:', err instanceof Error ? err.message : err)
             }
             const historyClicks = await queryHistoryClicks(env.CF_ACCOUNT_ID, env.CF_ANALYTICS_TOKEN)
+            const deviceChecks = await queryDeviceChecks(env.CF_ACCOUNT_ID, env.CF_ANALYTICS_TOKEN)
+            const slackCtaClicks = await querySlackCtaClicks(env.CF_ACCOUNT_ID, env.CF_ANALYTICS_TOKEN)
+            const reportClicks = await queryReportClicks(env.CF_ACCOUNT_ID, env.CF_ANALYTICS_TOKEN)
             const drops = await queryDrops(env.CF_ACCOUNT_ID, env.CF_ANALYTICS_TOKEN)
 
             // #837 — Chrome-extension activity (consent-free): last-24h poll volume (WAE `ext-claude`
@@ -4561,20 +4627,13 @@ const workerExport = {
               console.warn('[daily-summary] report counts read failed:', err instanceof Error ? err.message : err)
             }
 
-            // #827 Feature 1 — AI recovery-prediction accuracy across the durable incident:history
-            // corpus (predicted vs actual). Bounded read (one GET per service, once/day), like
-            // reportCounts above; null on failure → section omitted.
-            let accuracy: AccuracyStats | null = null
-            let snapshotCoverage: SnapshotCoverage | null = null
+            // #1697 — recovery baselines rebuilt from the durable incident:history corpus (one GET per service, once/day).
             try {
               const historyBySvc = new Map(await Promise.all(SERVICES.map(async (s) => [s.id, await readIncidentHistory(env.STATUS_CACHE, s.id)] as const)))
-              const allHistory = [...historyBySvc.values()].flat()
-              accuracy = summarizeAccuracy(allHistory)
-              snapshotCoverage = summarizeSnapshotCoverage(allHistory, now.getTime())
               const baselineOutcome = await rebuildRecoveryBaselines(env.STATUS_CACHE, historyBySvc, SERVICES)
               if (baselineOutcome !== 'written') console.warn(`[daily-summary] #1697 recovery baselines NOT rewritten — ${baselineOutcome}`)
             } catch (err) {
-              console.warn('[daily-summary] accuracy aggregate failed:', err instanceof Error ? err.message : err)
+              console.warn('[daily-summary] recovery baseline rebuild failed:', err instanceof Error ? err.message : err)
             }
 
             // #1355 — re-assert a SHORT previous-month archive every day until it is repaired.
@@ -4594,12 +4653,10 @@ const workerExport = {
             if (!previousMonthArchivePending(now)) try {
               const raw = await env.STATUS_CACHE.get(`archive:monthly:${shortArchivePeriod}`)
               if (raw === null) {
-                // ABSENT is reported, not skipped. The build path can fail silently: `kvPut` returns
-                // `false` instead of throwing, so the `catch` that writes `archive:failed:` and pings
-                // Discord is never entered; a read fault on the archive key skips the build with only a
-                // `console.error`; and a cron that misses both windows never revisits the month. Any of
-                // those leaves no archive AND no alert. On the 1st the build is still ahead (12:00Z,
-                // #1627), so the check waits for the 2nd.
+                // ABSENT is reported, not skipped. The build path can fail silently: a read fault on
+                // the archive key skips the build with only a `console.error`, and a cron that misses
+                // both windows never revisits the month. Either leaves no archive AND no alert. On the
+                // 1st the build is still ahead (12:00Z, #1627), so the check waits for the 2nd.
                 archiveHealth = { state: 'missing', period: shortArchivePeriod }
               } else {
                 const parsed = JSON.parse(raw)
@@ -4618,44 +4675,6 @@ const workerExport = {
             }
 
             const withheldMonitoring = await readWithheldMonitoring(env.STATUS_CACHE, dailyServices, now.getTime())
-
-            const description = buildDailySummary({
-              services: dailyServices,
-              aiUsage,
-              incidentCountToday: { newCount: result.newCount, resolvedCount: result.resolvedCount },
-              alertCounts,
-              pushCount,
-              referralCounts,
-              accuracy,
-              snapshotCoverage,
-              webhookCounts,
-              fanoutCounts,
-              guardSkips,
-              guard3Holds,
-              deliveryCounts,
-              redditCount,
-              redditSourceDead,
-              securityCount,
-              vitals: vitalsSummary,
-              probeSnapshots,
-              fetchFailureCounts,
-              fetchFailureReasons,
-              crossValidSuppressed,
-              degradationCounts,
-              degradationNoStatusCounts,
-              v1Traffic,
-              feedTraffic,
-              badgeTraffic,
-              audience,
-              historyClicks,
-              drops,
-              extActivity,
-              statuslineTraffic,
-              pluginTraffic,
-              reportCounts,
-              archiveHealth,
-              withheldMonitoring,
-            })
 
             // #986 — mirror today's consent-free growth counters into the permanent monthly series.
             // The values above are about to expire (referral:out 2d, webhook:sub:count 7d) and nothing
@@ -4738,8 +4757,8 @@ const workerExport = {
             }
             // #1273 — one judgement over the read, logged AND stored. The verdict used to exist only in
             // the log line below; the durable row got a bare `null` that meant four different things.
-            // Workers discards these logs within days and this series has no reader yet, so whichever
-            // fact is not written into the row is the fact nobody will ever have.
+            // Workers discards these logs within days, so whichever fact is not written into the row is
+            // the fact nobody will ever have.
             const feedRead = readFeedPolls(feedTraffic)
             // #1293 — the same judgement over the two other retention counters. Both AE reads already
             // happened above for the Discord sections; this keeps them instead of dropping them. Note
@@ -4765,9 +4784,7 @@ const workerExport = {
             if (statuslineRead.verdict === 'failed') {
               console.warn(`[growth-series] statuslinePolls read FAILED for ${today} — cause not distinguishable at this boundary; see readStatuslinePolls`)
             }
-            // A `zero` gets its own line, mirroring the feedPolls path below. Without it the verdict
-            // exists only in a row nothing reads yet, and the operator-exclusion window — where zero is
-            // the EXPECTED reading — would produce no daily signal at all.
+            // A `zero` gets its own line, mirroring the feedPolls path below.
             for (const [name, verdict] of [
               ['extPolls', extRead.verdict],
               ['pluginPolls', pluginRead.verdict],
@@ -4784,29 +4801,30 @@ const workerExport = {
             } else if (feedRead.verdict === 'unclassifiable') {
               console.warn(`[growth-series] feedPolls read no servable feed for ${today} — of ${feedTraffic?.total} polls`)
             }
+            const growthRow = buildGrowthDailyRow({
+              date: today,
+              alertCounts,
+              referralTotal: referralReadFailed ? null : (referralCounts?.total ?? 0),
+              subscribers: subscribersSnapshot,
+              subscribersByType,
+              subscriberNewToday: webhookCounts.newToday,
+              audience,
+              outage: outageWindow,
+              // #1273 — the same 24h AE read the Discord section already made, now kept. `polls` is
+              // non-null on exactly one verdict, and the verdict rides along so `null` is readable
+              // (see the field docs in growth-series.ts).
+              feedPolls: feedRead,
+              // #1293 — same pairing: the verdict rides along so a `null` in the row is readable.
+              extPolls: extRead,
+              pluginPolls: pluginRead,
+              statuslinePolls: statuslineRead,
+            })
             // Hoisted (rather than asserted inside the closure) so the backfill closes over a definite
             // value. Null when nothing parsed — there is then no month to backfill any row against.
             const backfillSources = covered.size ? outageSources : null
 
             try {
-              const wrote = await recordGrowthDaily(env.STATUS_CACHE, buildGrowthDailyRow({
-                date: today,
-                alertCounts,
-                referralTotal: referralReadFailed ? null : (referralCounts?.total ?? 0),
-                subscribers: subscribersSnapshot,
-                subscribersByType,
-                subscriberNewToday: webhookCounts.newToday,
-                audience,
-                outage: outageWindow,
-                // #1273 — the same 24h AE read the Discord section already made, now kept. `polls` is
-                // non-null on exactly one verdict, and the verdict rides along so `null` is readable
-                // (see the field docs in growth-series.ts).
-                feedPolls: feedRead,
-                // #1293 — same pairing: the verdict rides along so a `null` in the row is readable.
-                extPolls: extRead,
-                pluginPolls: pluginRead,
-                statuslinePolls: statuslineRead,
-              }), backfillSources
+              const wrote = await recordGrowthDaily(env.STATUS_CACHE, growthRow, backfillSources
                 ? (rows: GrowthDailyRow[]) => fillOutageWindows(rows, (date) => {
                     // Older rows anchor on the NOMINAL 09:00 UTC run instant — their real run time is
                     // not recorded. `outageWindowEnd` on each row says which anchor it got.
@@ -4828,11 +4846,63 @@ const workerExport = {
             }
 
             if (isCatchUp) console.log(`[daily-summary] catch-up run for ${today}`)
-            await sendDiscordAlert(env.DISCORD_WEBHOOK_URL, {
-              title: `📊 AIWatch Daily Report — ${today}`,
-              description,
-              color: 0x9B59B6, // purple
-            })
+            // #2124 — today merged exactly as `recordGrowthDaily` merges it, and the 7 days before it.
+            let growthToday = growthRow
+            let growthPrior: GrowthDailyRow[] | null = null
+            try {
+              const period = today.slice(0, 7)
+              const [cur, prev] = await Promise.all([growthSeriesKey(period), growthSeriesKey(previousPeriod(period))].map((k) => env.STATUS_CACHE.get(k)))
+              const stored = [...parseGrowthSeries(prev), ...parseGrowthSeries(cur)]
+              growthToday = preserveMeasured(stored.find((r) => r.date === today), growthRow)
+              growthPrior = priorWeekRows(stored, today)
+            } catch (err) {
+              console.warn('[daily-summary] growth series read failed — no 7-day mean today:', err instanceof Error ? err.message : err)
+            }
+            const reportParts = packDailyReport(buildDailySummaryGroups({
+              services: dailyServices,
+              aiUsage,
+              incidentCountToday: { newCount: result.newCount, resolvedCount: result.resolvedCount },
+              alertCounts,
+              pushCount,
+              referralCounts,
+              webhookCounts,
+              fanoutCounts,
+              guardSkips,
+              guard3Holds,
+              deliveryCounts,
+              redditCount,
+              redditSourceDead,
+              securityCount,
+              probeSnapshots,
+              fetchFailureCounts,
+              fetchFailureReasons,
+              crossValidSuppressed,
+              v1Traffic,
+              feedTraffic,
+              badgeTraffic,
+              audience,
+              historyClicks,
+              deviceChecks,
+              slackCtaClicks,
+              reportClicks,
+              drops,
+              extActivity,
+              statuslineTraffic,
+              pluginTraffic,
+              reportCounts,
+              archiveHealth,
+              withheldMonitoring,
+              growthToday,
+              growthPrior,
+            }).map((g) => g.text))
+            for (const [i, description] of reportParts.entries()) {
+              const sent = await sendDiscordAlert(env.DISCORD_WEBHOOK_URL, {
+                title: `📊 AIWatch Daily Report — ${today}${reportParts.length > 1 ? ` (${i + 1}/${reportParts.length})` : ''}`,
+                description,
+                color: 0x9B59B6, // purple
+              })
+              if (!sent) throw new Error(`Discord send failed (part ${i + 1}/${reportParts.length}, description ${description.length} chars)`)
+            }
             // Mark today's summary as done (prevents re-send on subsequent cron cycles)
             await kvPut(env.STATUS_CACHE, `daily-summary:${today}`, '1', { expirationTtl: 604800 })
 
@@ -4888,7 +4958,7 @@ const workerExport = {
 
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const startedAt = Date.now()
-    return withServerTiming(request, startedAt, await workerExport.handleFetch(request, env, ctx))
+    return withServerTiming(request, startedAt, await workerExport.handleFetch(request, withLocalOutboundMuted(env), ctx))
   },
 
   async handleFetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -4985,6 +5055,87 @@ const workerExport = {
           if (err instanceof SyntaxError) return new Response(null, { status: 400, headers: cors })
           console.error('[history-click] ingest error:', err instanceof Error ? err.message : err)
           return new Response(null, { status: 500, headers: cors })
+        }
+      }
+    }
+
+    // #2009 — consent-free completed "Check connection" check on an is-down page → WAE.
+    if (url.pathname === '/api/device-check') {
+      if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors })
+      if (request.method === 'POST') {
+        if (!matchOrigin(origin, env.ALLOWED_ORIGIN)) return new Response(null, { status: 403, headers: cors })
+        try {
+          const parsed = parseDeviceCheckBody(await request.json(), new Set(SERVICES.map(s => s.id)))
+          if (!parsed) return new Response(null, { status: 400, headers: cors })
+          const agent = classifyAgent(
+            (request.cf as { verifiedBotCategory?: unknown } | undefined)?.verifiedBotCategory,
+            request.headers.get('User-Agent'),
+          )
+          recordDeviceCheck(env.ANALYTICS, parsed.svc, parsed.active, parsed.surface, agent, parsed.outcome)
+          return new Response(null, { status: 204, headers: cors })
+        } catch (err) {
+          if (err instanceof SyntaxError) return new Response(null, { status: 400, headers: cors })
+          console.error('[device-check] ingest error:', err instanceof Error ? err.message : err)
+          return new Response(null, { status: 500, headers: cors })
+        }
+      }
+    }
+
+    // #2129 — consent-free click on a Slack alert button (the /feed copy command or "Add to Slack") of an is-down page → WAE.
+    if (url.pathname === '/api/slack-cta') {
+      if (request.method === 'POST') {
+        if (!matchOrigin(origin, env.ALLOWED_ORIGIN)) return new Response(null, { status: 403, headers: cors })
+        try {
+          const parsed = parseSlackCtaBody(await request.json(), new Set(SERVICES.map(s => s.id)))
+          if (!parsed) return new Response(null, { status: 400, headers: cors })
+          const agent = classifyAgent(
+            (request.cf as { verifiedBotCategory?: unknown } | undefined)?.verifiedBotCategory,
+            request.headers.get('User-Agent'),
+          )
+          recordSlackCtaClick(env.ANALYTICS, parsed.button, parsed.svc, parsed.active, parsed.surface, agent)
+          return new Response(null, { status: 204, headers: cors })
+        } catch (err) {
+          if (err instanceof SyntaxError) return new Response(null, { status: 400, headers: cors })
+          console.error('[slack-cta] ingest error:', err instanceof Error ? err.message : err)
+          return new Response(null, { status: 500, headers: cors })
+        }
+      }
+    }
+
+    // #2224 — consent-free click on a monthly report link (dashboard sidebar or an is-down page) → WAE.
+    if (url.pathname === '/api/report-click') {
+      if (request.method === 'POST') {
+        if (!matchOrigin(origin, env.ALLOWED_ORIGIN)) return new Response(null, { status: 403, headers: cors })
+        try {
+          const parsed = parseReportClickBody(await request.json())
+          if (!parsed) return new Response(null, { status: 400, headers: cors })
+          const agent = classifyAgent(
+            (request.cf as { verifiedBotCategory?: unknown } | undefined)?.verifiedBotCategory,
+            request.headers.get('User-Agent'),
+          )
+          recordReportClick(env.ANALYTICS, parsed.surface, parsed.badge, agent)
+          return new Response(null, { status: 204, headers: cors })
+        } catch (err) {
+          if (err instanceof SyntaxError) return new Response(null, { status: 400, headers: cors })
+          console.error('[report-click] ingest error:', err instanceof Error ? err.message : err)
+          return new Response(null, { status: 500, headers: cors })
+        }
+      }
+    }
+
+    // #2026 — a CSP violation report, forwarded by the Vercel sink (api/csp-report.ts) → WAE.
+    if (url.pathname === '/api/csp-violation') {
+      if (request.method === 'POST') {
+        if (!matchOrigin(origin, env.ALLOWED_ORIGIN)) return new Response(null, { status: 403 })
+        try {
+          const parsed = parseCspViolationBody(await request.json())
+          if (!parsed) return new Response(null, { status: 400 })
+          recordCspViolation(env.ANALYTICS, parsed)
+          return new Response(null, { status: 204 })
+        } catch (err) {
+          if (err instanceof SyntaxError) return new Response(null, { status: 400 })
+          console.error('[csp-violation] ingest error:', err instanceof Error ? err.message : err)
+          return new Response(null, { status: 500 })
         }
       }
     }
@@ -5211,7 +5362,7 @@ const workerExport = {
       return handleDeepseekFeed(request, env, cors)
     }
 
-    // POST /api/internal/mistral-feed — Action scraper pushes what it read from the Rootly page
+    // POST /api/internal/mistral-feed — the scraper pushes what it read from the Rootly page
     // for Mistral (#1381), cached in KV for fetchService to normalize.
     if (request.method === 'POST' && url.pathname === '/api/internal/mistral-feed') {
       return handleMistralFeed(request, env, cors)
@@ -5821,11 +5972,8 @@ const workerExport = {
               // the outage's start and a null duration as "still running".
               ...(i.startUnknown ? { startUnknown: true } : {}),
             })),
-            aiwatchScore: scoreData.score,
-            scoreGrade: scoreData.grade,
-            scoreConfidence: scoreData.confidence,
-            scoreBreakdown: scoreData.breakdown,
-            scoreMetrics: scoreData.metrics,
+            ...scoreFields(svc, scoreData),
+            ...(svc.coverageDays != null ? { coverageDays: svc.coverageDays } : {}),
             ...(PROBE_INHERIT[svc.id] ? { probeInheritedFrom: PROBE_INHERIT[svc.id] } : {}),
           },
           cachedAt: cached.cachedAt,
@@ -5836,6 +5984,7 @@ const workerExport = {
       return new Response(JSON.stringify({
         services: cached.services.map((svc) => {
           const scoreData = scoreFor(svc, v1ProbeSummaries)
+          const published = scoreFields(svc, scoreData)
           return {
             id: svc.id, name: svc.name, provider: svc.provider, category: svc.category,
             group: serviceGroupOf(svc.id), // #1068 — fine category (llm/voice/…); coarse `category` unchanged
@@ -5852,7 +6001,8 @@ const workerExport = {
             // #713 — scoreConfidence disambiguates a null aiwatchScore (low-confidence: no official
             // uptime + no probe → score withheld) from a missing/errored value, matching the
             // single-service response below.
-            aiwatchScore: scoreData.score, scoreGrade: scoreData.grade, scoreConfidence: scoreData.confidence,
+            aiwatchScore: published.aiwatchScore, scoreGrade: published.scoreGrade, scoreConfidence: published.scoreConfidence,
+            ...(svc.coverageDays != null ? { coverageDays: svc.coverageDays } : {}),
           }
         }),
         cachedAt: cached.cachedAt,
@@ -6383,12 +6533,13 @@ const workerExport = {
         }))
       }
       const liveProbeSummaries = await readProbeSummaries(env.STATUS_CACHE, 'status-live')
-      const servicesWithScore = enriched.map((svc) => {
+      const served = applyOverridesToServices(enriched, await readOverrides(env.STATUS_CACHE))
+      const servicesWithScore = served.map((svc) => {
         const s = scoreFor(svc, liveProbeSummaries)
         const detectedAt = detectionMap.get(svc.id) ?? null
         // #883 — expose the parent whose probe feeds this service's inherited Responsiveness, so the
         // detail UI shows a labeled "via <parent>" latency instead of a contradictory "Not provided".
-        return { ...svc, aiwatchScore: s.score, scoreGrade: s.grade, scoreConfidence: s.confidence, scoreBreakdown: s.breakdown, scoreMetrics: s.metrics, ...(PROBE_INHERIT[svc.id] ? { probeInheritedFrom: PROBE_INHERIT[svc.id] } : {}), ...(detectedAt ? { detectedAt } : {}) }
+        return { ...svc, ...scoreFields(svc, s), ...(PROBE_INHERIT[svc.id] ? { probeInheritedFrom: PROBE_INHERIT[svc.id] } : {}), ...(detectedAt ? { detectedAt } : {}) }
       })
 
       // Read AI analysis from KV — per-incident keys, active incidents + recently resolved
@@ -6406,6 +6557,7 @@ const workerExport = {
       const reportFeed = env.STATUS_CACHE ? await buildReportFeedMap(env.STATUS_CACHE, servicesWithScore) : {}
       // #1697 — both endpoints emit it.
       const { baselines: recoveryBaseline, estimateAccuracy } = env.STATUS_CACHE ? await readRecoveryValue(env.STATUS_CACHE) : { baselines: {}, estimateAccuracy: null }
+      const latestReport = env.STATUS_CACHE ? await readReportNotice(env.STATUS_CACHE) : null
       // #574 — supply-chain banner (AWS region degraded + dependent AI service also degraded).
       const supplyChainBanner = buildSupplyChainBanner(servicesWithScore)
       // #1053 — cross-provider upstream links (a dependent's own incident blames a provider that is
@@ -6425,6 +6577,7 @@ const workerExport = {
         ...(supplyChainBanner ? { supplyChainBanner } : {}),
         ...(Object.keys(recoveryBaseline).length > 0 ? { recoveryBaseline } : {}),
         ...(estimateAccuracy ? { estimateAccuracy } : {}),
+        ...(latestReport ? { latestReport } : {}),
         upstreamLinks,
       }), {
         status: 200,

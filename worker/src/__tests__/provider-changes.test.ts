@@ -30,6 +30,7 @@ const ANTHROPIC_XML = fixture('anthropic-release-notes-2026-10-01.xml')
 // Captured four weeks later, September onward: Anthropic had rewritten ' as ’ in the same entries.
 const OPENAI_MD_1030 = fixture('openai-changelog-2026-10-30.md')
 const ANTHROPIC_XML_1030 = fixture('anthropic-release-notes-2026-10-30.xml')
+const OPENAI_MD_1130 = fixture('openai-changelog-2026-11-30.md')
 const EDITS = JSON.parse(fixture('provider-change-edits-2026-10-30.json')) as { provider: string; date: string; before: string; after: string }[]
 
 const BREAKING_BEFORE_JULY = [
@@ -173,6 +174,25 @@ describe('classifyChange', () => {
       'anthropic 2026-10-07 breaking',
       'anthropic 2026-10-07 billing',
     ])
+  })
+
+  it('tags exactly these real OpenAI entries from 2026-10-30 on (2026-11-30 capture)', () => {
+    const tagged = parseOpenAIChangelog(OPENAI_MD_1130)
+      .map((c) => ({ c, tags: classifyChange(c.text) }))
+      .filter((x) => x.tags.length > 0)
+      .map((x) => `${x.c.date} ${x.tags.join(',')}`)
+    expect(tagged).toEqual([
+      '2026-11-17 breaking',
+      '2026-11-17 pricing,deprecation',
+    ])
+  })
+
+  it('quotes the token-rate sentence for the real 2026-11-17 background-window entry', () => {
+    const entry = parseOpenAIChangelog(OPENAI_MD_1130).find((c) => c.text.startsWith('Choose a two-hour'))!
+    expect(pickSentence(entry.text, 'pricing')).toBe(
+      'Model token rates are 30% lower than Standard for the two-hour window and 40% lower for the eight-hour window.',
+    )
+    expect(pickSentence(entry.text, 'deprecation')).toBe('Flex remains available on supported models while the beta winds down.')
   })
 
   it('tags exactly these real entries from 2026-07-01 on (both captured sources)', () => {

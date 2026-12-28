@@ -4,7 +4,7 @@ import { ALERTED_NEW_TTL_S, parseAlertedRoster } from './alerts'
 import { PHANTOM_PRUNE_AFTER_MISSED_RUNS, type MonthlyIncidentEntry, type MonthlyIncidents } from './monthly-archive'
 import { isSuppressedByIdTitle, readSuppressionsFreshOrNull, type SuppressionEntry } from './suppression'
 import type { ServiceStatus } from './types'
-import { pageIncidents, type PageCarrier } from './incident-presence'
+import { listShowsResolved, pageIncidents, type ListCarrier, type PageCarrier } from './incident-presence'
 import { kvPut } from './utils'
 import { liveIncidentIds } from './withdrawn'
 
@@ -33,7 +33,7 @@ export function goneAlertedIds(
   return [...announced].filter((id) => !closed.has(id) && !owned.has(id))
 }
 
-type Carrier = PageCarrier & Pick<ServiceStatus, 'status' | 'sourceDead' | 'sourceUnknown' | 'liveIncidentsActiveOnly' | 'incidentSourceStale'>
+type Carrier = PageCarrier & ListCarrier
 
 /** The announced services whose own list does not carry the incident. A service absent from this
  *  cycle's list counts as missing. */
@@ -45,7 +45,7 @@ export function servicesMissing(incId: string, svcIds: readonly string[], byId: 
 export function sourcesReadable(svcIds: readonly string[], byId: ReadonlyMap<string, Carrier>): boolean {
   return svcIds.length > 0 && svcIds.every((id) => {
     const s = byId.get(id)
-    return !!s && s.status !== 'unknown' && !s.sourceDead && !s.sourceUnknown && !s.liveIncidentsActiveOnly && !s.incidentSourceStale
+    return !!s && listShowsResolved(s)
   })
 }
 

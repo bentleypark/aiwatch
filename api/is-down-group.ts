@@ -6,9 +6,12 @@
 
 import { FAMILY_GROUPS, SERVICE_ID_TO_SLUG, SLUG_TO_SERVICE, type ServiceFamily } from './_is-down/slug-map'
 import { buildShareUrl } from './_is-down/share-url'
+import { parseReportNotice, reportLinkHtml, REPORT_NEW_CSS, REPORT_NEW_CLIENT_JS, reportClickBeacon, type ReportNotice } from './_shared/report-notice'
 import { audienceBeaconScript } from './_shared/audience-beacon'
 import { historyLinkAttrs, historyClickBeacon } from './_shared/history-link'
+import { slackCtaAttr, slackCtaClickBeacon } from './_shared/slack-cta-click'
 import { cspForHtml } from './_shared/csp-hash'
+import { renderDeviceCheckGroup, deviceCheckGroupConnectSrc, DEVICE_CHECK_CSS, DEVICE_CHECK_JS } from './_shared/device-check'
 import { hedgedJsonFetch } from './_shared/hedged-fetch'
 import { lastGoodView } from './_shared/last-good-copy'
 import { isDownCacheControl } from './_shared/is-down-cache'
@@ -17,9 +20,12 @@ import { notifyEdgeFallback } from './_shared/edge-fallback-alert'
 import { EXTENSION_STORES, renderExtInstallCta } from './_shared/extension-cta'
 import { slackInstallUrl, slackLogoSvg } from './_shared/slack-install'
 import { CONSENT_INIT_COMMENT, consentInitScript } from './_shared/consent-init'
+import { clarityInitScript } from './_shared/clarity'
 import { cookieBannerHtml } from './_shared/cookie-banner'
 import { getSEOContent } from './_is-down/seo-content'
-import { ALERT_CTA_CSS, ERRORS_CSS, renderScheduledMaintenance, type ServiceData, INCIDENT_TIMELINE_CSS, RSS_ICON_SVG, REPORT_GUARD_CLIENT_JS, alertCopyClientJs, alertCtaTitle, averageRecoveryMinutes, displayDuration, formatRecoveryMinutes, renderErrorList, LAST_CHECKED_CLIENT_JS, lastCheckedTime, renderIncidentTimeline } from './_is-down/html-template'
+import { periodActivityMs, inRecencyWindow } from './_is-down/incident-grouping'
+import { addFamilyIncident, familyIncidentRows } from './_is-down/family-incidents'
+import { ALERT_CTA_CSS, ERRORS_CSS, renderScheduledMaintenance, type ServiceData, INCIDENT_TIMELINE_CSS, RSS_ICON_SVG, REPORT_GUARD_CLIENT_JS, alertCopyClientJs, alertCtaTitle, averageRecoveryMinutes, displayDuration, formatRecoveryMinutes, renderErrorList, LAST_CHECKED_CLIENT_JS, LOCAL_TIME_CLIENT_JS, lastCheckedTime, localTimeTag, renderIncidentTimeline } from './_is-down/html-template'
 
 export const config = { runtime: 'edge' }
 
@@ -53,6 +59,8 @@ interface FamilyIncident {
    *  same model the worker's alert/tweet-draft svcIds resolution already relies on) carries every
    *  affected member here instead of being split into one row per member. Almost always length 1. */
   members: Array<{ name: string; slug: string }>
+  /** #1338, #2209 — one SpaceXSI event filed under several incident ids. */
+  crossEventKey?: string
   title: string
   status: 'investigating' | 'identified' | 'monitoring' | 'resolved'
   startedAt: string
@@ -134,7 +142,7 @@ function safeJsonLd(data: unknown): string {
 
 function recentFamilySummary(incidents: FamilyIncident[]): FamilySummary {
   const cutoff = Date.now() - 30 * 86_400_000
-  const recent = incidents.filter((inc) => new Date(inc.startedAt).getTime() >= cutoff)
+  const recent = incidents.filter((inc) => inRecencyWindow(inc, cutoff))
   return { incidents: recent.length, averageRecoveryMinutes: averageRecoveryMinutes(recent) }
 }
 
@@ -189,6 +197,13 @@ export function incidentMeta(inc: FamilyIncident): string {
   return `${dateStr} · ongoing`
 }
 
+/** #2062 — `incidentMeta` as markup: the leading date follows the viewer's zone unless the row is a daily record. */
+function incidentMetaHtml(inc: FamilyIncident): string {
+  return esc(incidentMeta(inc)).replace(/^\d{4}-\d{2}-\d{2}/, (date) => inc.derived === 'status_history'
+    ? `<time datetime="${date}">${date}</time>`
+    : localTimeTag(new Date(inc.startedAt), date, ' data-format="date"'))
+}
+
 function renderFamilyIncidentTimeline(inc: FamilyIncident): string {
   const html = renderIncidentTimeline(inc)
   return html ? `
@@ -220,8 +235,10 @@ function renderGroupPage(
   /** #1669 — the family's console/dashboard components: not services, listed apart from members. */
   referenceComponents: Array<{ name: string; status: MemberStatus['status'] }> = [],
   maintenances: NonNullable<ServiceData['scheduledMaintenances']> = [],
+  reportNotice: ReportNotice | null = null,
 ): string {
   const headline = worstStatus(members)
+  const outageActive = headline === 'down' || headline === 'degraded'
   // #1193 — the member the audience beacon attributes a view to: the one carrying the headline
   // status, so the (active-flag, svcId) pair the WAE row stores cannot contradict itself. `headline`
   // is always a status some member holds, so the `??` is belt-and-braces, not the all-operational
@@ -344,7 +361,7 @@ function renderGroupPage(
   const monthlyReportSection = `<section class="monthly-report" aria-label="Monthly AI reliability reports">
   <strong>Monthly AI reliability reports</strong>
   <span>Compare uptime, incidents, and reliability across AI services each month.</span>
-  <a href="/reports/" data-ga="click_reports" data-ga-loc="is_down_group_page" data-ga-source="family_summary">View monthly reports &rarr;</a>
+  ${reportLinkHtml({ notice: reportNotice, badge: members.every((m) => m.status === 'operational' && !(m.partialCount ?? 0)), fallbackLabel: 'View monthly reports', location: 'is_down_group_page', source: 'family_summary' })}
 </section>`
 
   // #1164 review — a lightweight alternative-service nudge for an ONGOING incident's AI card: not the
@@ -371,14 +388,16 @@ function renderGroupPage(
   const historyMembers = members.filter((m) => !m.incidentSourceStale)
   const historyLinks = historyMembers.length === 0 ? '' : `
 <p class="ih-history">30-day history: ${historyMembers.map((m) => `<a ${historyLinkAttrs(esc(m.id), 'is_down_group_page')}>${esc(m.name)}</a>`).join(' &middot; ')}</p>`
+  const windowCutoff = Date.now() - RECENT_INCIDENTS_DAYS * 86_400_000
+  const hasOlderOpen = incidents.some((inc) => inc.status !== 'resolved' && inc.status !== 'monitoring' && !(periodActivityMs(inc) >= windowCutoff))
   const incidentSection = incidents.length > 0
-    ? `<h2>Recent Incidents <span class="incidents-window">(last ${RECENT_INCIDENTS_DAYS} days)</span></h2>
+    ? `<h2>Recent Incidents <span class="incidents-window">(last ${RECENT_INCIDENTS_DAYS} days${hasOlderOpen ? ' + still open' : ''})</span></h2>
 <ul class="incident-list">${incidents.map((inc) => `
     <li class="incident-row">
       <div class="incident-header">
         <span class="incident-service">${inc.component ? esc(inc.component) : inc.members.map((m) => `<a href="/is-${esc(m.slug)}-down">${esc(m.name)}</a>`).join(', ')}</span>
         <span class="incident-title">${esc(inc.title)}</span>
-        <span class="incident-meta">${esc(incidentMeta(inc))}</span>
+        <span class="incident-meta">${incidentMetaHtml(inc)}</span>
       </div>${renderFamilyIncidentTimeline(inc)}${inc.aiSummary ? `
       <div class="incident-ai">
         <span class="incident-ai-badge">${inc.status === 'resolved' ? '🤖 Post-Incident Analysis' : '🤖 AI Analysis'}</span>
@@ -417,10 +436,10 @@ ${memberErrors.map(({ member, errors }) => `<details class="err-group"${SLUG_TO_
 <p class="cta-title">${esc(alertCtaTitle(family.name, headline, unknownNames))}</p>
 <label class="cta-member" for="alert-service">Alerts for <select id="alert-service" class="report-input">${alertOptions}</select></label>
 <div class="cta-buttons">
-<a class="btn btn-brand btn-slack" id="alert-slack-install" href="${esc(slackInstallUrl([firstMember.id]))}" data-ga="click_add_to_slack" data-ga-loc="is_down_group_page" data-ga-svc="${esc(firstMember.id)}">${slackLogoSvg()}<span>Add to Slack</span></a>
+<button type="button" class="btn btn-brand btn-slack" id="alert-slack" data-slack="/feed subscribe ${alertFeed(firstMember.slug)}" data-svc="${esc(firstMember.id)}" ${slackCtaAttr('copy')}>${slackLogoSvg()}<span class="btn-label">Copy Slack /feed command</span></button>
 <button type="button" class="btn btn-brand" id="alert-rss" data-rss="${alertFeed(firstMember.slug)}" data-svc="${esc(firstMember.id)}">${RSS_ICON_SVG}<span class="btn-label">Copy RSS feed</span></button>
 </div>
-<p class="cta-alt">Can't install Slack apps? <button type="button" class="link-btn" id="alert-slack" data-slack="/feed subscribe ${alertFeed(firstMember.slug)}" data-svc="${esc(firstMember.id)}">Copy the /feed command</button></p>
+<p class="cta-alt">Or install the AIWatch app in a Slack channel: <a id="alert-slack-install" href="${esc(slackInstallUrl([firstMember.id]))}" data-ga="click_add_to_slack" data-ga-loc="is_down_group_page" data-ga-svc="${esc(firstMember.id)}" ${slackCtaAttr('install')}>Add to Slack</a></p>
 <p class="cta-alt"><a href="https://ai-watch.dev/#settings?focus=alerts" data-ga="click_cta_alerts" data-ga-loc="is_down_group_page" data-ga-source="status_banner_secondary">Prefer Discord push alerts? Set up here &rarr;</a></p>
 </div>`
 
@@ -528,6 +547,7 @@ ${memberErrors.map(({ member, errors }) => `<details class="err-group"${SLUG_TO_
 <script type="application/ld+json">${safeJsonLd(jsonLd)}</script>
 ${CONSENT_INIT_COMMENT}
 ${consentInitScript()}
+${clarityInitScript()}
 <style>
   body { background:#080c10; color:#e6edf3; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; max-width:720px; margin:0 auto; padding:24px 16px; box-sizing:border-box; }
   @media (max-width:600px) { body { padding:16px 12px; } }
@@ -571,6 +591,8 @@ ${INCIDENT_TIMELINE_CSS}
   .monthly-report { display:flex; flex-wrap:wrap; gap:6px 10px; margin:12px 0 0; padding:12px 16px; border-left:3px solid #58a6ff; border-radius:4px; background:#161b22; color:#c9d1d9; font-size:0.9rem; }
   .monthly-report span { color:#9ca3af; flex-basis:100%; }
   .monthly-report a { color:#58a6ff; text-decoration:none; }
+  .monthly-report a .report-new { color:#080c10; flex-basis:auto; }
+  ${REPORT_NEW_CSS}
   .incident-ai { padding:12px 16px; border-top:1px solid #1f2937; background:#0d1420; }
   .incident-ai-badge { font-size:0.8rem; color:#9ca3af; }
   .incident-ai p { margin:6px 0 0; font-size:0.9rem; }
@@ -606,8 +628,10 @@ ${ALERT_CTA_CSS}  .cta-member { display:flex; align-items:center; justify-conten
   .report-actions { display:flex; gap:10px; margin-top:18px; }
   .report-actions .btn { flex:1; }
   .report-msg { margin:12px 0 0; color:#3fb950; font-size:13px; }
+  ${DEVICE_CHECK_CSS}
 </style>
 <script>${LAST_CHECKED_CLIENT_JS}</script>
+<script>${LOCAL_TIME_CLIENT_JS}</script>
 </head>
 <body>
 <h1>${STATUS_EMOJI[headline]} Is ${esc(family.name)} Down?</h1>
@@ -617,6 +641,7 @@ ${referenceSection}${summarySection}
 ${monthlyReportSection}
 ${alertSection}
 ${extCtaSection}
+${renderDeviceCheckGroup(members, outageActive)}
 ${renderScheduledMaintenance(maintenances, 'ongoing')}${renderScheduledMaintenance(maintenances, 'upcoming')}
 ${incidentSection}
 ${communityReportSection}
@@ -624,6 +649,7 @@ ${errorsSection}
 ${shareSection}
 ${otherFamiliesSection}
 ${reportSection}
+<script>${REPORT_NEW_CLIENT_JS}</script>
 <script>
 // #842-B / #1193 — consent-free outage-moment audience beacon, the same one the per-service is-down
 // pages fire (api/_shared/audience-beacon.ts). It has to be here because the operator Reddit block
@@ -634,7 +660,10 @@ ${reportSection}
 // service that had no outage.
 // (No backticks in this comment: it sits inside a template literal — see #842-B.)
 // #1280 — 'group' is what makes beaconSvcId readable; see worker/src/outage-audience.ts.
-${audienceBeaconScript(beaconSvcId, headline === 'down' || headline === 'degraded', 'group')}
+${audienceBeaconScript(beaconSvcId, outageActive, 'group')}
+// #2129 — consent-free count of the two Slack alert buttons (GA is the consent-gated floor).
+${slackCtaClickBeacon(outageActive, 'group')}
+${reportClickBeacon('group')}
 // #1243 — hold the BUTTON in a variable instead of reading e.currentTarget inside the async callback.
 // The DOM resets currentTarget to null once dispatch finishes, and the clipboard promise resolves
 // after that, so the old code threw a TypeError in .then(): the copy succeeded but the confirmation
@@ -712,6 +741,7 @@ ${REPORT_GUARD_CLIENT_JS}  var modal = document.getElementById('report-modal'), 
       .catch(function(){ message.hidden = false; message.textContent = 'Could not send — please try again later'; submit.disabled = false })
   })
 })()
+${deviceCheckGroupConnectSrc(members).length > 0 ? DEVICE_CHECK_JS : ''}
 // #482-style delegated GA4 hook — CSP-clean (no inline handlers). Maps the subset of data-ga-*
 // attributes this page emits; the individual pages' listener (html-template.ts) maps more, so an
 // attribute copied from there would be dropped here without one added below.
@@ -719,7 +749,7 @@ document.addEventListener('click', function(e){
   var g = e.target.closest('[data-ga]')
   if (!g) return
   var d = g.dataset
-  ${historyClickBeacon(headline === 'down' || headline === 'degraded', 'group')}
+  ${historyClickBeacon(outageActive, 'group')}
   if (typeof gtag !== 'function') return
   var p = {}
   if (g.dataset.gaLoc) p.location = g.dataset.gaLoc
@@ -730,6 +760,7 @@ document.addEventListener('click', function(e){
   // instead, since a click that fails to copy is not a share (two would also double-count).
   if (g.dataset.gaMethod) { p.method = g.dataset.gaMethod; p.content_type = 'is_x_down' }
   if (g.dataset.gaItem) p.item_id = g.dataset.gaItem
+  if (g.dataset.gaBadge) p.badge = g.dataset.gaBadge
   gtag('event', g.dataset.ga, p)
 })
 </script>
@@ -786,6 +817,7 @@ export default async function handler(req: Request) {
     let copyReason: string | null = null
     let fallbackReason = 'unexpected_error'
     let missingMembers: string[] = []
+    let reportNotice: ReportNotice | null = null
     try {
       // #1831 — this family's members in full; the other families' members for their status only.
       const statusOnlyIds = Object.values(FAMILY_GROUPS).filter((f) => f.slug !== family.slug).flatMap((f) => f.members)
@@ -800,6 +832,7 @@ export default async function handler(req: Request) {
       }
       if (statusFetch.ok) {
         const data = statusFetch.data as {
+          latestReport?: unknown
           services: Array<{
             id: string; name: string; status: string; lastChecked?: string
             uptime30d?: number | null; aiwatchScore?: number | null; scoreGrade?: string | null
@@ -810,7 +843,7 @@ export default async function handler(req: Request) {
             probeContradicted?: boolean
             incidents?: Array<{
               id: string; title: string; status: 'investigating' | 'identified' | 'monitoring' | 'resolved'
-              startedAt: string; resolvedAt?: string | null; duration: string | null
+              startedAt: string; resolvedAt?: string | null; duration: string | null; crossEventKey?: string
               // #1292 — read them if the upstream carries them, so the row's guard is wired rather
               // than latent. Absent on every other source.
               derived?: 'status_history'; derivedDay?: string
@@ -828,7 +861,7 @@ export default async function handler(req: Request) {
             // #1614 — records older than the live feed reaches; the 30-day summary only.
             incidentsBeyondFeed?: Array<{
               id: string; title: string; status: 'investigating' | 'identified' | 'monitoring' | 'resolved'
-              startedAt: string; resolvedAt?: string | null; duration: string | null
+              startedAt: string; resolvedAt?: string | null; duration: string | null; crossEventKey?: string
               derived?: 'status_history'; derivedDay?: string
             }>
           }>
@@ -906,22 +939,18 @@ export default async function handler(req: Request) {
           const memberName = resolvedName(id, slug)
           if (s?.incidentSourceStale) continue
           for (const inc of s?.incidentsBeyondFeed ?? []) {
-            const summaryExisting = allIncidentsById.get(inc.id)
-            if (summaryExisting) summaryExisting.members.push({ name: memberName, slug })
-            else allIncidentsById.set(inc.id, {
-              members: [{ name: memberName, slug }], title: inc.title, status: inc.status,
+            addFamilyIncident(allIncidentsById, inc.id, {
+              members: [{ name: memberName, slug }], crossEventKey: inc.crossEventKey, title: inc.title, status: inc.status,
               startedAt: inc.startedAt, resolvedAt: inc.resolvedAt, duration: inc.duration,
               derived: inc.derived, derivedDay: inc.derivedDay,
             })
           }
           for (const inc of s?.incidents ?? []) {
-            // #1243 — the share card's `&i=` identity token: NEWEST unresolved, taken before the
-            // display filters below so a long-running outage still gets one. Ranking by date rather
+            // #1243 — the share card's `&i=` identity token: NEWEST unresolved. Ranking by date rather
             // than by encounter order matters because this loop runs in `family.members` declaration
             // order while `filterByComponentStatus` keeps a `monitoring` incident after that member's
             // badge recovers (worker/src/services.ts), so "first" would pick a `monitoring` tail.
-            // An unparseable date never wins, so the token can only name an incident the page could
-            // also display — same fail-closed posture as the filter below.
+            // An unparseable date never wins.
             if (inc.status !== 'resolved') {
               const ms = new Date(inc.startedAt).getTime()
               if (!Number.isNaN(ms) && ms > shareIncidentStartedMs) {
@@ -929,27 +958,12 @@ export default async function handler(req: Request) {
                 shareIncidentStartedMs = ms
               }
             }
-            const summaryExisting = allIncidentsById.get(inc.id)
-            if (summaryExisting) {
-              summaryExisting.members.push({ name: memberName, slug })
-            } else {
-              allIncidentsById.set(inc.id, {
-                members: [{ name: memberName, slug }], title: inc.title, status: inc.status,
-                startedAt: inc.startedAt, resolvedAt: inc.resolvedAt, duration: inc.duration,
-                derived: inc.derived, derivedDay: inc.derivedDay,
-              })
-            }
-            // #1164 round-3 review (silent-failure-hunter) — `new Date(inc.startedAt).getTime()` is
-            // NaN for a missing/malformed date, and `NaN < cutoff` is always false — the old bare
-            // inequality let a garbage-dated incident fail OPEN (never filtered, kept forever) instead
-            // of failing safe. Reject NaN explicitly, same posture as the resolved-analysis window below.
-            const startedMs = new Date(inc.startedAt).getTime()
-            if (Number.isNaN(startedMs) || startedMs < cutoff) continue
-            const existing = byIncidentId.get(inc.id)
-            if (existing) {
-              existing.members.push({ name: memberName, slug })
-              continue
-            }
+            addFamilyIncident(allIncidentsById, inc.id, {
+              members: [{ name: memberName, slug }], crossEventKey: inc.crossEventKey, title: inc.title, status: inc.status,
+              startedAt: inc.startedAt, resolvedAt: inc.resolvedAt, duration: inc.duration,
+              derived: inc.derived, derivedDay: inc.derivedDay, timeline: inc.timeline,
+            })
+            if (!inRecencyWindow(inc, cutoff)) continue
             // #1164 review — a RESOLVED incident's analysis is shown too (mirrors the individual is-down
             // page's "Post-Incident Analysis" card, html-template.ts renderAIInsight): an operator
             // replying to an "is X down" tweet shortly after recovery needs the same root-cause
@@ -961,8 +975,8 @@ export default async function handler(req: Request) {
               ? !!inc.resolvedAt && Date.now() - new Date(inc.resolvedAt).getTime() <= RESOLVED_ANALYSIS_WINDOW_MS
               : true
             const analysis = recoveredRecently ? analysisByIncidentId.get(inc.id) : undefined
-            byIncidentId.set(inc.id, {
-              members: [{ name: memberName, slug }], title: inc.title, status: inc.status,
+            addFamilyIncident(byIncidentId, inc.id, {
+              members: [{ name: memberName, slug }], crossEventKey: inc.crossEventKey, title: inc.title, status: inc.status,
               startedAt: inc.startedAt, resolvedAt: inc.resolvedAt, duration: inc.duration,
               derived: inc.derived, derivedDay: inc.derivedDay, timeline: inc.timeline,
               aiSummary: analysis?.summary, aiProgress: analysis?.progress, aiEstimatedRecovery: analysis?.estimatedRecovery,
@@ -976,8 +990,7 @@ export default async function handler(req: Request) {
           const s = byId.get(id)
           if (s?.incidentSourceStale) continue
           for (const inc of s?.referenceIncidents ?? []) {
-            const startedMs = new Date(inc.startedAt).getTime()
-            if (Number.isNaN(startedMs) || startedMs < cutoff) continue
+            if (!inRecencyWindow(inc, cutoff)) continue
             if (byIncidentId.has(inc.id)) continue
             byIncidentId.set(inc.id, {
               component: (inc.componentNames ?? []).join(', '), members: [], title: inc.title, status: inc.status,
@@ -992,16 +1005,16 @@ export default async function handler(req: Request) {
           }
         }
         referenceComponents = Array.from(referenceById.values())
-        incidents = Array.from(byIncidentId.values())
+        incidents = familyIncidentRows(byIncidentId)
           .sort((a, b) => {
             const aOngoing = a.status === 'resolved' ? 0 : 1
             const bOngoing = b.status === 'resolved' ? 0 : 1
             if (aOngoing !== bOngoing) return bOngoing - aOngoing
-            return new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime()
+            return periodActivityMs(b) - periodActivityMs(a)
           })
           .slice(0, RECENT_INCIDENTS_MAX)
         summary = members.every((member) => !member.incidentSourceStale && member.status !== 'unknown')
-          ? recentFamilySummary(Array.from(allIncidentsById.values()))
+          ? recentFamilySummary(familyIncidentRows(allIncidentsById))
           : null
         // Same gate as api/is-down.ts: the report feed is read only when the provider reports a
         // problem (or Better Stack exposes a sub-threshold partial). An operational family can still
@@ -1023,6 +1036,7 @@ export default async function handler(req: Request) {
           }
         }))
         communityReports = reportResults.flat().sort((a, b) => b.timestamp - a.timestamp)
+        reportNotice = parseReportNotice(data.latestReport)
         isFallback = false
       }
     } catch (err) {
@@ -1034,8 +1048,8 @@ export default async function handler(req: Request) {
     else if (copyReason) await notifyEdgeFallback(WORKER_API, { surface: 'is-down-group', slug: familyKey, reason: `${copyReason}_served_copy` }, `is-down-group/${familyKey}`)
     else if (memberMissing) await notifyEdgeFallback(WORKER_API, { surface: 'is-down-group', slug: familyKey, reason: 'service_missing' }, `is-down-group/${familyKey}`)
 
-    const html = renderGroupPage(family, members, incidents, summary, communityReports, otherFamilies, ogStatusHint, ogIncidentToken, shareIncidentToken, referenceComponents, maintenances)
-    const csp = await cspForHtml(html, { enforce: true })
+    const html = renderGroupPage(family, members, incidents, summary, communityReports, otherFamilies, ogStatusHint, ogIncidentToken, shareIncidentToken, referenceComponents, maintenances, reportNotice)
+    const csp = await cspForHtml(html, { enforce: true, extraConnectSrc: deviceCheckGroupConnectSrc(members) })
     // Mirrors is-down.ts's fallback semantics: a fetch failure renders "unknown" for every member
     // (never a fabricated status), and the 503 + no-store tells caches/crawlers not to trust or cache
     // that render, exactly like the single-service page.

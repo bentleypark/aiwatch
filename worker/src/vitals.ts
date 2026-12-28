@@ -10,13 +10,6 @@ export interface VitalsPayload {
 export type VitalName = 'LCP' | 'FCP' | 'TTFB' | 'CLS' | 'INP'
 export const VITAL_NAMES: VitalName[] = ['LCP', 'FCP', 'TTFB', 'CLS', 'INP']
 
-export interface VitalsDaily {
-  count: number
-  cumulativeCount: number // kept for interface compat — equals count (history reads removed)
-  daysWithData: number    // kept for interface compat — always 1
-  p75: Record<VitalName, number>
-}
-
 // Max samples per metric to cap KV value size (~50KB)
 const MAX_SAMPLES = 2000
 
@@ -94,11 +87,27 @@ export async function writeVitalsToKV(kv: KVNamespace, metrics: Partial<Record<V
   }), { expirationTtl: 3 * 86400 })
 }
 
+export interface VitalsHistoryRow { count: number; p75: Partial<Record<VitalName, number>>; n?: Partial<Record<VitalName, number>> }
+
+/** A `vitals:{date}` value → the row archived as `vitals:history:{date}`; `n` = samples per metric, and a
+ *  metric with none has no `p75`. Throws on bad JSON. */
+export function vitalsHistoryRow(raw: string): VitalsHistoryRow | null {
+  const data = JSON.parse(raw) as VitalsKVData
+  if (!data.count || !data.allValues) return null
+  const p75: Partial<Record<VitalName, number>> = {}
+  const n: Partial<Record<VitalName, number>> = {}
+  for (const name of VITAL_NAMES) {
+    const values = data.allValues[name] ?? []
+    n[name] = values.length
+    if (values.length > 0) p75[name] = computeP75(values)
+  }
+  return { count: data.count, p75, n }
+}
+
 /**
- * Archive yesterday's vitals as p75 summary (called by daily summary cron).
- * Stores compact { count, p75 } instead of raw arrays. TTL 90 days.
- * Note: readVitalsSummary no longer reads history keys (daily n≥30 threshold),
- * but archival is kept for monthly reports and long-term trend analysis.
+ * Archive yesterday's vitals as a `vitalsHistoryRow` (called every cron cycle; skips once archived).
+ * Stores compact { count, p75, n } instead of raw arrays. TTL 90 days.
+ * Read by the weekly briefing's Web Vitals line (#2126).
  */
 export async function archiveVitals(kv: KVNamespace): Promise<boolean> {
   const yesterday = new Date(Date.now() - 86_400_000).toISOString().split('T')[0]
@@ -113,15 +122,10 @@ export async function archiveVitals(kv: KVNamespace): Promise<boolean> {
   if (!raw) return false
 
   try {
-    const data = JSON.parse(raw) as VitalsKVData
-    if (!data.count || !data.allValues) return false
+    const row = vitalsHistoryRow(raw)
+    if (!row) return false
 
-    const p75: Record<string, number> = {}
-    for (const name of VITAL_NAMES) {
-      p75[name] = computeP75(data.allValues[name] ?? [])
-    }
-
-    await kv.put(destKey, JSON.stringify({ count: data.count, p75 }), {
+    await kv.put(destKey, JSON.stringify(row), {
       expirationTtl: 90 * 86400, // 90 days
     })
     return true
@@ -137,33 +141,6 @@ export function computeP75(values: number[]): number {
   const sorted = [...values].sort((a, b) => a - b)
   const idx = Math.ceil(sorted.length * 0.75) - 1
   return sorted[Math.max(0, idx)]
-}
-
-/** Read today's vitals from KV and compute p75 summary for Daily Report.
- *  Analysis confidence is based on today's sample count (n≥30 for reliable p75). */
-export async function readVitalsSummary(kv: KVNamespace): Promise<VitalsDaily | null> {
-  const today = new Date().toISOString().split('T')[0]
-  const key = `vitals:${today}`
-  const raw = await kv.get(key).catch((err) => {
-    console.error('[vitals] KV read failed:', key, err instanceof Error ? err.message : err)
-    return null
-  })
-  if (!raw) return null
-
-  try {
-    const data = JSON.parse(raw) as VitalsKVData
-    if (!data.count || !data.allValues) return null
-
-    const p75: Record<string, number> = {}
-    for (const name of VITAL_NAMES) {
-      p75[name] = computeP75(data.allValues[name] ?? [])
-    }
-
-    return { count: data.count, cumulativeCount: data.count, daysWithData: 1, p75: p75 as Record<VitalName, number> }
-  } catch (err) {
-    console.error('[vitals] parse failed:', key, err instanceof Error ? err.message : err)
-    return null
-  }
 }
 
 /** Rate grade based on Web Vitals thresholds (Good / Needs Improvement / Poor) */
@@ -183,64 +160,8 @@ export function vitalsEmoji(grade: 'good' | 'needs-improvement' | 'poor'): strin
   return grade === 'good' ? '🟢' : grade === 'needs-improvement' ? '🟡' : '🔴'
 }
 
-const VITAL_DESC: Record<VitalName, string> = {
-  LCP: '최대 요소 렌더링',
-  FCP: '첫 콘텐츠 표시',
-  TTFB: '서버 응답 시간',
-  CLS: '레이아웃 흔들림',
-  INP: '인터랙션 반응',
+/** CLS is stored ×1000; INP in ms; the rest in ms, shown in seconds. */
+export function formatVitalValue(name: VitalName, val: number): string {
+  return name === 'CLS' ? (val / 1000).toFixed(3) : name === 'INP' ? `${val}ms` : `${(val / 1000).toFixed(2)}s`
 }
 
-/** Format vitals for Discord daily summary */
-export function formatVitalsSection(vitals: VitalsDaily): string {
-  const lines: string[] = []
-  lines.push(`\n📊 **Web Vitals** (p75, n=${vitals.count})`)
-  for (const name of VITAL_NAMES) {
-    const val = vitals.p75[name]
-    if (!val && val !== 0) continue
-    const grade = vitalsGrade(name, val)
-    const emoji = vitalsEmoji(grade)
-    const display = name === 'CLS'
-      ? (val / 1000).toFixed(3)  // convert back to decimal
-      : name === 'INP' ? `${val}ms` : `${(val / 1000).toFixed(2)}s`
-    const label = grade === 'good' ? 'Good' : grade === 'needs-improvement' ? 'Needs Improvement' : 'Poor'
-    lines.push(`   ${name.padEnd(5)} ${display.padStart(7)} ${emoji} ${label} — ${VITAL_DESC[name]}`)
-  }
-  lines.push(`   _p75 = 사용자 75%가 이 값 이하를 경험_`)
-
-  // Analysis confidence based on today's sample size (n≥30 for reliable p75)
-  const MIN_DAILY_SAMPLES = 30
-  if (vitals.count < MIN_DAILY_SAMPLES) {
-    lines.push(`\n   ⚠️ 표본 부족 (n=${vitals.count}, 최소 ${MIN_DAILY_SAMPLES} 필요) — 분석 판단 보류`)
-  } else {
-    const issues: string[] = []
-    const good: string[] = []
-    for (const name of VITAL_NAMES) {
-      const val = vitals.p75[name]
-      if (!val && val !== 0) continue
-      const grade = vitalsGrade(name, val)
-      const display = name === 'CLS'
-        ? (val / 1000).toFixed(3)
-        : name === 'INP' ? `${val}ms` : `${(val / 1000).toFixed(2)}s`
-      if (grade === 'poor') {
-        issues.push(`   🔴 ${name} ${display} — 기준 초과 (${VITAL_DESC[name]})`)
-      } else if (grade === 'needs-improvement') {
-        issues.push(`   🟡 ${name} ${display} — 기준 미달 (${VITAL_DESC[name]})`)
-      } else {
-        good.push(name)
-      }
-    }
-    if (issues.length > 0) {
-      lines.push(`\n   ⚠️ **주의 지표**`)
-      lines.push(...issues)
-    }
-    if (good.length > 0) {
-      lines.push(`   ✅ ${good.join(', ')} 양호`)
-    }
-    if (issues.length === 0) {
-      lines.push(`\n   ✅ 모든 지표 양호`)
-    }
-  }
-
-  return lines.join('\n')
-}

@@ -1,7 +1,7 @@
 // Overview — summary stats, service grid, recent incidents, latency rankings, AI panel.
 // Design mockup: svc-card with left border, provider, 3-col metrics, variable-height history bars.
 
-import { useState, useEffect, useMemo, Fragment } from 'react'
+import { useState, useEffect, useMemo, useId, useRef, Fragment } from 'react'
 import IncidentTimeline from '../components/IncidentTimeline'
 import ReportModal from '../components/ReportModal'
 import RecentUserReports from '../components/RecentUserReports'
@@ -11,14 +11,16 @@ import { usePolling } from '../hooks/usePolling'
 import { useSettings } from '../hooks/useSettings'
 import { trackEvent } from '../utils/analytics'
 import { isUnreliableUptime, noOfficialUptime } from '../utils/serviceReliability'
+import { liveIncidentMap } from '../utils/liveIncidentRows'
 import { buildRecoveredRows, recoveredDetailText } from '../utils/recoveredGrouping'
-import { SCORE_BG_CLASS, SCORE_BADGE_CLASS, SERVICE_CATEGORIES, getGroupedFallbacksExcludingRegionSwitchable, ALL_SERVICES_FEED_URL, outboundReferralUrl, sendReferralBeacon } from '../utils/constants'
+import { SCORE_BG_CLASS, SCORE_BADGE_CLASS, SERVICE_CATEGORIES, RANKABLE_CATEGORY_KEYS, ALL_SERVICES_FEED_URL, outboundReferralUrl, sendReferralBeacon } from '../utils/constants'
 import RssCopyIcon from '../components/RssCopyIcon'
 import SlackInstallLink from '../components/SlackInstallLink'
 import { regionStatusOf } from '../utils/regionStatus'
 import { buildCalendarFromIncidents, calendarDaysOf } from '../utils/calendar'
 import { groupBadgeText, hidesEntryStatus } from '../utils/groupLabels'
 import { compareIncidents, compareGroupedRows, getContextualTime, dominantGroupStatus, sumGroupDuration, formatDurationMs, incidentDurationText, incidentDisplayStatus } from '../utils/incidentSort'
+import { isWithinPeriod } from '../utils/archiveMerge'
 import { groupIncidents } from '../utils/incidentGrouping'
 import { incidentNote } from '../utils/incidentNote'
 import { formatTime, formatDate } from '../utils/time'
@@ -29,8 +31,8 @@ import EmptyState from '../components/EmptyState'
 import { showRecoveredChip } from '../utils/liveIncident'
 import { rankedByLatency } from '../utils/latencyRanking'
 import { latencyCardState, overviewLatencyCell, latestProbeData } from '../utils/latencyCard'
-import { mergeReferenceRows } from '../utils/referenceIncidents'
-import { buildAffectedEntries, isEntryExpandable, issueSort, otherOpenIncidentsOf } from '../utils/affectedServices'
+import { mergeReferenceRows, openReferenceRows } from '../utils/referenceIncidents'
+import { buildAffectedEntries, buildOpenIncidentEntries, entryFallbackGroups, hasPopoverApi, isEntryExpandable, issueSort, otherOpenIncidentsOf } from '../utils/affectedServices'
 import { sharedUpstreamGroups } from '../../worker/src/shared-upstream'
 import { rowHighlight } from '../utils/rowHighlight'
 import { formatMaintenanceRange, maintenancePhaseKey, maintenanceWindowsOf } from '../utils/maintenance'
@@ -57,6 +59,8 @@ const INC_BAR_CLASS = {
 }
 
 // ── Sub-components ───────────────────────────────────────────
+
+const FOCUS_RING = 'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--border-hi)]'
 
 const STAT_TOP_COLOR = {
   'text-[var(--green)]': 'var(--green)',
@@ -272,9 +276,8 @@ function FilterTabs({ filter, setFilter, total, operationalCount, issueCount, do
 }
 
 // Service categories rendered as Overview sections (mirrors the sidebar taxonomy, #646; dev-audience
-// ordering, #658). Order matches SERVICE_CATEGORIES key order — keep the two in sync. 'all' is the
-// meta-bucket (no section of its own); the seven below partition every service.
-const SECTION_KEYS = ['llm', 'agents', 'voice', 'inference', 'observability', 'video', 'image', 'apps']
+// ordering, #658). 'all' is the meta-bucket (no section of its own); the keys below partition every service.
+const SECTION_KEYS = RANKABLE_CATEGORY_KEYS
 const CATEGORY_TAB_KEYS = ['all', ...SECTION_KEYS]
 
 // Category selector on the Overview itself (#646) — mirrors the sidebar's category filter so the
@@ -309,9 +312,86 @@ function CategoryTabs({ categoryFilter, setCategoryFilter, t }) {
   )
 }
 
+// #2013 — a row header and its detail. With the Popover API the detail floats under the header, so
+// the grid row it sits in never grows; without it, or when `inline`, the detail expands in place.
+function ExpandableDetail({ expandable, inline = false, renderHeader, children, layoutClass = '', hoverClass = 'hover:bg-[var(--bg2)]', style, staticStyle = style, inlineStyle, inlineClass, testIds = {}, t }) {
+  const [expanded, setExpanded] = useState(false)
+  const panelId = useId()
+  const titleId = useId()
+  const headerRef = useRef(null)
+  const panelRef = useRef(null)
+  const floating = expandable && !inline && hasPopoverApi()
+  useEffect(() => {
+    const panel = panelRef.current
+    if (!panel) return
+    const onBeforeToggle = (e) => { if (e.newState === 'open') setExpanded(true) }
+    const onToggle = (e) => setExpanded(e.newState === 'open')
+    panel.addEventListener('beforetoggle', onBeforeToggle)
+    panel.addEventListener('toggle', onToggle)
+    return () => {
+      panel.removeEventListener('beforetoggle', onBeforeToggle)
+      panel.removeEventListener('toggle', onToggle)
+    }
+  }, [floating])
+  const header = renderHeader({ expanded, titleId })
+  if (!expandable) {
+    return <div data-testid={testIds.header} className={layoutClass || undefined} style={staticStyle}>{header}</div>
+  }
+  const headerClass = `${layoutClass} cursor-pointer ${hoverClass} rounded transition-colors ${FOCUS_RING}`
+  if (floating) {
+    const closePanel = () => { panelRef.current?.hidePopover(); headerRef.current?.focus() }
+    return (
+      <>
+        <button
+          ref={headerRef}
+          type="button"
+          data-testid={testIds.header}
+          popoverTarget={panelId}
+          className={`w-[calc(100%+8px)] text-left ${headerClass}`}
+          style={style}
+        >
+          {header}
+        </button>
+        <dialog
+          ref={panelRef}
+          id={panelId}
+          popover="auto"
+          aria-labelledby={titleId}
+          data-testid={testIds.panel}
+          className="anchored-detail-panel"
+        >
+          <div className="sticky top-0 z-10 flex justify-end bg-[var(--bg1)]" style={{ paddingTop: '6px' }}>
+            <button
+              type="button"
+              onClick={closePanel}
+              aria-label={t('modal.close')}
+              className="text-[var(--text1)] hover:text-[var(--text0)] transition-colors"
+              style={{ fontSize: '16px', lineHeight: 1, padding: '2px 6px' }}
+            >
+              ×
+            </button>
+          </div>
+          {expanded && children}
+        </dialog>
+      </>
+    )
+  }
+  return (
+    <details open={expanded} onToggle={(e) => setExpanded(e.currentTarget.open)}>
+      <summary
+        data-testid={testIds.header}
+        className={`list-none [&::-webkit-details-marker]:hidden ${headerClass}`}
+        style={style}
+      >
+        {header}
+      </summary>
+      {expanded && <div className={inlineClass} style={inlineStyle}>{children}</div>}
+    </details>
+  )
+}
+
 // Grouped flap incidents (same title, same day) — compact expandable row (#496)
 export function GroupIncidentItem({ group, lang, t }) {
-  const [expanded, setExpanded] = useState(false)
   // Use canonical dominantGroupStatus (handles 'ongoing' alias + uniformStatus fast-path)
   const dominantStatus = dominantGroupStatus(group)
   const barCls = INC_BAR_CLASS[dominantStatus] ?? INC_BAR_CLASS.resolved
@@ -335,160 +415,198 @@ export function GroupIncidentItem({ group, lang, t }) {
       : t('overview.incidents.total').replace('{d}', formatDurationMs(summed.totalMs))
   return (
     <div style={{ marginBottom: '8px' }}>
-      <div
-        role="button"
-        tabIndex={0}
-        aria-expanded={expanded}
-        className="flex gap-2.5 items-start cursor-pointer hover:bg-[var(--bg2)] rounded transition-colors focus:outline-none focus:ring-1 focus:ring-[var(--border-hi)]"
+      <ExpandableDetail
+        expandable
+        layoutClass="flex gap-2.5 items-start"
         style={{ padding: '2px 4px', margin: '-2px -4px' }}
-        onClick={() => setExpanded(v => !v)}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setExpanded(v => !v) } }}
-      >
-        <div
-          className="mono text-[10px] text-[var(--text2)] whitespace-nowrap shrink-0"
-          style={{ width: '52px', paddingTop: '1px' }}
-          title={`${dateStr} · ${group.count} occurrences`}
-        >
-          {dateStr}
-        </div>
-        <div className={`w-[2px] rounded self-stretch ${barCls}`} style={{ minHeight: '32px' }} />
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-1.5 flex-wrap" style={{ marginBottom: '2px' }}>
-            <div className="text-[12px] font-medium text-[var(--text0)] line-clamp-2">
-              {serviceName} — {group.heading}
-            </div>
+        inlineClass="border-l-2 border-[var(--border)]"
+        inlineStyle={{ marginLeft: '6px', paddingLeft: '8px', paddingTop: '4px', background: 'var(--bg0)', borderRadius: '0 4px 4px 0' }}
+        testIds={{ header: 'incident-group-header', panel: 'incident-group-panel' }}
+        t={t}
+        renderHeader={({ expanded, titleId }) => (
+          <>
             <span
-              className="shrink-0 mono bg-[var(--bg3)] text-[var(--text2)]"
-              style={{ fontSize: '9px', padding: '1px 5px', borderRadius: '3px', letterSpacing: '0.04em' }}
+              className="block mono text-[10px] text-[var(--text2)] whitespace-nowrap shrink-0"
+              style={{ width: '52px', paddingTop: '1px' }}
+              title={`${dateStr} · ${group.count} occurrences`}
             >
-              {group.run ? groupBadgeText(group, t) : `×${group.count}`}
+              {dateStr}
             </span>
-            <span className="shrink-0 text-[9px] text-[var(--text2)]" aria-hidden="true">
-              {expanded ? '▾' : '▸'}
+            <span className={`block w-[2px] rounded self-stretch ${barCls}`} style={{ minHeight: '32px' }} />
+            <span className="block flex-1 min-w-0">
+              <span className="flex items-center gap-1.5 flex-wrap" style={{ marginBottom: '2px' }}>
+                <span id={titleId} className="text-[12px] font-medium text-[var(--text0)] line-clamp-2">
+                  {serviceName} — {group.heading}
+                </span>
+                <span
+                  className="shrink-0 mono bg-[var(--bg3)] text-[var(--text2)]"
+                  style={{ fontSize: '9px', padding: '1px 5px', borderRadius: '3px', letterSpacing: '0.04em' }}
+                >
+                  {group.run ? groupBadgeText(group, t) : `×${group.count}`}
+                </span>
+                <span className="shrink-0 text-[9px] text-[var(--text2)]" aria-hidden="true">
+                  {expanded ? '▾' : '▸'}
+                </span>
+              </span>
+              <span className="block mono text-[10px] text-[var(--text2)]">
+                {totalDuration
+                  ?? (dominantStatus === 'monitoring' ? t('overview.incidents.monitoring') : t('incidents.status.ongoing'))}
+              </span>
             </span>
-          </div>
-          <div className="mono text-[10px] text-[var(--text2)]">
-            {totalDuration
-              ?? (dominantStatus === 'monitoring' ? t('overview.incidents.monitoring') : t('incidents.status.ongoing'))}
-          </div>
-        </div>
-      </div>
-      {expanded && (
-        <div
-          className="border-l-2 border-[var(--border)]"
-          style={{ marginLeft: '6px', paddingLeft: '8px', paddingTop: '4px', background: 'var(--bg0)', borderRadius: '0 4px 4px 0' }}
-        >
-          {group.entries.map(inc => (
-            <IncidentItem key={inc.id} incident={{ ...inc, serviceName: inc.serviceName ?? serviceName, affectedNames: inc.affectedNames ?? [serviceName] }} hideStatus={hidesEntryStatus(group, inc)} onInset lang={lang} t={t} />
-          ))}
-        </div>
-      )}
+          </>
+        )}
+      >
+        {group.entries.map(inc => (
+          <IncidentItem key={inc.id} incident={{ ...inc, serviceName: inc.serviceName ?? serviceName, affectedNames: inc.affectedNames ?? [serviceName] }} hideStatus={hidesEntryStatus(group, inc)} onInset inline lang={lang} t={t} />
+        ))}
+      </ExpandableDetail>
     </div>
   )
 }
 
-// Incident item with time + bar + content + accordion timeline
-export function IncidentItem({ incident, lang, t, hideStatus = false, onInset = false }) {
-  const [expanded, setExpanded] = useState(false)
+// Incident item with time + bar + content + timeline
+export function IncidentItem({ incident, lang, t, hideStatus = false, onInset = false, inline = false }) {
   const barCls = hideStatus ? 'bg-[var(--border-hi)]' : INC_BAR_CLASS[incidentDisplayStatus(incident)] ?? INC_BAR_CLASS.resolved
   const hasTimeline = (incident.timeline ?? []).length > 0
   const expandable = hasTimeline || incident.derived === 'status_history'
+  // #406: align the displayed date with the sort axis (`getLatestActivity`).
+  // Resolved → resolvedAt; monitoring/ongoing with a fresh timeline → last update;
+  // else startedAt. Tooltip exposes the full label so users can still tell whether
+  // the date is the start, an update, or the resolution.
+  const ctx = getContextualTime(incident, t)
+  const name = incident.affectedNames?.length > 1 ? incident.affectedNames.join(', ') : incident.serviceName
+  const durationText = incidentDurationText(incident, t, incident.status === 'monitoring' ? t('overview.incidents.monitoring') : t('incidents.status.ongoing'))
   return (
     <div style={{ marginBottom: '8px' }}>
-      <div
-        className={`flex gap-2.5 items-start ${expandable ? `cursor-pointer ${rowHighlight(onInset).hover} rounded transition-colors` : ''}`}
+      <ExpandableDetail
+        expandable={expandable}
+        inline={inline}
+        layoutClass="flex gap-2.5 items-start"
+        hoverClass={rowHighlight(onInset).hover}
         style={{ padding: '2px 4px', margin: '-2px -4px' }}
-        onClick={expandable ? () => setExpanded((v) => !v) : undefined}
-      >
-        {(() => {
-          // #406: align the displayed date with the sort axis (`getLatestActivity`).
-          // Resolved → resolvedAt; monitoring/ongoing with a fresh timeline → last update;
-          // else startedAt. Tooltip exposes the full label so users can still tell whether
-          // the date is the start, an update, or the resolution.
-          const ctx = getContextualTime(incident, t)
-          return (
-            <div
-              className="mono text-[10px] text-[var(--text2)] whitespace-nowrap shrink-0"
+        testIds={{ header: 'incident-row-header', panel: 'incident-timeline-panel' }}
+        t={t}
+        renderHeader={({ expanded, titleId }) => (
+          <>
+            <span
+              className="block mono text-[10px] text-[var(--text2)] whitespace-nowrap shrink-0"
               style={{ width: '52px', paddingTop: '1px' }}
               title={`${ctx.label} ${formatDate(ctx.date, lang, { dayOnly: ctx.dayOnly, day: ctx.day })}`}
             >
               {formatDate(ctx.date, lang, { dayOnly: ctx.dayOnly, day: ctx.day }).split(' ').slice(0, 2).join(' ')}
-            </div>
-          )
-        })()}
-        <div className={`w-[2px] rounded self-stretch ${barCls}`} style={{ minHeight: '32px' }} />
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-1.5">
-            <div className="text-[12px] font-medium text-[var(--text0)] truncate" style={{ marginBottom: '2px' }}>
-              {(incident.affectedNames?.length > 1 ? incident.affectedNames.join(', ') : incident.serviceName)} — {incident.title}
-            </div>
-            {expandable && expanded && (
-              <span className="shrink-0 text-[9px] text-[var(--text2)]">▾</span>
-            )}
-          </div>
-          <div className="mono text-[10px] text-[var(--text2)]">
-            {incidentDurationText(incident, t, incident.status === 'monitoring' ? t('overview.incidents.monitoring') : t('incidents.status.ongoing'))}
-          </div>
-        </div>
-      </div>
-      {expanded && (
-        <div>
-          <IncidentTimeline
-            title={`${incident.affectedNames?.length > 1 ? incident.affectedNames.join(', ') : incident.serviceName} — ${incident.title}`}
-            subtitle={`${formatDate(incident.startedAt, lang, { dayOnly: incident.derived === 'status_history', day: incident.derivedDay })}  ·  ${incidentDurationText(incident, t, incident.status === 'monitoring' ? t('overview.incidents.monitoring') : t('incidents.status.ongoing'))}`}
-            timeline={incident.timeline}
-            note={incidentNote(incident, t)}
-            onClose={() => setExpanded(false)}
-            hideHeader
-            t={t}
-            lang={lang}
-          />
-        </div>
-      )}
+            </span>
+            <span className={`block w-[2px] rounded self-stretch ${barCls}`} style={{ minHeight: '32px' }} />
+            <span className="block flex-1 min-w-0">
+              <span className="flex items-center gap-1.5">
+                <span id={titleId} className="block text-[12px] font-medium text-[var(--text0)] truncate" style={{ marginBottom: '2px' }}>
+                  {name} — {incident.title}
+                </span>
+                {expandable && expanded && (
+                  <span className="shrink-0 text-[9px] text-[var(--text2)]">▾</span>
+                )}
+              </span>
+              <span className="block mono text-[10px] text-[var(--text2)]">
+                {durationText}
+              </span>
+            </span>
+          </>
+        )}
+      >
+        <IncidentTimeline
+          title={`${name} — ${incident.title}`}
+          subtitle={`${formatDate(incident.startedAt, lang, { dayOnly: incident.derived === 'status_history', day: incident.derivedDay })}  ·  ${durationText}`}
+          timeline={incident.timeline}
+          note={incidentNote(incident, t)}
+          hideHeader
+          t={t}
+          lang={lang}
+        />
+      </ExpandableDetail>
+    </div>
+  )
+}
+
+// #2184 — one entry's fallback row, inside its card. #842 — each alternative's name is followed by a
+// compact "Open ↗" pill: name → ServiceDetails (internal); pill → provider site (outbound).
+function FallbackLine({ groups, setPage, t }) {
+  if (groups.length === 0) return null
+  return (
+    <div className="mono text-[11px] text-[var(--text2)]" data-testid="affected-fallback" style={{ marginTop: '6px' }}>
+      <span>{t('overview.banner.fallback')}</span>
+      {groups.map((grp, gi) => (
+        <span key={`${grp.category}:${grp.label}`}>
+          {gi > 0 && ' · '}
+          {' '}<span className="text-[var(--text2)]">{grp.label} → </span>
+          {grp.items.map((f, fi) => {
+            const outUrl = outboundReferralUrl(f.id)
+            return (
+              // #903 — the ', ' separator lives OUTSIDE the nowrap item span so a line
+              // break can occur BETWEEN alternatives (else two glued items overflow the
+              // banner on mobile, clipping the trailing "Open ↗" pill). Intra-item nowrap
+              // still keeps each name+pill together.
+              <Fragment key={f.id}>
+                {fi > 0 && ', '}
+                <span style={{ whiteSpace: 'nowrap' }}>
+                  <span
+                    className="text-[var(--green)] hover:underline cursor-pointer"
+                    onClick={() => { trackEvent('fallback_click', { from_service: 'banner', to_service: f.id, location: 'action_banner' }); setPage({ name: 'service', serviceId: f.id }) }}
+                  >
+                    {f.name}{f.aiwatchScore != null ? ` (${f.aiwatchScore})` : ''}
+                  </span>
+                  {outUrl && (
+                    <a
+                      href={outUrl} target="_blank" rel="nofollow noopener noreferrer"
+                      className="text-[9px] rounded-sm border border-[var(--green)] text-[var(--green)] hover:bg-[var(--green)] hover:text-[var(--on-accent)] no-underline"
+                      style={{ marginLeft: '4px', padding: '0 4px', verticalAlign: 'middle', lineHeight: '1.4' }}
+                      onClick={() => { trackEvent('outbound_fallback_click', { from_service: 'banner', to_service: f.id, location: 'action_banner' }); sendReferralBeacon('', f.id) }}
+                      aria-label={`Open ${f.name} (opens provider site)`}
+                    >{t('overview.banner.openAlt')}</a>
+                  )}
+                </span>
+              </Fragment>
+            )
+          })}
+        </span>
+      ))}
     </div>
   )
 }
 
 // #1959 — the services affected right now, across every category: one entry per shared live incident,
 // newest start first. The category grid below it is unchanged.
-function AffectedEntry({ entry, lang, t, onSelect }) {
-  const [expanded, setExpanded] = useState(false)
+function AffectedEntry({ entry, lang, t, onSelect, fallbackGroups = [], setPage }) {
   const { incident, members } = entry
   const stateLabel = incident?.status === 'monitoring' ? t('overview.incidents.monitoring') : t('incidents.status.ongoing')
   const expandable = isEntryExpandable(entry)
-  const toggle = () => setExpanded((v) => !v)
   return (
     <li
       data-testid="affected-entry"
       className="bg-[var(--bg1)] border border-[var(--border)] rounded-lg"
-      style={{ borderLeft: `3px solid ${entry.status === 'down' ? 'var(--red)' : 'var(--amber)'}`, padding: '10px 12px' }}
+      style={{ borderLeft: `3px solid ${entry.status === 'down' ? 'var(--red)' : entry.status === 'degraded' ? 'var(--amber)' : 'var(--blue)'}`, padding: '10px 12px' }}
     >
       {incident && (
-        <div
-          data-testid="affected-incident-header"
-          {...(expandable ? {
-            role: 'button',
-            tabIndex: 0,
-            'aria-expanded': expanded,
-            onClick: toggle,
-            onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle() } },
-          } : {})}
-          className={expandable ? 'cursor-pointer hover:bg-[var(--bg2)] rounded transition-colors focus:outline-none focus:ring-1 focus:ring-[var(--border-hi)]' : undefined}
-          style={expandable ? { padding: '2px 4px', margin: '-2px -4px 6px' } : { marginBottom: '6px' }}
+        <ExpandableDetail
+          expandable={expandable}
+          layoutClass="block"
+          style={{ padding: '2px 4px', margin: '-2px -4px 6px' }}
+          staticStyle={{ marginBottom: '6px' }}
+          inlineStyle={{ marginBottom: '6px' }}
+          testIds={{ header: 'affected-incident-header', panel: 'affected-timeline-panel' }}
+          t={t}
+          renderHeader={({ expanded, titleId }) => (
+            <>
+              <span className="flex items-start justify-between gap-2">
+                <span id={titleId} className="text-[12px] font-medium text-[var(--text0)]">{incident.title}</span>
+                {expandable && <span aria-hidden="true" className="shrink-0 text-[9px] text-[var(--text2)]">{expanded ? '▾' : '▸'}</span>}
+              </span>
+              <span className="block mono text-[10px] text-[var(--text2)]">
+                {t('incidents.time.started')} {formatDate(incident.startedAt, lang, { dayOnly: incident.derived === 'status_history', day: incident.derivedDay })}
+                {' · '}{stateLabel}
+                {members.length > 1 && <>{' · '}{t('overview.affected.members').replace('{n}', members.length)}</>}
+              </span>
+            </>
+          )}
         >
-          <div className="flex items-start justify-between gap-2">
-            <div className="text-[12px] font-medium text-[var(--text0)]">{incident.title}</div>
-            {expandable && <span aria-hidden="true" className="shrink-0 text-[9px] text-[var(--text2)]">{expanded ? '▾' : '▸'}</span>}
-          </div>
-          <div className="mono text-[10px] text-[var(--text2)]">
-            {t('incidents.time.started')} {formatDate(incident.startedAt, lang, { dayOnly: incident.derived === 'status_history', day: incident.derivedDay })}
-            {' · '}{stateLabel}
-            {members.length > 1 && <>{' · '}{t('overview.affected.members').replace('{n}', members.length)}</>}
-          </div>
-        </div>
-      )}
-      {expandable && expanded && (
-        <div style={{ marginBottom: '6px' }}>
           <IncidentTimeline
             title={incident.title}
             timeline={incident.timeline}
@@ -496,7 +614,7 @@ function AffectedEntry({ entry, lang, t, onSelect }) {
             t={t}
             lang={lang}
           />
-        </div>
+        </ExpandableDetail>
       )}
       <ul role="list" className="flex flex-col" style={{ gap: '4px' }}>
         {members.map((svc) => {
@@ -529,6 +647,43 @@ function AffectedEntry({ entry, lang, t, onSelect }) {
           )
         })}
       </ul>
+      <FallbackLine groups={fallbackGroups} setPage={setPage} t={t} />
+    </li>
+  )
+}
+
+// #2027 — an open reference incident under "Affected now": the entry header and timeline, no members.
+function ReferenceEntry({ row, lang, t }) {
+  const expandable = isEntryExpandable({ incident: row })
+  const stateLabel = row.status === 'monitoring' ? t('overview.incidents.monitoring') : t('incidents.status.ongoing')
+  return (
+    <li
+      data-testid="affected-reference-entry"
+      className="bg-[var(--bg1)] border border-[var(--border)] rounded-lg"
+      style={{ borderLeft: '3px solid var(--border-hi)', padding: '10px 12px' }}
+    >
+      <ExpandableDetail
+        expandable={expandable}
+        layoutClass="block"
+        style={{ padding: '2px 4px', margin: '-2px -4px' }}
+        testIds={{ header: 'affected-reference-header', panel: 'affected-reference-panel' }}
+        t={t}
+        renderHeader={({ expanded, titleId }) => (
+          <>
+            <span className="flex items-start justify-between gap-2">
+              <span id={titleId} className="text-[12px] font-medium text-[var(--text0)]">{row.title}</span>
+              {expandable && <span aria-hidden="true" className="shrink-0 text-[9px] text-[var(--text2)]">{expanded ? '▾' : '▸'}</span>}
+            </span>
+            <span className="block mono text-[10px] text-[var(--text2)]">
+              {row.serviceName}
+              {' · '}{t('incidents.time.started')} {formatDate(row.startedAt, lang, { dayOnly: row.derived === 'status_history', day: row.derivedDay })}
+              {' · '}{stateLabel}
+            </span>
+          </>
+        )}
+      >
+        <IncidentTimeline title={row.title} timeline={row.timeline} hideHeader t={t} lang={lang} />
+      </ExpandableDetail>
     </li>
   )
 }
@@ -614,23 +769,15 @@ export function ActionBanner({ services, setPage, t, lang }) {
   // neutral "Unknown" pill, so it must not also appear here as "Degraded — try X instead" (AIWatch
   // recommending users abandon a service it just admitted it cannot read).
   const affected = services.filter(isDisplayAffected)
-  const withActiveIncidents = services.filter(s => s.status === 'operational' && (s.incidents ?? []).some(i => i.status !== 'resolved'))
-  const monitoring = withActiveIncidents.filter(s => (s.incidents ?? []).some(i => i.status === 'monitoring') && !(s.incidents ?? []).some(i => i.status === 'investigating' || i.status === 'identified'))
-  const investigating = withActiveIncidents.filter(s => !monitoring.includes(s))
-  if (affected.length === 0 && withActiveIncidents.length === 0) return null
+  const openEntries = buildOpenIncidentEntries(services)
+  if (affected.length === 0 && openEntries.length === 0) return null
 
   const entries = buildAffectedEntries(services)
+  const referenceRows = openReferenceRows(services)
   const selectService = (svc) => { trackEvent('select_service', { service_id: svc.id, location: 'affected_now' }); setPage({ name: 'service', serviceId: svc.id }) }
   const downList = affected.filter(s => displayStatusOf(s) === 'down')
   const degradedList = affected.filter(s => displayStatusOf(s) === 'degraded')
 
-  // Render clickable service names
-  const renderNames = (list) => list.map((svc, i) => (
-    <span key={svc.id}>
-      {i > 0 && ', '}
-      <span className="hover:underline cursor-pointer" onClick={() => setPage({ name: 'service', serviceId: svc.id })}>{svc.name}</span>
-    </span>
-  ))
 
   // Region-switch recommendations (refs #422 Phase 1). For each affected service
   // whose status page reports per-region incidents AND has at least one healthy
@@ -641,8 +788,7 @@ export function ActionBanner({ services, setPage, t, lang }) {
   //
   // Skip when:
   //   • regionStatusOf returns null (no region map / no relevant incidents)
-  //   • hasRegionSpecific === false (global-incident fallback path — every
-  //     region marked affected; suggesting "switch region" would be misleading)
+  //   • hasRegionSpecific === false (no incident names a tracked region)
   //   • allDown — no OK region to recommend
   const regionRecs = []
   for (const svc of affected) {
@@ -655,18 +801,15 @@ export function ActionBanner({ services, setPage, t, lang }) {
     })
   }
 
-  // Per-category fallback groups (#445), EXCLUDING services that already have a region-switch
-  // recommendation (#641 — a region-specific outage is solved by the cheaper same-provider region
-  // switch shown above, so a cross-provider fallback alongside it is redundant noise). Per-service:
-  // an affected service without a region switch keeps its cross-service fallback. Helper is unit-tested.
-  const categoryGroups = getGroupedFallbacksExcludingRegionSwitchable(affected, services)
+  const fallbacksOf = new Map(entries.map((e) => [e.key, entryFallbackGroups(e, services)]))
+  const anyOutbound = [...fallbacksOf.values()].some((gs) => gs.some((g) => g.items.some((f) => outboundReferralUrl(f.id))))
   const sharedCauses = sharedUpstreamGroups(services)
 
   return (
     <div
       data-testid={entries.length > 0 ? 'affected-now' : undefined}
       className="bg-[var(--bg1)] border border-[var(--border)] rounded-lg"
-      style={{ padding: '10px 14px', lineHeight: 1.5, ...(entries.length === 0 && { borderLeft: '3px solid var(--blue)' }) }}
+      style={{ padding: '10px 14px', lineHeight: 1.5 }}
     >
       {entries.length > 0 && (
         <h2 className="mono text-[10px] text-[var(--text2)] uppercase flex items-center gap-2" style={{ letterSpacing: '0.1em', marginBottom: '4px' }}>
@@ -680,16 +823,6 @@ export function ActionBanner({ services, setPage, t, lang }) {
           {downList.length > 0 && <span>🔴 <span className="text-[var(--red)]">{t('overview.affected.down').replace('{n}', downList.length)}</span></span>}
           {downList.length > 0 && degradedList.length > 0 && ' · '}
           {degradedList.length > 0 && <span>⚠️ <span className="text-[var(--amber)]">{t('overview.affected.degraded').replace('{n}', degradedList.length)}</span></span>}
-        </div>
-      )}
-      {investigating.length > 0 && (
-        <div className="text-[13px] font-medium text-[var(--text0)]">
-          🔍 <span className="text-[var(--blue)]">{t('overview.banner.investigatingCount').replace('{n}', investigating.length)}</span> {renderNames(investigating)}
-        </div>
-      )}
-      {monitoring.length > 0 && (
-        <div className="text-[13px] font-medium text-[var(--text0)]">
-          👀 <span className="text-[var(--blue)]">{t('overview.banner.monitoringCount').replace('{n}', monitoring.length)}</span> {renderNames(monitoring)}
         </div>
       )}
       {sharedCauses.map((grp) => (
@@ -707,17 +840,6 @@ export function ActionBanner({ services, setPage, t, lang }) {
           </a>
         </div>
       ))}
-      {(withActiveIncidents.length > 0 || affected.some(s => (s.incidents ?? []).some(i => i.status !== 'resolved'))) && (
-        <div className="mono text-[11px]" style={{ marginTop: '4px' }}>
-          <button
-            onClick={() => setPage({ name: 'incidents' })}
-            className="text-[var(--blue)] hover:underline cursor-pointer"
-            style={{ background: 'none', border: 'none', padding: 0, font: 'inherit' }}
-          >
-            👉 {t('overview.banner.viewIncidents')}
-          </button>
-        </div>
-      )}
       {/* Subscribe CTA at the visitor's peak-intent moment (#433) — an incident
           is active, so motivation is highest. Labeled links (not bare corner glyphs,
           which got lost) in the action row: Add to Slack (#1581), then the RSS copy. */}
@@ -761,61 +883,35 @@ export function ActionBanner({ services, setPage, t, lang }) {
           ))}
         </div>
       )}
-      {categoryGroups.length > 0 ? (
-        // #842 — inline fallback line (natural with the banner), but each alternative's name is
-        // followed by a compact "Open ↗" PILL button placed right after it (no wasted space-between
-        // gap, no heavy boxed area). Name → ServiceDetails (internal); pill → provider site (outbound).
-        <div className="mono text-[11px] text-[var(--text2)]" style={{ marginTop: '4px' }}>
-          <span>{t('overview.banner.fallback')}</span>
-          {categoryGroups.map((grp, gi) => (
-            <span key={`${grp.category}:${grp.label}`}>
-              {gi > 0 && ' · '}
-              {' '}<span className="text-[var(--text2)]">{grp.label} → </span>
-              {grp.items.map((f, fi) => {
-                const outUrl = outboundReferralUrl(f.id)
-                return (
-                  // #903 — the ', ' separator lives OUTSIDE the nowrap item span so a line
-                  // break can occur BETWEEN alternatives (else two glued items overflow the
-                  // banner on mobile, clipping the trailing "Open ↗" pill). Intra-item nowrap
-                  // still keeps each name+pill together.
-                  <Fragment key={f.id}>
-                    {fi > 0 && ', '}
-                    <span style={{ whiteSpace: 'nowrap' }}>
-                      <span
-                        className="text-[var(--green)] hover:underline cursor-pointer"
-                        onClick={() => { trackEvent('fallback_click', { from_service: 'banner', to_service: f.id, location: 'action_banner' }); setPage({ name: 'service', serviceId: f.id }) }}
-                      >
-                        {f.name}{f.aiwatchScore != null ? ` (${f.aiwatchScore})` : ''}
-                      </span>
-                      {outUrl && (
-                        <a
-                          href={outUrl} target="_blank" rel="nofollow noopener noreferrer"
-                          className="text-[9px] rounded-sm border border-[var(--green)] text-[var(--green)] hover:bg-[var(--green)] hover:text-[var(--on-accent)] no-underline"
-                          style={{ marginLeft: '4px', padding: '0 4px', verticalAlign: 'middle', lineHeight: '1.4' }}
-                          onClick={() => { trackEvent('outbound_fallback_click', { from_service: 'banner', to_service: f.id, location: 'action_banner' }); sendReferralBeacon('', f.id) }}
-                          aria-label={`Open ${f.name} (opens provider site)`}
-                        >{t('overview.banner.openAlt')}</a>
-                      )}
-                    </span>
-                  </Fragment>
-                )
-              })}
-            </span>
-          ))}
-          {categoryGroups.some(g => g.items.some(f => outboundReferralUrl(f.id))) && (
-            <div className="text-[10px] text-[var(--text2)]" style={{ marginTop: '3px', opacity: 0.8 }}>
-              {t('overview.banner.outboundNote')}
-            </div>
-          )}
-        </div>
-      ) : null}
-      {/* #641 — when there's no fallback recommendation we render nothing here (no
-          "No direct fallback available" claim — that's a subjective statement from our
-          own incomplete coverage). Region-switch above stays; it's a real alternative. */}
       {entries.length > 0 && (
         <ul role="list" className="grid grid-cols-1 lg:grid-cols-2" style={{ gap: '8px', marginTop: '10px' }}>
-          {entries.map((entry) => <AffectedEntry key={entry.key} entry={entry} lang={lang} t={t} onSelect={selectService} />)}
+          {entries.map((entry) => <AffectedEntry key={entry.key} entry={entry} lang={lang} t={t} onSelect={selectService} fallbackGroups={fallbacksOf.get(entry.key)} setPage={setPage} />)}
         </ul>
+      )}
+      {anyOutbound && (
+        <div className="mono text-[10px] text-[var(--text2)]" style={{ marginTop: '6px', opacity: 0.8 }}>
+          {t('overview.banner.outboundNote')}
+        </div>
+      )}
+      {openEntries.length > 0 && (
+        <div data-testid="affected-open" style={{ marginTop: '10px' }}>
+          <span id="affected-open-label" className="mono text-[10px] text-[var(--text2)] uppercase" style={{ letterSpacing: '0.1em' }}>
+            {t('overview.affected.open')}
+          </span>
+          <ul role="list" aria-labelledby="affected-open-label" className="grid grid-cols-1 lg:grid-cols-2" style={{ gap: '8px', marginTop: '6px' }}>
+            {openEntries.map((entry) => <AffectedEntry key={entry.key} entry={entry} lang={lang} t={t} onSelect={selectService} />)}
+          </ul>
+        </div>
+      )}
+      {referenceRows.length > 0 && (
+        <div data-testid="affected-reference" style={{ marginTop: '10px' }}>
+          <span id="affected-reference-label" className="mono text-[10px] text-[var(--text2)] uppercase" style={{ letterSpacing: '0.1em' }}>
+            {t('overview.affected.reference')}
+          </span>
+          <ul role="list" aria-labelledby="affected-reference-label" className="grid grid-cols-1 lg:grid-cols-2" style={{ gap: '8px', marginTop: '6px' }}>
+            {referenceRows.map((r) => <ReferenceEntry key={r.id} row={r} lang={lang} t={t} />)}
+          </ul>
+        </div>
       )}
     </div>
   )
@@ -918,7 +1014,7 @@ export default function Overview() {
   const totalShown = sections.reduce((n, sec) => n + sec.services.length, 0)
 
   const sevenDaysAgo = Date.now() - 7 * 86_400_000
-  // Dedup by incident ID (Anthropic bulk-links one incident to claude.ai + Claude API + Claude Code)
+  // One row per incident (Anthropic bulk-links one incident to claude.ai + Claude API + Claude Code)
   // while collecting every affected service name. Mirrors the Incidents.jsx aggregation pattern.
   // Recent Incidents intentionally spans ALL enabled services (`services`), NOT the category-filtered
   // `catServices` — a category filter scopes the stats/sections, but the incidents panel is a
@@ -926,24 +1022,14 @@ export default function Overview() {
   // from other categories. (Still honors the user's enabled-services subset via `services`.)
   // #798 — Latency Rankings (below) is ALSO cross-category for the same reason: it ranks fastest/slowest
   // across everything, so it uses `services`, not `catServices` — only stats + the service grid scope.
-  const incMap = new Map()
-  for (const s of services) {
-    for (const inc of s.incidents ?? []) {
-      const existing = incMap.get(inc.id)
-      if (existing) {
-        if (!existing.affectedNames.includes(s.name)) existing.affectedNames.push(s.name)
-      } else {
-        incMap.set(inc.id, { ...inc, serviceName: s.name, affectedNames: [s.name] })
-      }
-    }
-  }
+  const incMap = liveIncidentMap(services, (inc, s) => ({ ...inc, serviceName: s.name }))
   mergeReferenceRows(incMap, services)
   // Apply flap grouping (#496): BetterStack services emit many same-title incidents per day
   // with unique IDs (Fireworks, Together, Mistral). groupIncidents() collapses ≥2 same-title
   // incidents on the same local day into one group row, preventing them from filling the panel.
   const recentIncidents = groupIncidents(
-    [...incMap.values()]
-      .filter((inc) => inc.status !== 'resolved' || new Date(inc.startedAt).getTime() >= sevenDaysAgo)
+    [...new Set(incMap.values())]
+      .filter((inc) => isWithinPeriod(inc, sevenDaysAgo))
       .sort(compareIncidents)
   ).sort(compareGroupedRows).slice(0, 5)
 

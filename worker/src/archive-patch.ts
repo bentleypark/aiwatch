@@ -5,7 +5,7 @@
 // accumulation guard deployed, so it froze the duplicated rows into a permanent, TTL-less key. The
 // accumulator has since been pruned; this is the same correction applied to the published copy.
 //
-// **Nothing here is a mirror.** Every figure is produced by the functions that built the archive —
+// Except under `countedBy: 'row-sum'`, every figure is produced by the functions that built the archive —
 // `aggregateIncidentDurations` for the downtime statistics and `computeMonthlyScore` for the monthly
 // Score — and the collision rule is `derivedDayAlreadyBankedFromFeed`, the guard that shipped in the
 // same issue. A node-side reimplementation was the first design and was abandoned: `computeMonthlyScore`
@@ -17,17 +17,18 @@
 // come back identical is refused rather than guessed at, exactly as `patch-archive-automonitor.mjs`
 // (#1210) refuses a service it cannot account for. A service with no collision is never rewritten, so
 // it is never reproduced either — step 2's `diff` is what shows the operator that untouched remainder.
-import { aggregateIncidentDurations, archiveFollowThrough, averageResolutionMin, computeMonthlyScore, parseDurationMin, summarizeSecurityAlerts } from './monthly-archive'
-import type { DegradationEvent, DegradationFollowThrough, MonthlyIncidentEntry, MonthlySecurityEntry, MonthlySecuritySummary } from './monthly-archive'
+import { aggregateIncidentDurations, archiveFollowThrough, averageResolutionMin, compactTimeline, computeMonthlyScore, mergeCompactTimelines, parseDurationMin, summarizeSecurityAlerts } from './monthly-archive'
+import type { CompactTimelineEntry, DegradationEvent, DegradationFollowThrough, MonthlyIncidentEntry, MonthlySecurityEntry, MonthlySecuritySummary } from './monthly-archive'
 import { isPubliclyVerifiedAlert, STALE_PUBLICATION_MS } from './security-monitor'
 import { derivedDayAlreadyBankedFromFeed } from './monthly-archive'
 import { resolveProbeId } from './probe'
 import { SERVICES } from './services'
 import { isSuppressedByIdTitle, type SuppressionEntry } from './suppression'
 export { normalizeSuppressionsCounted, SUPPRESSIONS_KEY } from './suppression'
-import type { Incident, ProbeSummary } from './types'
+import type { Incident, ProbeSummary, TimelineEntry } from './types'
+import { parseIncidentIoDetailUpdates } from './parsers/incident-io'
 import type { AIWatchScore } from './score'
-import { formatDuration } from './utils'
+import { formatDuration, isZeroLengthResolvedInterval } from './utils'
 
 /** STATUS_CACHE (worker/wrangler.toml). Pinned against the toml by the test beside this file. */
 export const NAMESPACE_ID = 'e49508d80bb144e9a7ff872f2be771a4'
@@ -128,7 +129,7 @@ function summariesFor(id: string, svc: Record<string, unknown>): Map<string, Pro
   return out
 }
 
-/** Every figure this patch writes, computed by the archive's own functions from a given entry list. */
+/** The figures of a given entry list, computed by the archive's own functions. */
 export function figuresFrom(
   id: string,
   svc: Record<string, unknown>,
@@ -155,6 +156,13 @@ export function figuresFrom(
   }
 }
 
+const hasMonthScore = (svc: Record<string, unknown>): boolean => 'monthlyScore' in svc
+
+const plannedFigures: typeof figuresFrom = (id, svc, list, window) => {
+  const f = figuresFrom(id, svc, list, window)
+  return hasMonthScore(svc) ? f : { ...f, monthlyScore: null, monthlyGrade: null, monthlyScoreConfidence: null }
+}
+
 /** What the archive currently stores, in the same shape `figuresFrom` returns. */
 export function storedFigures(svc: Record<string, unknown>): ArchiveServiceFigures {
   const num = (v: unknown) => (typeof v === 'number' ? v : null)
@@ -168,6 +176,19 @@ export function storedFigures(svc: Record<string, unknown>): ArchiveServiceFigur
     monthlyScore: num(svc.monthlyScore),
     monthlyGrade: str(svc.monthlyGrade),
     monthlyScoreConfidence: str(svc.monthlyScoreConfidence),
+  }
+}
+
+/** #2231 — every row, summed. The Score stays as stored. */
+function rowSumFigures(svc: Record<string, unknown>, list: MonthlyIncidentEntry[]): PatchedFigures {
+  const total = list.reduce((sum, e) => sum + e.durationMin, 0)
+  return {
+    ...storedFigures(svc),
+    incidents: list.length,
+    totalDowntimeMin: total || null,
+    longestIncidentMin: Math.max(0, ...list.map((e) => e.durationMin)) || null,
+    avgResolutionMin: total ? Math.round(total / list.length) : null,
+    monthlyScoreBreakdown: svc.monthlyScoreBreakdown as PatchedFigures['monthlyScoreBreakdown'],
   }
 }
 
@@ -206,7 +227,7 @@ export function planArchivePatch(
     if (dupes.length === 0) continue
 
     const stored = storedFigures(svc)
-    const reproduced = figuresFrom(id, svc, entries, window)
+    const reproduced = plannedFigures(id, svc, entries, window)
     const drift = figureDiff(stored, reproduced)
     if (drift.length > 0) {
       refusals.push(`${id}: stored figures do not reproduce from the stored list — ${drift.join(', ')}`)
@@ -219,7 +240,7 @@ export function planArchivePatch(
       id,
       removed: [...drop],
       before: stored,
-      after: figuresFrom(id, svc, kept, window),
+      after: plannedFigures(id, svc, kept, window),
       keptList: kept,
     })
   }
@@ -236,11 +257,13 @@ export function applyArchivePatch(archive: PatchableArchive, changes: ArchivePat
     svc.totalDowntimeMin = c.after.totalDowntimeMin
     svc.longestIncidentMin = c.after.longestIncidentMin
     svc.avgResolutionMin = c.after.avgResolutionMin
-    svc.countedIncidents = c.after.countedIncidents
-    svc.monthlyScore = c.after.monthlyScore
-    svc.monthlyGrade = c.after.monthlyGrade
-    svc.monthlyScoreConfidence = c.after.monthlyScoreConfidence
-    svc.monthlyScoreBreakdown = c.after.monthlyScoreBreakdown
+    if (c.after.countedIncidents != null) svc.countedIncidents = c.after.countedIncidents
+    if (hasMonthScore(svc)) {
+      svc.monthlyScore = c.after.monthlyScore
+      svc.monthlyGrade = c.after.monthlyGrade
+      svc.monthlyScoreConfidence = c.after.monthlyScoreConfidence
+      svc.monthlyScoreBreakdown = c.after.monthlyScoreBreakdown
+    }
   }
   const followThrough = archiveFollowThrough(archive)
   if (followThrough) archive.degradation!.followThrough = followThrough
@@ -254,6 +277,9 @@ export interface ProviderEvent {
   startedAt: string
   resolvedAt: string
   impact: MonthlyIncidentEntry['impact']
+  timeline?: CompactTimelineEntry[]
+  /** #2219 — the provider's record carries no duration; refused unless `isZeroLengthResolvedInterval` agrees. */
+  zeroLengthRecord?: true
 }
 
 /** #1664 — one service's archived rows replaced with the provider's own record of the same event. */
@@ -263,9 +289,232 @@ export interface RowReplacement {
   source: string
   remove: string[]
   add: ProviderEvent[]
+  /** #2231 — count the month as it was archived, by the plain row sum, and keep its Score. */
+  countedBy?: 'row-sum'
 }
 
 export const ROW_REPLACEMENTS: Record<string, RowReplacement> = {
+  '2026-09-mistral-out-of-scope': {
+    period: '2026-09',
+    service: 'mistral',
+    source: 'https://status.mistral.ai/incidents/fcc64184-7c9a-45d8-9fb4-e2c862f7e195 read 2026-12-23: Impacted: Vibe only (#2217)',
+    remove: ['fcc64184-7c9a-45d8-9fb4-e2c862f7e195'],
+    add: [],
+  },
+  '2026-10-mistral': {
+    period: '2026-10',
+    service: 'mistral',
+    source: 'https://status.mistral.ai/incidents/060f69a5-9a64-484b-8e09-074e33cb5956 read 2026-12-23: Impacted: Agents API, Vibe; "Vibe Code Web sessions were failing between 16:15 and 16:21 UTC". https://status.mistral.ai/incidents/bcf097c1-a8d5-4b91-936d-4824c4c001b7: "unavailable from 2026-10-12 12:48:31 UTC to 2026-10-12 13:01:10 UTC" (#2217)',
+    remove: ['bcf097c1-a8d5-4b91-936d-4824c4c001b7'],
+    add: [{
+      id: '060f69a5-9a64-484b-8e09-074e33cb5956',
+      title: 'Vibe Code Web sessions failing',
+      startedAt: '2026-10-19T16:15:00.000Z',
+      resolvedAt: '2026-10-19T16:21:00.000Z',
+      impact: 'minor',
+    }, {
+      id: 'bcf097c1-a8d5-4b91-936d-4824c4c001b7',
+      title: 'Total Unavailability on ML4 GLM5.2 and GLM5.3',
+      startedAt: '2026-10-12T12:48:31.000Z',
+      resolvedAt: '2026-10-12T13:01:10.000Z',
+      impact: 'minor',
+    }],
+  },
+  '2026-09-assemblyai-stated-window': {
+    period: '2026-09',
+    service: 'assemblyai',
+    source: 'https://status.assemblyai.com/incidents/qmqsf2bvtv42.json read 2026-12-23, its one update: "Between 23:30 and 23:37 UTC on September 13, 2026" (#2217)',
+    remove: ['qmqsf2bvtv42'],
+    add: [{
+      id: 'qmqsf2bvtv42',
+      title: 'Elevated turnaround times for async transcription',
+      startedAt: '2026-09-13T23:30:00.000Z',
+      resolvedAt: '2026-09-13T23:37:00.000Z',
+      impact: null,
+    }],
+  },
+  '2026-10-elevenlabs-test': {
+    period: '2026-10',
+    service: 'elevenlabs',
+    source: 'https://status.elevenlabs.io/proxy/status.elevenlabs.io/incidents read 2026-12-23: 01M52GCS3NC5PXPV1JHCZSSPH2 is titled "Test" and its one update reads "up" (#2217)',
+    remove: ['01M52GCS3NC5PXPV1JHCZSSPH2'],
+    add: [],
+  },
+  '2026-11-assemblyai-stated-window': {
+    period: '2026-11',
+    service: 'assemblyai',
+    source: 'https://status.assemblyai.com/incidents/12vrf6ym227h.json read 2026-12-23, its one update: "From 7:35-8:15am PT" on 2026-11-20 (PST, UTC-8) (#2217)',
+    remove: ['12vrf6ym227h'],
+    add: [{
+      id: '12vrf6ym227h',
+      title: 'Increase in errors on new connects for Real-time STT sessions in the US region',
+      startedAt: '2026-11-20T15:35:00.000Z',
+      resolvedAt: '2026-11-20T16:15:00.000Z',
+      impact: 'minor',
+    }],
+  },
+  '2026-11-claude-stated-window': {
+    period: '2026-11',
+    service: 'claude',
+    source: 'https://status.claude.com/incidents/yl30wkjblcm6.json read 2026-12-23, its one update: "from 20:52 PT on November 24 / 04:52 UTC on November 25 to 21:16 PT on November 24 / 05:16 UTC on November 25" (#2217)',
+    remove: ['yl30wkjblcm6'],
+    add: [{
+      id: 'yl30wkjblcm6',
+      title: 'Elevated errors for multiple models',
+      startedAt: '2026-11-25T04:52:00.000Z',
+      resolvedAt: '2026-11-25T05:16:00.000Z',
+      impact: null,
+    }],
+  },
+  '2026-11-cerebras-stated-window': {
+    period: '2026-11',
+    service: 'cerebras',
+    source: 'https://status.cerebras.ai/incidents/09117tynqxw2.json read 2026-12-23, its one update: "between 7:23 AM and 7:25 AM UTC on 17th Nov \'26" (#2217)',
+    remove: ['09117tynqxw2'],
+    add: [{
+      id: '09117tynqxw2',
+      title: 'Partial Service Disruption',
+      startedAt: '2026-11-17T07:23:00.000Z',
+      resolvedAt: '2026-11-17T07:25:00.000Z',
+      impact: null,
+    }],
+  },
+  '2026-05-copilot-stated-window': {
+    period: '2026-05',
+    service: 'copilot',
+    source: 'https://www.githubstatus.com/api/v2/incidents/ykb44v068g8v.json read 2026-12-28, its one update: "On May 19, 2026, between 05:30 UTC and 14:50 UTC" (#2219)',
+    remove: ['ykb44v068g8v'],
+    add: [{
+      id: 'ykb44v068g8v',
+      title: 'Incident with Copilot',
+      startedAt: '2026-05-19T05:30:00.000Z',
+      resolvedAt: '2026-05-19T14:50:00.000Z',
+      impact: null,
+    }],
+  },
+  '2026-07-assemblyai-stated-window': {
+    period: '2026-07',
+    service: 'assemblyai',
+    source: 'https://status.assemblyai.com/api/v2/incidents/sskcwdjjnt9v.json read 2026-12-28, its one update: "on July 7 between 15:00 and 15:10 UTC" (#2219)',
+    remove: ['sskcwdjjnt9v'],
+    add: [{
+      id: 'sskcwdjjnt9v',
+      title: 'Degraded streaming session creation for Universal Streaming English in us-west',
+      startedAt: '2026-07-07T15:00:00.000Z',
+      resolvedAt: '2026-07-07T15:10:00.000Z',
+      impact: null,
+    }],
+  },
+  '2026-08-deepgram-stated-windows': {
+    period: '2026-08',
+    service: 'deepgram',
+    source: 'https://status.deepgram.com/api/v2/incidents/{id}.json read 2026-12-28, one update each: kp3y1k6jbzcy, dated 2026-08-24T23:00Z, "Between 23:18 and 23:45 UTC"; ylpqs8187js3, dated 2026-08-25T07:00Z, "Between 07:13 and 09:00 UTC", then "A low rate of residual failures continued until 11:30 UTC", which is not counted (#2219)',
+    remove: ['kp3y1k6jbzcy', 'ylpqs8187js3'],
+    add: [{
+      id: 'kp3y1k6jbzcy',
+      title: '[Deepgram API] Elevated Streaming STT Error Rates',
+      startedAt: '2026-08-24T23:18:00.000Z',
+      resolvedAt: '2026-08-24T23:45:00.000Z',
+      impact: null,
+    }, {
+      id: 'ylpqs8187js3',
+      title: '[Deepgram EU API] Flux-Multi STT Outage',
+      startedAt: '2026-08-25T07:13:00.000Z',
+      resolvedAt: '2026-08-25T09:00:00.000Z',
+      impact: null,
+    }],
+  },
+  '2026-06-deepgram-stated-windows': {
+    period: '2026-06',
+    service: 'deepgram',
+    source: 'https://status.deepgram.com/incidents/{id}.json read 2026-12-28, one update each: qg53y7vm34nj, dated 2026-06-18T13:00Z, "between 13:00 - 16:00 UTC"; 2pb9mdjfsqth, dated 2026-06-24T01:00Z, "Incident time: 01:10 - 01:52 UTC" (#2231)',
+    countedBy: 'row-sum',
+    remove: ['qg53y7vm34nj', '2pb9mdjfsqth'],
+    add: [{
+      id: 'qg53y7vm34nj',
+      title: 'Degraded performance on Nova streaming STT',
+      startedAt: '2026-06-18T13:00:00.000Z',
+      resolvedAt: '2026-06-18T16:00:00.000Z',
+      impact: null,
+    }, {
+      id: '2pb9mdjfsqth',
+      title: 'ISP Network-Related Issue',
+      startedAt: '2026-06-24T01:10:00.000Z',
+      resolvedAt: '2026-06-24T01:52:00.000Z',
+      impact: null,
+    }],
+  },
+  '2026-08-cerebras-stated-window': {
+    period: '2026-08',
+    service: 'cerebras',
+    source: 'https://status.cerebras.ai/api/v2/incidents/sv05qtgc6m9w.json read 2026-12-28, its one update, posted 2026-08-27T12:05Z: "Between 11:00 and 11:15 UTC" (#2219)',
+    remove: ['sv05qtgc6m9w'],
+    add: [{
+      id: 'sv05qtgc6m9w',
+      title: 'Resolved',
+      startedAt: '2026-08-27T11:00:00.000Z',
+      resolvedAt: '2026-08-27T11:15:00.000Z',
+      impact: 'minor',
+    }],
+  },
+  '2026-07-cerebras-posted-resolved': {
+    period: '2026-07',
+    service: 'cerebras',
+    source: 'https://status.cerebras.ai/api/v2/incidents/0b1z10b9b7wn.json read 2026-12-28: created_at 14:14:25.906Z, resolved_at 14:14:25.948Z, one update, status resolved: "between 18:20 UTC to 18:45 UTC", later than the post itself (#2219)',
+    remove: ['0b1z10b9b7wn'],
+    add: [{
+      id: '0b1z10b9b7wn',
+      title: 'Partial Service Disruption',
+      startedAt: '2026-07-29T14:14:25.906Z',
+      resolvedAt: '2026-07-29T14:14:25.948Z',
+      impact: 'minor',
+      timeline: [{ at: '2026-07-29T14:14:25.948Z', stage: 'resolved', text: 'GPT-OSS-120B was having partial service disruption between 18:20 UTC to 18:45 UTC. This is resolved now.' }],
+      zeroLengthRecord: true,
+    }],
+  },
+  '2026-09-windsurf-zero-length': {
+    period: '2026-09',
+    service: 'windsurf',
+    source: 'https://status.windsurf.com/incidents/550t8qt2ms4h.json read 2026-12-23: created_at and resolved_at both 2026-09-11T08:00:00.000Z, one update (#2219)',
+    remove: ['550t8qt2ms4h'],
+    add: [{
+      id: '550t8qt2ms4h',
+      title: 'GPT 5.6 Sol Partial Degradation',
+      startedAt: '2026-09-11T08:00:00.000Z',
+      resolvedAt: '2026-09-11T08:00:00.000Z',
+      impact: null,
+      zeroLengthRecord: true,
+    }],
+  },
+  '2026-10-claude-posted-resolved': {
+    period: '2026-10',
+    service: 'claude',
+    source: 'https://status.claude.com/incidents/vmys9qn874h4.json read 2026-12-23: created_at 21:23:29.603Z, resolved_at 21:23:29.656Z, one update, status resolved, states no window (#2219)',
+    remove: ['vmys9qn874h4'],
+    add: [{
+      id: 'vmys9qn874h4',
+      title: 'Issue with spend limits',
+      startedAt: '2026-10-07T21:23:29.603Z',
+      resolvedAt: '2026-10-07T21:23:29.656Z',
+      impact: null,
+      timeline: [{ at: '2026-10-07T21:23:29.656Z', stage: 'resolved', text: 'We have identified an issue which resulted in some organizations to be incorrectly paused for having reached their spend limit, resulting in refused requests on the Claude API, Claude.ai, Claude Code, Claude Security, and Claude Cowork. This is now resolved.' }],
+      zeroLengthRecord: true,
+    }],
+  },
+  '2026-11-claude-posted-resolved': {
+    period: '2026-11',
+    service: 'claude',
+    source: 'https://status.claude.com/incidents/pgz8r13pk4sm.json read 2026-12-23: created_at 21:47:48.748Z, resolved_at 21:47:48.885Z, one update, status resolved: "for four minutes", no clock time (#2219)',
+    remove: ['pgz8r13pk4sm'],
+    add: [{
+      id: 'pgz8r13pk4sm',
+      title: 'Elevated errors on Fable 52 and Mythos 52',
+      startedAt: '2026-11-10T21:47:48.748Z',
+      resolvedAt: '2026-11-10T21:47:48.885Z',
+      impact: null,
+      zeroLengthRecord: true,
+    }],
+  },
   '2026-09-azureopenai': {
     period: '2026-09',
     service: 'azureopenai',
@@ -294,6 +543,60 @@ export const ROW_REPLACEMENTS: Record<string, RowReplacement> = {
       startedAt: '2026-09-30T02:20:32.108Z',
       resolvedAt: '2026-10-01T23:44:57.067Z',
       impact: 'minor',
+    }],
+  },
+  '2026-11-cursor': {
+    period: '2026-11',
+    service: 'cursor',
+    source: 'https://status.cursor.com/api/v2/incidents.json read 2026-12-02: ps_5cb862f6c27e93ae status resolved, resolved_at 2026-12-01T16:29:05Z (#1797)',
+    remove: ['ps_5cb862f6c27e93ae'],
+    add: [{
+      id: 'ps_5cb862f6c27e93ae',
+      title: 'Origin Webhooks and PR Page Impacted',
+      startedAt: '2026-11-30T15:12:35.000Z',
+      resolvedAt: '2026-12-01T16:29:05.000Z',
+      impact: 'minor',
+      timeline: [
+        { at: '2026-11-30T15:12:35.000Z', stage: 'investigating', text: 'We are investigating a service degradation affecting outgoing webhooks and PRs not getting updated following new commits being pushed to remote branches.' },
+        { at: '2026-11-30T15:38:24.000Z', stage: 'monitoring' },
+        { at: '2026-12-01T16:29:05.000Z', stage: 'resolved' },
+      ],
+    }],
+  },
+  '2026-11-langsmith': {
+    period: '2026-11',
+    service: 'langsmith',
+    source: 'https://global.status.smith.langchain.com/gcp-us/incidents/01M850K8N45Y9A6ZD8GEC76BFC read 2026-12-09: every component_impacts row full_outage, end_at 2026-11-23T20:31:47.848Z; Resolved update 2026-11-23T21:30:52Z (#1797)',
+    remove: ['01M850K8N45Y9A6ZD8GEC76BFC'],
+    add: [{
+      id: '01M850K8N45Y9A6ZD8GEC76BFC',
+      title: 'LangSmith experiencing downtime due to Postgres saturation',
+      startedAt: '2026-11-23T20:12:13.347Z',
+      resolvedAt: '2026-11-23T20:31:47.848Z',
+      impact: 'critical',
+      timeline: [
+        { at: '2026-11-23T21:30:52.000Z', stage: 'resolved' },
+      ],
+    }],
+  },
+  '2026-11-xai': {
+    period: '2026-11',
+    service: 'xai',
+    source: 'https://status.x.ai/feed.xml read 2026-12-05: guid ps_665a368941fa8b5a "[Grok API: Chat (Global, api.x.ai)] API Document Search Outage", Status RESOLVED, Resolved 2026-11-27T18:21:22Z; dropped by the xai filter until #2116 (#2117)',
+    remove: [],
+    add: [{
+      id: 'xai-evt:1jcu6l5',
+      title: '[Grok API: Chat (Global, api.x.ai)] API Document Search Outage',
+      startedAt: '2026-11-27T04:26:05.000Z',
+      resolvedAt: '2026-11-27T18:21:22.000Z',
+      impact: 'major',
+      timeline: [
+        { at: '2026-11-27T04:26:05.000Z', stage: 'investigating', text: 'API document search (/v1/documents/search) is currently down and returning errors. We are actively investigating and will share an update as soon as we have more information.' },
+        { at: '2026-11-27T05:47:13.000Z', stage: 'investigating' },
+        { at: '2026-11-27T16:31:07.000Z', stage: 'investigating' },
+        { at: '2026-11-27T17:19:00.000Z', stage: 'monitoring' },
+        { at: '2026-11-27T18:21:22.000Z', stage: 'resolved' },
+      ],
     }],
   },
   '2026-09-fal': {
@@ -411,6 +714,97 @@ export const ROW_REPLACEMENTS: Record<string, RowReplacement> = {
     ],
     add: [],
   },
+  '2026-07-openrouter-retraction': {
+    period: '2026-07',
+    service: 'openrouter',
+    source: 'status.openrouter.ai rNB9qLkp-dOw "Erroneous outage status", quoted in #1154 on 2026-07-24: "We briefly reported a major service outage on our Chat (/api/v1/chat/completions) and other inference endpoints. This was in error." A retraction notice, not an incident (#2087)',
+    remove: ['rNB9qLkp-dOw'],
+    add: [],
+  },
+  '2026-10-deepgram-moved': {
+    period: '2026-10',
+    service: 'deepgram',
+    source: 'https://status.deepgram.com/incidents/thyrbpkl5z0f.json read 2026-11-19: created_at 2026-09-30T19:29:08Z, so the row belongs to 2026-09 (#2042)',
+    remove: ['thyrbpkl5z0f'],
+    add: [],
+  },
+  '2026-09-deepgram-moved': {
+    period: '2026-09',
+    service: 'deepgram',
+    source: 'https://status.deepgram.com/incidents/thyrbpkl5z0f.json read 2026-11-19: created_at / resolved_at (#2042)',
+    remove: [],
+    add: [{
+      id: 'thyrbpkl5z0f',
+      title: 'Elevated API errors',
+      startedAt: '2026-09-30T19:29:08.000Z',
+      resolvedAt: '2026-09-30T19:39:04.000Z',
+      impact: 'minor',
+    }],
+  },
+  '2026-10-openai-impact-start': {
+    period: '2026-10',
+    service: 'openai',
+    source: 'https://status.openai.com status-page component_impacts read 2026-11-19: each impact window opens before the post the archived start came from (#2044)',
+    remove: ['01M48Y8E81QAFF9XKVGE118E6X'],
+    add: [{
+      id: '01M48Y8E81QAFF9XKVGE118E6X',
+      title: 'Errors processing large PDFs in the Responses API',
+      startedAt: '2026-10-06T05:00:00.000Z',
+      resolvedAt: '2026-10-06T17:50:00.000Z',
+      impact: 'minor',
+    }],
+  },
+  '2026-10-chatgpt-impact-start': {
+    period: '2026-10',
+    service: 'chatgpt',
+    source: 'https://status.openai.com status-page component_impacts read 2026-11-19: each impact window opens before the post the archived start came from (#2044)',
+    remove: ['01M506BA4XRSWH7THR53HQGN3Z'],
+    add: [{
+      id: '01M506BA4XRSWH7THR53HQGN3Z',
+      title: 'Widespread feature degradation',
+      startedAt: '2026-10-15T14:30:00.000Z',
+      resolvedAt: '2026-10-15T18:56:00.000Z',
+      impact: 'major',
+    }],
+  },
+  '2026-10-langfuse-impact-start': {
+    period: '2026-10',
+    service: 'langfuse',
+    source: 'https://status.langfuse.com status-page component_impacts read 2026-11-19: each impact window opens before the post the archived start came from (#2044)',
+    remove: ['01M5D0AE6TJDT4W664FE4AABET', '01M5EPTJX79TDVMB07KQV902HH', '01M59SQX711PHWS3C697ZQN8NH'],
+    add: [{
+      id: '01M5D0AE6TJDT4W664FE4AABET',
+      title: 'Degraded data serving in EU',
+      startedAt: '2026-10-20T15:20:00.000Z',
+      resolvedAt: '2026-10-20T16:20:00.000Z',
+      impact: 'minor',
+    }, {
+      id: '01M5EPTJX79TDVMB07KQV902HH',
+      title: 'Slow trace data retirival across API and UI in EU',
+      startedAt: '2026-10-21T07:15:00.000Z',
+      resolvedAt: '2026-10-21T08:45:40.000Z',
+      impact: 'minor',
+    }, {
+      id: '01M59SQX711PHWS3C697ZQN8NH',
+      title: 'Degraded public API performance',
+      startedAt: '2026-10-19T09:31:38.842Z',
+      resolvedAt: '2026-10-19T10:46:14.000Z',
+      impact: 'minor',
+    }],
+  },
+  '2026-10-groq-impact-start': {
+    period: '2026-10',
+    service: 'groq',
+    source: 'https://groqstatus.com status-page component_impacts read 2026-11-19: each impact window opens before the post the archived start came from (#2044)',
+    remove: ['01M4Q2YY67TVYM451RE835DJAK'],
+    add: [{
+      id: '01M4Q2YY67TVYM451RE835DJAK',
+      title: 'GroqCloud Console Errors Affecting Multiple Regions',
+      startedAt: '2026-10-12T03:17:00.000Z',
+      resolvedAt: '2026-10-12T04:00:32.000Z',
+      impact: 'minor',
+    }],
+  },
 }
 
 const isCanonicalUtc = (s: string) => {
@@ -421,7 +815,7 @@ const isCanonicalUtc = (s: string) => {
 /**
  * Plan a row replacement. Pure, and behind the same reproduction gate as `planArchivePatch`: the
  * service's stored figures must come back identical from its stored list, or it is refused unless
- * `acceptDrift` names the service. Every id in `remove` must be present, and no resulting id may repeat. An added event must be canonical UTC, end
+ * `acceptDrift` names the service, which a row-sum correction ignores. Every id in `remove` must be present, and no resulting id may repeat. An added event must be canonical UTC, end
  * after it starts, and start inside the month.
  */
 export function planRowReplacement(
@@ -439,7 +833,7 @@ export function planRowReplacement(
   for (const e of spec.add) {
     if (!isCanonicalUtc(e.startedAt) || !isCanonicalUtc(e.resolvedAt)) return refuse(`${e.id} timestamps are not canonical UTC`)
     const start = Date.parse(e.startedAt)
-    if (Date.parse(e.resolvedAt) <= start) return refuse(`${e.id} does not end after it starts`)
+    if (!e.zeroLengthRecord && Date.parse(e.resolvedAt) <= start) return refuse(`${e.id} does not end after it starts`)
     if (start < lo || start >= hi) return refuse(`${e.id} starts outside ${window.startISO.slice(0, 7)}`)
   }
 
@@ -452,8 +846,15 @@ export function planRowReplacement(
   const missing = spec.remove.filter((id) => !present.has(id))
   if (missing.length) return refuse(`rows to remove are not in the archive — ${missing.join(', ')}`)
 
-  const drift = figureDiff(storedFigures(svc), figuresFrom(spec.service, svc, entries, window))
-  const accepted = acceptDrift.has(spec.service)
+  if (spec.countedBy === 'row-sum') {
+    if ('countedIncidents' in svc) return refuse('a row-sum correction needs a service archived without countedIncidents')
+    const scored = [...entries.filter((e) => spec.remove.includes(e.id)), ...spec.add].find((e) => e.impact != null)
+    if (scored) return refuse(`${scored.id} has an impact level, so a row-sum correction would leave a stale Score`)
+  }
+  const figures = (rows: MonthlyIncidentEntry[]) =>
+    spec.countedBy === 'row-sum' ? rowSumFigures(svc, rows) : plannedFigures(spec.service, svc, rows, window)
+  const drift = figureDiff(storedFigures(svc), figures(entries))
+  const accepted = spec.countedBy !== 'row-sum' && acceptDrift.has(spec.service)
   if (drift.length && !accepted) return refuse(`stored figures do not reproduce from the stored list — ${drift.join(', ')}`)
   if (!drift.length && accepted) return refuse('named to accept drift, but its stored figures reproduce')
 
@@ -461,10 +862,14 @@ export function planRowReplacement(
   const next = entries.filter((e) => !drop.has(e.id))
   for (const e of spec.add) {
     if (next.some((k) => k.id === e.id)) return refuse(`added id collides with another row — ${e.id}`)
+    const timeline = mergeCompactTimelines(entries.find((k) => k.id === e.id)?.timeline, e.timeline ?? [])
+    if (e.zeroLengthRecord && !isZeroLengthResolvedInterval({ ...e, timeline })) return refuse(`${e.id} is not a zero-length record`)
     next.push({
       ...e,
-      durationMin: parseDurationMin(formatDuration(new Date(e.startedAt), new Date(e.resolvedAt))),
+      durationMin: e.zeroLengthRecord ? 0 : parseDurationMin(formatDuration(new Date(e.startedAt), new Date(e.resolvedAt))),
       finalStatus: 'resolved',
+      ...(timeline.length ? { timeline } : {}),
+      ...(e.zeroLengthRecord ? { startUnknown: true } : {}),
     })
   }
   return {
@@ -472,7 +877,7 @@ export function planRowReplacement(
       id: spec.service,
       removed: [...drop],
       before: storedFigures(svc),
-      after: figuresFrom(spec.service, svc, next, window),
+      after: figures(next),
       keptList: next,
       ...(drift.length ? { acceptedDrift: drift } : {}),
     }],
@@ -501,13 +906,13 @@ export function planSuppressionPatch(
     if (drop.size === 0) continue
 
     const stored = storedFigures(svc)
-    const drift = figureDiff(stored, figuresFrom(id, svc, entries, window))
+    const drift = figureDiff(stored, plannedFigures(id, svc, entries, window))
     if (drift.length > 0 && !acceptDrift.has(id)) {
       refusals.push(`${id}: stored figures do not reproduce from the stored list — ${drift.join(', ')}`)
       continue
     }
     const kept = entries.filter((e) => !drop.has(e.id))
-    const change: ArchivePatchChange = { id, removed: [...drop], before: stored, after: figuresFrom(id, svc, kept, window), keptList: kept }
+    const change: ArchivePatchChange = { id, removed: [...drop], before: stored, after: plannedFigures(id, svc, kept, window), keptList: kept }
     if (drift.length > 0) {
       change.acceptedDrift = drift
       usedAccept.add(id)
@@ -548,7 +953,7 @@ export function planRecompute(
       continue
     }
     const before = storedFigures(svc)
-    const after = { ...figuresFrom(id, svc, entries, window), monthlyScoreBreakdown: svc.monthlyScoreBreakdown as PatchedFigures['monthlyScoreBreakdown'] }
+    const after = { ...plannedFigures(id, svc, entries, window), monthlyScoreBreakdown: svc.monthlyScoreBreakdown as PatchedFigures['monthlyScoreBreakdown'] }
     const moved = (Object.keys(before) as (keyof ArchiveServiceFigures)[]).filter((k) => before[k] !== after[k])
     if (moved.length === 0) {
       refusals.push(`${id}: stored figures already reproduce — nothing to recompute`)
@@ -682,4 +1087,54 @@ export function planSecurityPatch(
     security: { ...after, topFindings: after.topFindings.map((f) => (timelines.has(f.url) ? { ...f, timeline: timelines.get(f.url) } : f)) },
     refusals: [],
   }
+}
+
+/**
+ * #2140 — the updates of each saved incident.io detail page, keyed by the incident id in its file name.
+ * A page whose name carries no single id, or that does not hold that incident's updates, is refused.
+ */
+export function timelinesFromDetailPages(pages: { name: string; html: string }[]): { timelines: Record<string, TimelineEntry[]>; refusals: string[] } {
+  const timelines: Record<string, TimelineEntry[]> = {}
+  const refusals: string[] = []
+  for (const { name, html } of pages) {
+    const ids = name.match(/(?<![0-9A-Z])[0-9A-HJKMNP-TV-Z]{26}(?![0-9A-Z])/g) ?? []
+    if (ids.length !== 1) { refusals.push(`${name}: the file name carries ${ids.length} incident ids, not 1`); continue }
+    const id = ids[0]
+    if (timelines[id]) { refusals.push(`${name}: a second page for ${id}`); continue }
+    const updates = parseIncidentIoDetailUpdates(html, id)
+    if (!updates) { refusals.push(`${name}: the page does not hold incident ${id}`); continue }
+    timelines[id] = updates
+  }
+  return { timelines, refusals }
+}
+
+/**
+ * #2140 — write the compact `timeline` of stored rows that were archived without one, built by the
+ * accumulator's own `compactTimeline`, on a copy of the archive. Refuses the run if a row is missing,
+ * derived or already has a timeline.
+ */
+export function planTimelineBackfill(
+  archive: PatchableArchive,
+  service: string,
+  timelines: Record<string, TimelineEntry[]>,
+): { archive: PatchableArchive | null; filled: { id: string; entries: number }[]; refusals: string[] } {
+  const refusals: string[] = []
+  const list = archive.services?.[service]?.incidentList
+  const ids = Object.keys(timelines)
+  if (!Array.isArray(list)) return { archive: null, filled: [], refusals: [`${service}: no incident list in the archive`] }
+  if (ids.length === 0) return { archive: null, filled: [], refusals: [`${service}: no timelines to write`] }
+  const next = structuredClone(archive)
+  const rows = next.services![service].incidentList as MonthlyIncidentEntry[]
+  const filled: { id: string; entries: number }[] = []
+  for (const id of ids) {
+    const row = rows.find((r) => r.id === id)
+    if (!row) { refusals.push(`${service}: ${id} is not in the archive`); continue }
+    if (row.timeline?.length) { refusals.push(`${service}: ${id} already has a timeline`); continue }
+    const timeline = compactTimeline({ timeline: timelines[id], derived: row.derived })
+    if (!timeline) { refusals.push(`${service}: ${id} yields no timeline`); continue }
+    row.timeline = timeline
+    filled.push({ id, entries: timeline.length })
+  }
+  if (refusals.length) return { archive: null, filled: [], refusals }
+  return { archive: next, filled, refusals: [] }
 }

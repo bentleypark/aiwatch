@@ -19,8 +19,9 @@
 
 import type { MonthlyIncidentEntry, MonthlyIncidents } from './monthly-archive'
 import type { ServiceStatus } from './types'
-import { pageIncidents, type PageCarrier } from './incident-presence'
+import { listShowsResolved, pageIncidents, type ListCarrier, type PageCarrier } from './incident-presence'
 import { kvPut } from './utils'
+import { SERVICES } from './services'
 import type { KVLike } from './utils'
 
 /** What we still know about an incident after the provider deleted it upstream. */
@@ -164,7 +165,7 @@ export type WithdrawalHold = 'republished-same-id' | 'incident-running' | 'sourc
  *    `filterIncidents` keyword attribution, which is absent from `incidents` by definition and so
  *    invisible to the incident test, yet leaves the service visibly degraded/down.
  *
- * 3. **We could not read the provider's status page this cycle** (`sourceDead`/`sourceUnknown`). A
+ * 3. **This cycle's list for the page cannot show an absence** (`listShowsResolved`, `pagePresence`). A
  *    fetch failure yields an EMPTY incident list, which is indistinguishable from "nothing is
  *    running" — so without this the retraction would publish on precisely the cycle where we have no
  *    evidence for it, and the tests in 1-2 would silently stop discriminating. Same posture as
@@ -181,24 +182,25 @@ export type WithdrawalHold = 'republished-same-id' | 'incident-running' | 'sourc
  */
 export function withdrawalHold(
   incId: string,
-  svc: Pick<ServiceStatus, 'status' | 'incidents' | 'sourceDead' | 'sourceUnknown'> | undefined,
-  // Every incident id live on ANY monitored service this cycle. Required (#970's rule) so a caller
+  svc: (Pick<ServiceStatus, 'id' | 'incidents'> & ListCarrier) | undefined,
+  // `pagePresence` of every monitored service this cycle: `ids` is each incident id live on ANY of
+  // them, `blindPages` each status page where one of them read a list that cannot show an absence
+  // (#2151). Required (#970's rule) so a caller
   // cannot quietly fall back to the per-service view: one incident id routinely spans several
   // surfaces (Anthropic publishes one id for Claude API / claude.ai / Claude Code), and a provider
   // that re-lists it on only SOME of them leaves the others' tombstones looking withdrawn. Emitting
   // then puts the same id in the feed as both live and retracted, and the retraction even borrows
   // the live surface's name through the provider-grouped title.
-  liveIncidentIdsAnywhere: ReadonlySet<string>,
+  presence: PagePresence,
 ): WithdrawalHold {
-  if (liveIncidentIdsAnywhere.has(incId)) return 'republished-same-id'
+  if (presence.ids.has(incId)) return 'republished-same-id'
   // No service in this cycle's list at all — a rename/removal, or a whole-fetch failure
   // (`prunePhantomIncidents` treats those identically). Either way we cannot evaluate the tests
   // below, which is exactly case 3.
   if (!svc) return 'source-unreadable'
-  // #1233 — `unknown` is now the STATUS of an unreadable source, so test it directly instead of relying
-  // on the `sourceUnknown` flag alone travelling beside it. The flags stay: they also cover `sourceDead`,
-  // and a cached payload written before #1233 carries only the flag.
-  if (svc.status === 'unknown' || svc.sourceDead || svc.sourceUnknown) return 'source-unreadable'
+  if (!listShowsResolved(svc)) return 'source-unreadable'
+  const page = statusPageOf(svc.id)
+  if (page && presence.blindPages.has(page)) return 'source-unreadable'
   const live = svc.incidents ?? []
   // #1384 — a `retainedBridge` entry (services.ts `mergeRetainedIncidentHistory`) unresolved at
   // migration time never resolves for the life of the finite migration bridge (KNOWN LIMIT 1 there).
@@ -220,11 +222,27 @@ export function republishedIncidentIds(withdrawn: ReadonlyArray<WithdrawnInciden
   return ids
 }
 
-/** The `liveIncidentIdsAnywhere` argument above, built once per cycle from the full service list. */
 export function liveIncidentIds(services: ReadonlyArray<PageCarrier>): Set<string> {
   const ids = new Set<string>()
   for (const s of services) for (const i of pageIncidents(s)) ids.add(i.id)
   return ids
+}
+
+function statusPageOf(svcId: string): string | undefined {
+  const config = SERVICES.find((c) => c.id === svcId)
+  return config ? (config.apiUrl ?? config.statusUrl) : undefined
+}
+
+/** #2151 — ids on any page this cycle, plus the pages where some service read a list without resolved incidents. */
+export interface PagePresence { ids: ReadonlySet<string>; blindPages: ReadonlySet<string> }
+
+export function pagePresence(services: ReadonlyArray<PageCarrier & ListCarrier & Pick<ServiceStatus, 'id'>>): PagePresence {
+  const blindPages = new Set<string>()
+  for (const s of services) {
+    const page = listShowsResolved(s) ? undefined : statusPageOf(s.id)
+    if (page) blindPages.add(page)
+  }
+  return { ids: liveIncidentIds(services), blindPages }
 }
 
 /**

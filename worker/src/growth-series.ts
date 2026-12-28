@@ -440,7 +440,7 @@ export function appendGrowthDaily(existing: unknown, row: GrowthDailyRow): Growt
  * measurement with it destroys the value permanently — this key has no TTL and no backfill. The audience
  * fields travel as ONE group because they come from one `AudienceCounts`. Pure.
  */
-function preserveMeasured(prior: GrowthDailyRow | undefined, row: GrowthDailyRow): GrowthDailyRow {
+export function preserveMeasured(prior: GrowthDailyRow | undefined, row: GrowthDailyRow): GrowthDailyRow {
   if (!prior) return row
   let out = row
   // `feedPollsRead` travels WITH the map it explains. Carrying the map alone would leave the later
@@ -506,6 +506,44 @@ export function parseGrowthSeries(raw: string | null | undefined): GrowthDailyRo
   } catch {
     return []
   }
+}
+
+const finiteOrNull = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+
+/** #2124 — the stored fields the daily report compares against their 7-day mean, read identically for
+ *  today's row and the prior ones. */
+export const GROWTH_TREND_METRICS: ReadonlyArray<{ label: string; read: (r: GrowthDailyRow) => number | null }> = [
+  { label: 'is-down views', read: (r) => finiteOrNull(r.audienceTotal) },
+  { label: 'during outages', read: (r) => finiteOrNull(r.audienceActiveTotal) },
+  { label: 'subscribers', read: (r) => finiteOrNull(r.subscribers) },
+  { label: 'referrals', read: (r) => finiteOrNull(r.referralTotal) },
+  {
+    label: 'feed polls (classified)',
+    read: (r) => isMeasuredFeedPolls(r.feedPolls)
+      ? Object.values(r.feedPolls).reduce((acc, byClient) => acc + Object.values(byClient).reduce((a, n) => a + n, 0), 0)
+      : null,
+  },
+  { label: 'extension polls', read: (r) => isMeasuredExtPolls(r.extPolls) ? r.extPolls : null },
+  { label: 'plugin monitor polls', read: (r) => isMeasuredPluginPolls(r.pluginPolls) ? r.pluginPolls.monitor : null },
+  { label: 'statusline server-render polls', read: (r) => isMeasuredStatuslinePolls(r.statuslinePolls) ? r.statuslinePolls.serverRenderTotal : null },
+]
+
+const DAY_MS = 86_400_000
+
+/** #2124 — the rows dated in the 7 days before `today` (YYYY-MM-DD), in any order. Pure. */
+export function priorWeekRows(rows: readonly GrowthDailyRow[], today: string): GrowthDailyRow[] {
+  const end = Date.parse(`${today}T00:00:00Z`)
+  return rows.filter((r) => {
+    const t = Date.parse(`${r.date}T00:00:00Z`)
+    return t >= end - 7 * DAY_MS && t < end
+  })
+}
+
+/** Mean of `read` over the rows where it yields a number; null when none does. Pure. */
+export function meanOver(rows: readonly GrowthDailyRow[], read: (r: GrowthDailyRow) => number | null): { mean: number; days: number } | null {
+  const values = rows.map(read).filter((v): v is number => v !== null)
+  if (values.length === 0) return null
+  return { mean: values.reduce((a, b) => a + b, 0) / values.length, days: values.length }
 }
 
 /**

@@ -5,12 +5,12 @@
 [![Deploy](https://img.shields.io/badge/Deploy-ai--watch.dev-blue)](https://ai-watch.dev)
 [![GitHub stars](https://img.shields.io/github/stars/bentleypark/aiwatch)](https://github.com/bentleypark/aiwatch/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/bentleypark/aiwatch)](https://github.com/bentleypark/aiwatch/commits/main)
-[![Services monitored](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Faiwatch-worker.p2c2kbf.workers.dev%2Fapi%2Fstatus%2Fcached%3Fseries%3D0&query=%24.services.length&label=services%20monitored&color=3fb950&cacheSeconds=3600)](https://ai-watch.dev)
+[![Services monitored](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.ai-watch.dev%2Fapi%2Fstatus%2Fcached%3Fseries%3D0&query=%24.services.length&label=services%20monitored&color=3fb950&cacheSeconds=3600)](https://ai-watch.dev)
 
-[![Claude API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/claude)](https://ai-watch.dev/is-claude-down)
-[![OpenAI API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/openai)](https://ai-watch.dev/is-openai-down)
-[![Gemini API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/gemini)](https://ai-watch.dev/is-gemini-down)
-[![GitHub Copilot](https://aiwatch-worker.p2c2kbf.workers.dev/badge/copilot)](https://ai-watch.dev/is-github-copilot-down)
+[![Claude API](https://api.ai-watch.dev/badge/claude)](https://ai-watch.dev/is-claude-down)
+[![OpenAI API](https://api.ai-watch.dev/badge/openai)](https://ai-watch.dev/is-openai-down)
+[![Gemini API](https://api.ai-watch.dev/badge/gemini)](https://ai-watch.dev/is-gemini-down)
+[![GitHub Copilot](https://api.ai-watch.dev/badge/copilot)](https://ai-watch.dev/is-github-copilot-down)
 
 **English** | [한국어](README.ko.md)
 
@@ -20,7 +20,7 @@ Real-time monitoring dashboard for **AI services** — track status, latency, up
 
 | Desktop | Mobile |
 |---------|--------|
-| ![AIWatch Dashboard](docs/screenshot.png?v=3) | ![AIWatch Mobile](docs/screenshot-mobile.png?v=1) |
+| ![AIWatch Dashboard](docs/screenshot.png?v=9) | ![AIWatch Mobile](docs/screenshot-mobile.png?v=7) |
 
 **Share**
 [![Share on X](https://img.shields.io/badge/Share-X-000000?logo=x&logoColor=white)](https://twitter.com/intent/tweet?text=AIWatch%20%E2%80%94%20Real-time%20monitoring%20for%20AI%20services%20%28Claude%2C%20ChatGPT%2C%20Gemini%2C%20and%20more%29&url=https%3A%2F%2Fgithub.com%2Fbentleypark%2Faiwatch)
@@ -49,8 +49,8 @@ Visit **[ai-watch.dev](https://ai-watch.dev)** — no signup required. Updated e
 - **Bilingual** — Korean / English
 - **Mobile responsive** — Sidebar overlay, mobile action bar
 - **AIWatch Score** — Composite reliability score combining uptime, incidents, recovery time, and probe-based responsiveness ([how it works](https://ai-watch.dev/methodology#score))
-- **RTT degradation detection** — counted from AIWatch's direct API probes, with how many were not on the status page at the time (Discord daily summary + monthly report; what is counted: [/methodology](https://ai-watch.dev/methodology#detection)). A detection is a signal, not a confirmed outage
-- **Regional availability** — Per-region incident status for SpaceXSI, Gemini, OpenAI with switch recommendation
+- **RTT degradation detection** — counted from AIWatch's direct API probes, with how many were not on the status page at the time (Discord weekly briefing + monthly report; what is counted: [/methodology](https://ai-watch.dev/methodology#detection)). A detection is a signal, not a confirmed outage
+- **Regional availability** — Per-region incident status, with a switch recommendation where the provider lets you pick a region
 - **Smart alerts** — Discord alerts for degraded/down status with anti-flapping, incident suppression, and recovery duration
 - **Offline UI** — Graceful error state when API is unreachable (production only)
 - **Is X Down SEO pages** — every monitored service except Bedrock / Azure OpenAI, with dynamic OG images (PNG), share buttons, AIWatch rank (matches dashboard with tied-rank display), and fallback recommendations
@@ -60,7 +60,7 @@ Visit **[ai-watch.dev](https://ai-watch.dev)** — no signup required. Updated e
 - **Landing page** — Landing page (`/intro`) with dashboard preview mock, KO/EN i18n, flow animation, optional `?banner=` campaign slot, and GA4 tracking
 - **Browser extension (Chrome + Firefox)** — Claude-only toolbar badge + popup showing live Claude API / claude.ai / Claude Code status, AIWatch Score, active incidents (with AI summary), gated community reports, and a one-click issue report. Polls the lite `?src=ext-claude` API only — reads no page content (zero data collection) — install from the [Chrome Web Store](https://chromewebstore.google.com/detail/aiwatch-%E2%80%94-claude-status-d/mmngmhijlancegmfgcbegiackjkalocc) or [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/aiwatch-claude-status/)
 - **Claude Code plugin (Beta)** — a background outage monitor that notifies you the moment an upstream AI service goes down or recovers, plus an `/aiwatch` command that briefs the current incident (title, impact, AI summary, fallback). Reads no code, collects no data. `/plugin marketplace add bentleypark/aiwatch` — [details](https://ai-watch.dev/plugin)
-- **Web Vitals monitoring** — Real user LCP, FCP, TTFB, CLS, INP collection with p75 aggregation and threshold-based alerts in Discord Daily Report
+- **Web Vitals monitoring** — Real user LCP, FCP, TTFB, CLS, INP collection with p75 aggregation, graded weekly in the Discord weekly briefing
 - **Weekly briefing** — Sunday Discord digest with AI service changelog detection (OpenAI, Google, Anthropic), incident summary, and stability trends
 - **Security monitoring** — AI service security incident detection via Hacker News, Reddit (r/netsec, r/cybersecurity), and OSV.dev SDK vulnerability scanning across 24 AI SDK packages (PyPI + npm, including Langchain ecosystem adapters) with dashboard alerts + Discord digest
 - **Status page cross-validation** — Probe RTT + platform quorum + metastatuspage monitoring to prevent false positives during status page infrastructure outages
@@ -77,7 +77,7 @@ Grouped by the dashboard's category taxonomy (sidebar filters / Overview section
 | OpenAI API | OpenAI | incident.io (Atlassian compat) |
 | Gemini API | Google | Google Cloud incidents.json |
 | Mistral API | Mistral AI | Rootly (browser-rendered) |
-| Cohere API | Cohere | incident.io (Atlassian compat) |
+| Cohere | Cohere | incident.io (Atlassian compat) |
 | GroqCloud | Groq | incident.io (Atlassian compat) |
 | Together AI | Together | Better Stack RSS + uptime API |
 | Fireworks AI | Fireworks | incident.io (Atlassian compat) |
@@ -87,6 +87,7 @@ Grouped by the dashboard's category taxonomy (sidebar filters / Overview section
 | DeepSeek API | DeepSeek | Flashduty (browser-rendered feed) |
 | Kimi API | Moonshot AI | Atlassian Statuspage (Chinese titles → English) |
 | OpenRouter | OpenRouter | Datadog Status Page (`config.json`) |
+| Kilo AI Gateway | Kilo | Atlassian Statuspage |
 | Amazon Bedrock | AWS | AWS Health Dashboard |
 | Azure OpenAI | Microsoft | Azure Status RSS |
 
@@ -96,10 +97,11 @@ Grouped by the dashboard's category taxonomy (sidebar filters / Overview section
 |---------|----------|
 | Claude Code | Anthropic |
 | Codex | OpenAI |
-| Cursor | Anysphere |
+| Grok Build (Cursor) | Anysphere |
 | GitHub Copilot | GitHub |
 | Windsurf (Devin Desktop) | Cognition |
 | Junie | JetBrains |
+| Kimi Code | Moonshot AI |
 
 ### Voice
 
@@ -126,6 +128,13 @@ Grouped by the dashboard's category taxonomy (sidebar filters / Overview section
 | Twelve Labs | Twelve Labs | Atlassian Statuspage |
 | Lyceum | Lyceum | Instatus (Next.js) |
 
+### Search
+
+| Service | Provider | Status Source |
+|---------|----------|---------------|
+| Tavily | Tavily | incident.io (Atlassian compat) |
+| Firecrawl | Firecrawl | Better Stack RSS + uptime API |
+
 ### Observability
 
 | Service | Provider | Status Source |
@@ -148,13 +157,20 @@ Grouped by the dashboard's category taxonomy (sidebar filters / Overview section
 | Stability AI | Stability AI | incident.io (Atlassian compat) |
 | Black Forest Labs (FLUX) | Black Forest Labs | Atlassian Statuspage |
 
+### App Builders
+
+| Service | Provider |
+|---------|----------|
+| Lovable | Lovable |
+| v0 | Vercel |
+| AI Studio | Google |
+
 ### AI Apps
 
 | Service | Provider |
 |---------|----------|
 | claude.ai | Anthropic |
 | ChatGPT | OpenAI |
-| Character.AI | Character AI |
 | DeepSeek App | DeepSeek |
 | Grok | SpaceXSI |
 | Kimi App | Moonshot AI |
@@ -206,7 +222,6 @@ Cloudflare KV
   ├── ai:usage:{date}      (daily AI usage counter, TTL 30d)
   ├── alerted:*            (alert dedup keys, TTL 2h-7d)
   ├── detected:{svcId}     (earliest detection timestamp, TTL 7d)
-  ├── probe-degradation:daily:{svcId}:{date} (RTT degradation counter, TTL 48h, #464)
   ├── reddit:seen:{postId} (Reddit post dedup, TTL 24h)
   └── vitals:{YYYY-MM-DD}  (Web Vitals daily aggregation, TTL 3d)
 ```
@@ -266,6 +281,7 @@ npm run lint         # ESLint
 npm test             # Playwright E2E tests
 npm run test:src     # Frontend unit tests (vitest — incl. CSP hash pin)
 npm run test:worker  # Worker unit tests (vitest)
+npm run typecheck:worker  # Worker type check (tsc)
 
 # Worker deployment
 npm run deploy:worker  # Deploy to Cloudflare (use npm script only)
@@ -293,12 +309,12 @@ Open API for external developers. No authentication required. Rate limited to 60
 
 **All services:**
 ```bash
-curl https://aiwatch-worker.p2c2kbf.workers.dev/api/v1/status
+curl https://api.ai-watch.dev/api/v1/status
 ```
 
 **Single service:**
 ```bash
-curl https://aiwatch-worker.p2c2kbf.workers.dev/api/v1/status/claude
+curl https://api.ai-watch.dev/api/v1/status/claude
 ```
 
 Response includes: `id`, `name`, `provider`, `category`, `group` (fine taxonomy — llm / voice / inference / …), `status`, `latency` (the service's latest direct-probe RTT in ms; `null` when it is not probed — never status-page timing, #1633), `uptime30d`, `uptimeSource`, `lastChecked`, and up to 5 recent incidents (single service only).
@@ -308,10 +324,10 @@ Response includes: `id`, `name`, `provider`, `category`, `group` (fine taxonomy 
 Embed real-time status badges in your README, docs, or blog.
 
 ```markdown
-[![Claude API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/claude)](https://ai-watch.dev/is-claude-down)
+[![Claude API](https://api.ai-watch.dev/badge/claude)](https://ai-watch.dev/is-claude-down)
 ```
 
-[![Claude API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/claude)](https://ai-watch.dev/is-claude-down)
+[![Claude API](https://api.ai-watch.dev/badge/claude)](https://ai-watch.dev/is-claude-down)
 
 ### Parameters
 
@@ -323,10 +339,10 @@ Embed real-time status badges in your README, docs, or blog.
 
 ### Examples
 
-[![OpenAI API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/openai)](https://ai-watch.dev/is-openai-down)
-[![Gemini API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/gemini)](https://ai-watch.dev/is-gemini-down)
-[![Claude API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/claude?uptime=true)](https://ai-watch.dev/is-claude-down)
-[![Cursor](https://aiwatch-worker.p2c2kbf.workers.dev/badge/cursor?style=flat-square)](https://ai-watch.dev/is-cursor-down)
+[![OpenAI API](https://api.ai-watch.dev/badge/openai)](https://ai-watch.dev/is-openai-down)
+[![Gemini API](https://api.ai-watch.dev/badge/gemini)](https://ai-watch.dev/is-gemini-down)
+[![Claude API](https://api.ai-watch.dev/badge/claude?uptime=true)](https://ai-watch.dev/is-claude-down)
+[![Grok Build (Cursor)](https://api.ai-watch.dev/badge/cursor?style=flat-square)](https://ai-watch.dev/is-cursor-down)
 
 ### Available Service IDs
 
@@ -340,7 +356,7 @@ Every monitored service — the same ids `/api/v1/status` returns.
 | `bedrock` | Amazon Bedrock | `huggingface` | Hugging Face |
 | `azureopenai` | Azure OpenAI | `replicate` | Replicate |
 | `mistral` | Mistral API | `fal` | fal.ai |
-| `cohere` | Cohere API | `modal` | Modal |
+| `cohere` | Cohere | `modal` | Modal |
 | `groq` | GroqCloud | `voyageai` | Voyage AI |
 | `together` | Together AI | `pinecone` | Pinecone |
 | `fireworks` | Fireworks AI | `turbopuffer` | turbopuffer |
@@ -352,13 +368,16 @@ Every monitored service — the same ids `/api/v1/status` returns.
 | `openrouter` | OpenRouter | `luma` | Luma (Dream Machine) |
 | `claudecode` | Claude Code | `stability` | Stability AI |
 | `codex` | Codex | `bfl` | Black Forest Labs (FLUX) |
-| `cursor` | Cursor | `claudeai` | claude.ai |
+| `cursor` | Grok Build (Cursor) | `claudeai` | claude.ai |
 | `copilot` | GitHub Copilot | `chatgpt` | ChatGPT |
-| `windsurf` | Windsurf (Devin Desktop) | `characterai` | Character.AI |
+| `windsurf` | Windsurf (Devin Desktop) | `kimicode` | Kimi Code |
 | `junie` | Junie | `deepseekapp` | DeepSeek App |
 | `grok` | Grok | `fishaudio` | Fish Audio |
 | `jina` | Jina AI | `kimiapp` | Kimi App |
 | `grokbot` | Grok Bot | `speechmatics` | Speechmatics |
+| `tavily` | Tavily | `firecrawl` | Firecrawl |
+| `lovable` | Lovable | `v0` | v0 |
+| `aistudio` | AI Studio | `kilogateway` | Kilo AI Gateway |
 | `lyceum` | Lyceum | | |
 
 ## Claude Code Statusline Integration
@@ -371,7 +390,7 @@ Quickest install — add to `~/.claude/settings.json`:
 {
   "statusLine": {
     "type": "command",
-    "command": "( curl -sf --max-time 2 https://aiwatch-worker.p2c2kbf.workers.dev/api/statusline/branded ) 2>/dev/null || true"
+    "command": "( curl -sf --max-time 2 https://api.ai-watch.dev/api/statusline/branded ) 2>/dev/null || true"
   }
 }
 ```
@@ -466,7 +485,7 @@ contributors should additionally read [CLAUDE.md](CLAUDE.md) for Claude-specific
 3. Follow the shared workflow in [AGENTS.md](AGENTS.md) and
    [docs/reference/development-workflow.md](docs/reference/development-workflow.md); Claude Code
    contributors should also follow [CLAUDE.md](CLAUDE.md)
-4. Build + test: `npm run build && npm test && npm run test:src && npm run test:worker`
+4. Build + test: `npm run build && npm test && npm run test:src && npm run test:worker && npm run typecheck:worker`
 5. Submit a pull request using the [PR template](.github/pull_request_template.md)
 
 ### Issues
@@ -477,7 +496,7 @@ contributors should additionally read [CLAUDE.md](CLAUDE.md) for Claude-specific
 ### Pull Requests
 
 - One feature or fix per PR
-- All tests must pass (`npm test` + `npm run test:src` + `npm run test:worker`) — CI-gated, with E2E running on frontend changes
+- All tests and the worker type check must pass (`npm test` + `npm run test:src` + `npm run test:worker` + `npm run typecheck:worker`) — CI-gated, with E2E running on frontend changes
 - Include `closes #N` in commit messages
 - Fill out the PR checklist
 

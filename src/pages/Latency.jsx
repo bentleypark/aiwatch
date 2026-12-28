@@ -107,7 +107,7 @@ function LatencyTrendSection({ services, t, hourlyData }) {
     })
     const rangeLabels = needsDownsample ? chartData.map((s) => s._rangeLabel) : null
 
-    let apiServices = services.filter((s) => probeServiceIds.includes(s.id) && s.category !== 'app') // #921 — apps (Character.AI) are probed for the detail card but excluded from the latency ranking/chart
+    let apiServices = services.filter((s) => probeServiceIds.includes(s.id) && s.category !== 'app') // #921 — apps are excluded from the latency ranking/chart
     // #1186 KNOWN GAP (deliberately not fixed here) — this sorts across confidence tiers by raw
     // aiwatchScore, the same cross-scale comparison #1186 removed from Ranking.jsx/is-down.ts/the
     // fallback engine. Left as-is because this only decides CHART MEMBERSHIP (which 8 services get a

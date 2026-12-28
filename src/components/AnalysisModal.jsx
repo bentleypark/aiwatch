@@ -4,8 +4,7 @@ import { useId, useRef } from 'react'
 import { useLang } from '../hooks/useLang'
 import { useModalDialog } from '../hooks/useModalDialog'
 import { isDisplayAffected, displayStatusOf, groupWorstStatus } from '../utils/statusDisplay'
-import { groupAnalyses, baselineCards } from '../utils/analysisGroups'
-import { getGroupedFallbacks, shouldShowFallback } from '../utils/constants'
+import { groupAnalyses, baselineCards, cardFallbackGroups } from '../utils/analysisGroups'
 import { recoveryLine, scopeLine } from '../utils/predictionAccuracy'
 import { hasLiveIncident, readsResolved } from '../utils/liveIncident'
 import { estimateAccuracyText, recoveryBaselineText } from '../utils/recoveryBaseline'
@@ -98,11 +97,10 @@ export default function AnalysisModal({ aiAnalysis, recoveryBaseline, estimateAc
             // down/degraded service. The AI may mark partial degradation as
             // needsFallback:false, which previously hid recommendations here
             // while Overview still showed them (#454).
-            const showFallback = shouldShowFallback(svcs, allRecovered)
             // Per-category alternatives across every affected service in the group
             // (a multi-service incident spans LLM + agent + app categories), not just
             // the first service's category (#445).
-            const fallbackGroups = showFallback ? getGroupedFallbacks(svcs, services) : []
+            const fallbackGroups = cardFallbackGroups(svcs, allRecovered, services)
 
             return (
               <div key={svcIds.join(',')} className="bg-[var(--bg2)] rounded-lg" style={{ padding: '12px 14px', marginBottom: '10px', opacity: isAllResolved && !hasActiveInc && !allRecovered ? 0.6 : 1 }}>
@@ -191,7 +189,7 @@ export default function AnalysisModal({ aiAnalysis, recoveryBaseline, estimateAc
                 {/* Contextual fallback recommendation — per category for the service group.
                     #641 — only render when we actually have a recommendation; no
                     "No operational alternatives" claim (subjective, may be inaccurate). */}
-                {showFallback && fallbackGroups.length > 0 && (
+                {fallbackGroups.length > 0 && (
                   <div className="mono text-[10px]" style={{ marginTop: '10px', padding: '8px 10px', background: 'var(--bg1)', borderRadius: '6px', borderLeft: '3px solid var(--amber)' }}>
                     <span style={{ color: 'var(--text1)', fontWeight: 600 }}>🔄 {lang === 'ko' ? '대안 서비스' : 'Alternatives'}</span>
                     <div style={{ marginTop: '4px', display: 'flex', flexDirection: 'column', gap: '3px' }}>

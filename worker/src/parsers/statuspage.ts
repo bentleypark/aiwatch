@@ -2,7 +2,7 @@
 
 import type { TimelineEntry, Incident, DailyImpactLevel } from '../types'
 import { formatDuration } from '../utils'
-import { MAJOR_WEIGHT, MINOR_WEIGHT } from './impact-weights'
+import { MAJOR_WEIGHT, MINOR_WEIGHT, classifyWeightedDay } from './impact-weights'
 
 export interface StatuspageResponse {
   status: { indicator: string; description: string }
@@ -49,11 +49,18 @@ export const MAINTENANCE_DESCRIPTION_MAX = 280
 
 export const withDescription = (description: string | undefined) => description ? { description } : {}
 
+/** githubstatus.com update bodies carry `<br />`. Other `<…>` text can be the provider's own words
+ *  and is left as written. */
+export function breaksToNewlines(text: string): string {
+  return text.replace(/<br\s*\/?>/gi, '\n').trim()
+}
+
 /** #1405 — the provider's latest note on a window, on one line, capped at MAINTENANCE_DESCRIPTION_MAX.
  *  Undefined when there is no text. */
 export function maintenanceDescription(updates: ReadonlyArray<{ text: unknown; at: unknown }>): string | undefined {
   const latest = updates
-    .filter((u): u is { text: string; at: unknown } => typeof u.text === 'string' && u.text.trim() !== '')
+    .map((u) => ({ ...u, text: typeof u.text === 'string' ? breaksToNewlines(u.text) : '' }))
+    .filter((u) => u.text !== '')
     .sort((a, b) => (Date.parse(String(b.at)) || 0) - (Date.parse(String(a.at)) || 0))[0]
   if (!latest) return undefined
   const plain = latest.text.replace(/\s+/g, ' ').trim()
@@ -146,6 +153,15 @@ export function resolveComponentNames(inc: RawIncident): string[] {
   return recovered
 }
 
+/** One component status a provider filed on one incident, in the Atlassian vocabulary. */
+export interface FiledComponentStatus { incidentId: string; componentId: string; status: string }
+
+export function statuspageFiledStatuses(data: StatuspageResponse): FiledComponentStatus[] {
+  return (data.incidents ?? []).flatMap((inc) =>
+    (inc.incident_updates ?? []).flatMap((u) =>
+      (u.affected_components ?? []).map((c) => ({ incidentId: inc.id, componentId: c.code, status: c.new_status }))))
+}
+
 export function parseIncidents(data: StatuspageResponse): Incident[] {
   return (data.incidents ?? []).map((inc) => {
     const duration = inc.resolved_at
@@ -157,7 +173,7 @@ export function parseIncidents(data: StatuspageResponse): Incident[] {
           : u.status === 'monitoring' ? 'monitoring' as const
           : u.status === 'identified' ? 'identified' as const
           : 'investigating' as const,
-        text: u.body || null,
+        text: breaksToNewlines(u.body ?? '') || null,
         at: u.display_at ?? u.created_at,
       }))
       .reverse() // oldest first
@@ -450,10 +466,8 @@ function computeUptimeDataSingle(data: UptimeTimelines | null, componentId: stri
     }
     for (const day of comp.days) {
       if (!day.date || !day.outages) continue
-      const m = day.outages.m ?? 0
-      const p = day.outages.p ?? 0
-      if (m > 0 && m > p) result.dailyImpact[day.date] = 'critical'  // major outage dominant → red
-      else if (p > 0 || m > 0) result.dailyImpact[day.date] = 'major'  // partial outage dominant → orange
+      const level = classifyWeightedDay(weighted(day), (day.outages.m ?? 0) > 0)
+      if (level) result.dailyImpact[day.date] = level
     }
 
     // Compute uptime%: (1 - weightedOutage / windowSec) × 100

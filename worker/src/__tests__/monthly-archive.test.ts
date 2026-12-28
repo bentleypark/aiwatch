@@ -1109,6 +1109,27 @@ describe('accumulateMonthlyIncidents', () => {
     expect(updated.resolvedAt).toBe('2026-04-01T11:30:00Z')
   })
 
+  it('#2046 a row banked before its title was tagged follows the live incident to tagged + English; an untagged row keeps its stored title', () => {
+    const run = (tagged: { title: string; autoMonitor?: true }, plain: { title: string }) => {
+      const svc = makeService('kimiapp', [
+        { id: 'k1', startedAt: '2026-11-19T09:25:13Z', status: 'investigating', duration: null },
+        { id: 'h1', startedAt: '2026-11-19T09:30:00Z', status: 'investigating', duration: null },
+      ])
+      Object.assign(svc.incidents[0], tagged)
+      Object.assign(svc.incidents[1], plain)
+      return svc
+    }
+    const first = accumulateMonthlyIncidents(null, [run({ title: 'API 服务可用性低' }, { title: 'Original' })], '2026-11', [])
+    expect(first.services.kimiapp.incidents![0]).not.toHaveProperty('autoMonitor')
+
+    const second = accumulateMonthlyIncidents(first, [run({ title: 'API service availability low', autoMonitor: true }, { title: 'Edited by provider' })], '2026-11', [])
+    const [k1, h1] = second.services.kimiapp.incidents!
+    expect(k1).toMatchObject({ title: 'API service availability low', autoMonitor: true })
+    expect(h1.title).toBe('Original')
+    expect(h1).not.toHaveProperty('autoMonitor')
+    expect(second.services.kimiapp.count).toBe(2)
+  })
+
   it('caps detail at MAX_INCIDENTS_PER_SERVICE_IN_ARCHIVE — drops oldest, keeps aggregates', () => {
     const overflow = MAX_INCIDENTS_PER_SERVICE_IN_ARCHIVE + 50
     const baseMs = Date.parse('2026-04-01T00:00:00Z')
@@ -2915,6 +2936,7 @@ describe('buildPartialIncidentArchive (#587)', () => {
     })
     const out = buildPartialIncidentArchive('2026-06', acc)
     expect(out.partial).toBe(true)
+    expect(out.incidentListComplete).toBe(true)
     expect(out.period).toBe('2026-06')
     expect(out.services.bedrock.incidentList).toHaveLength(1)
     expect(out.services.bedrock.incidentList[0].id).toBe('aws-1')
@@ -2933,7 +2955,13 @@ describe('buildPartialIncidentArchive (#587)', () => {
 
   it('returns an empty services map for null/empty accumulator (no archive, no crash)', () => {
     expect(buildPartialIncidentArchive('2026-06', null).services).toEqual({})
+    expect(buildPartialIncidentArchive('2026-06', null).incidentListComplete).toBe(true)
     expect(buildPartialIncidentArchive('2026-06', mkAccumulator({})).services).toEqual({})
+  })
+  it('retains incomplete coverage when the accumulator has counted incidents without detail rows', () => {
+    const out = buildPartialIncidentArchive('2026-06', mkAccumulator({ bedrock: { count: 1, incidentIds: ['old'], incidents: [] } }))
+    expect(out.services).toEqual({})
+    expect(out.incidentListComplete).toBe(false)
   })
 
   it('deep-clones entries (no shared reference into the accumulator)', () => {

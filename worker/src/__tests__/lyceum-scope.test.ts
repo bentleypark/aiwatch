@@ -2,52 +2,70 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { SERVICES, filterIncidents, fetchService, instatusUptimeScope } from '../services'
 import { parseInstatusUptime, parseInstatusReportedUptime, __resetInstatusUptimeWarnings } from '../parsers/instatus'
 import { PROBE_TARGETS } from '../probe'
-import { EXCLUDE_FALLBACK, API_TIER } from '../fallback'
+import { EXCLUDE_FALLBACK, getFallbacks, getGroupedFallbacks, noFallbackFor, type FallbackCandidate } from '../fallback'
 import type { Incident } from '../types'
 
-// #1979 — Lyceum's Instatus page lists six components. The card counts the three of the inference API
-// (Model Inference, Serverless Inference API, API Gateway); Dashboard, Website and Docs are not counted.
-// Incidents and uptime cover the same three, or the card shows an incident next to an unaffected uptime.
+// #1979 — Lyceum's Instatus page lists six components. The card counts the two API surfaces
+// (Serverless Inference API, API Gateway); Model Inference, Dashboard, Website and Docs are not counted.
+// Incidents and uptime cover the same two, or the card shows an incident next to an unaffected uptime.
 
 const lyceum = SERVICES.find((s) => s.id === 'lyceum')!
-const [MODEL_ID, SERVERLESS_ID, GATEWAY_ID] = lyceum.displayComponentIds!
+const [SERVERLESS_ID, GATEWAY_ID] = lyceum.displayComponentIds!
+const MODEL_ID = 'cmsro18m100690zpmoooevk79'
 const DASHBOARD_ID = 'cmrjfsikc01bz0ko2od2kcwjd'
 const WEBSITE_ID = 'cmrjfsisu019613mptlqu6l81'
+const DOCS_ID = 'cmrjfsj4d01c30ko28lxe51gs'
 const NAMES: Record<string, string> = {
   [MODEL_ID]: 'Model Inference',
   [SERVERLESS_ID]: 'Serverless Inference API',
   [GATEWAY_ID]: 'API Gateway',
   [DASHBOARD_ID]: 'Dashboard',
   [WEBSITE_ID]: 'Website',
+  [DOCS_ID]: 'Docs',
 }
 
 describe('#1979 lyceum config — incidents and uptime are one decision', () => {
-  it('counts the three inference components by exact name, with no keyword scoping', () => {
-    expect(lyceum.incidentComponents).toEqual(['Model Inference', 'Serverless Inference API', 'API Gateway'])
+  it('counts the two API components by exact name, with no keyword scoping', () => {
+    expect(lyceum.incidentComponents).toEqual(['Serverless Inference API', 'API Gateway'])
     expect(lyceum.incidentKeywords).toBeUndefined()
     expect(lyceum.displayComponentIds!.map((id) => NAMES[id])).toEqual(lyceum.incidentComponents)
   })
 
-  it('keyword scoping on `api` would drop a Model Inference incident (why the allowlist is exact names)', () => {
-    const keywordScoped = { ...lyceum, incidentComponents: undefined, incidentKeywords: ['api'] }
-    const modelInference = inc({ title: 'Model inference degraded', componentNames: ['Model Inference'] })
-    expect(filterIncidents([modelInference], keywordScoped)).toEqual([])
-    expect(filterIncidents([modelInference], lyceum)).toHaveLength(1)
-  })
-
   it('reads uptime over the displayed set, with a single component only as the fallback', () => {
     expect(lyceum.uptimeOverDisplayComponents).toBe(true)
-    expect(lyceum.statusComponent).toBe('Model Inference')
+    expect(lyceum.statusComponent).toBe('Serverless Inference API')
   })
 
   it('parses the Instatus page it reads uptime and components from', () => {
-    expect(lyceum.statusUrl).toBe('https://caspar.instatus.com')
-    expect(lyceum.instatusUrl).toBe('https://caspar.instatus.com')
+    expect(lyceum.statusUrl).toBe('https://lyceum-status.instatus.com')
+    expect(lyceum.instatusUrl).toBe('https://lyceum-status.instatus.com')
   })
 
-  it('stays out of fallback with no tier (#1028: unmeasured, a model-hosting platform stays excluded)', () => {
-    expect(EXCLUDE_FALLBACK).toContain('lyceum')
-    expect(API_TIER['lyceum']).toBeUndefined()
+  describe('fallback', () => {
+    const svc = (id: string, name: string, aiwatchScore: number, status = 'operational'): FallbackCandidate =>
+      ({ id, name, category: 'api', status, aiwatchScore, scoreConfidence: 'high' })
+    const pool = (down: string) => [
+      svc('lyceum', 'Lyceum', 99), svc('groq', 'GroqCloud', 95), svc('cerebras', 'Cerebras Inference', 94),
+      svc('together', 'Together AI', 80), svc('fireworks', 'Fireworks AI', 70),
+    ].map((s) => (s.id === down ? { ...s, status: 'down' } : s))
+
+    it('recommends the hosts that share its models, not the higher-scored ones that do not', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      expect(getFallbacks('lyceum', 'api', pool('lyceum')).map((f) => f.name)).toEqual(['Together AI', 'Fireworks AI'])
+      expect(getGroupedFallbacks(['lyceum'], pool('lyceum')).map((g) => [g.label, g.fallbacks.map((f) => f.name)]))
+        .toEqual([['Open models', ['Together AI', 'Fireworks AI']]])
+      expect(warn).not.toHaveBeenCalled()
+    })
+
+    it('is never recommended for another service', () => {
+      expect(EXCLUDE_FALLBACK).toContain('lyceum')
+      expect(getFallbacks('together', 'api', pool('together')).map((f) => f.name)).toEqual(['GroqCloud', 'Cerebras Inference'])
+    })
+
+    it('an excluded service without a list still gets nothing', () => {
+      expect(noFallbackFor('lyceum')).toBe(false)
+      expect(noFallbackFor('replicate')).toBe(true)
+    })
   })
 
   it('is probed at the API\'s own 401 path', () => {
@@ -91,10 +109,10 @@ function inc(overrides: Partial<Incident> = {}): Incident {
   }
 }
 
-describe('#1979 filterIncidents — only the three counted components', () => {
+describe('#1979 filterIncidents — only the two counted components', () => {
   const kept = (componentNames: string[]) => filterIncidents([inc({ componentNames })], lyceum).length === 1
 
-  it.each(['Model Inference', 'Serverless Inference API', 'API Gateway'])('keeps a %s incident', (name) => {
+  it.each(['Serverless Inference API', 'API Gateway'])('keeps a %s incident', (name) => {
     expect(kept([name])).toBe(true)
   })
 
@@ -102,7 +120,7 @@ describe('#1979 filterIncidents — only the three counted components', () => {
     expect(kept(['Dashboard', 'API Gateway'])).toBe(true)
   })
 
-  it.each(['Dashboard', 'Website', 'Docs'])('drops a %s-only incident', (name) => {
+  it.each(['Model Inference', 'Dashboard', 'Website', 'Docs'])('drops a %s-only incident', (name) => {
     expect(kept([name])).toBe(false)
   })
 
@@ -121,16 +139,16 @@ describe('#1979 instatusUptimeScope', () => {
   })
 
   it('with the flag, the names of the configured ids found on the page, in config order', () => {
-    expect(instatusUptimeScope(lyceum, page)).toEqual(['Model Inference', 'Serverless Inference API', 'API Gateway'])
+    expect(instatusUptimeScope(lyceum, page)).toEqual(['Serverless Inference API', 'API Gateway'])
   })
 
   it('an id missing from the page is left out of the scope', () => {
-    expect(instatusUptimeScope(lyceum, page.filter((c) => c.id !== SERVERLESS_ID))).toEqual(['Model Inference', 'API Gateway'])
+    expect(instatusUptimeScope(lyceum, page.filter((c) => c.id !== SERVERLESS_ID))).toEqual(['API Gateway'])
   })
 
   it('no id resolving falls back to statusComponent and warns', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    expect(instatusUptimeScope(lyceum, [])).toBe('Model Inference')
+    expect(instatusUptimeScope(lyceum, [])).toBe('Serverless Inference API')
     expect(warn.mock.calls.flat().join(' ')).toContain('falling back to statusComponent')
   })
 
@@ -147,19 +165,20 @@ describe('#1979 parseInstatusUptime — a multi-component scope is the worst of 
   const DAY = 86_400_000
   const iso = (daysAgo: number) => new Date(NOW - daysAgo * DAY).toISOString()
   const compDef = (id: string, name: string) =>
-    `\\"id\\":\\"${id}\\",\\"name\\":{\\"default\\":\\"${name}\\"},\\"nameHtml\\":{\\"default\\":\\"\\u003cp\\u003e${name}\\u003c/p\\u003e\\"},\\"group\\":null,\\"children\\":[],`
+    `{\\"id\\":\\"${id}\\",\\"name\\":{\\"default\\":\\"${name}\\"},\\"status\\":\\"OPERATIONAL\\",\\"nameHtml\\":{\\"default\\":\\"${name}\\"}}`
+  const payload = (components: string[], uptime: string) =>
+    wrap(`{\\"components\\":[${components.join(',')}],\\"componentsUptime\\":{${uptime}}}`)
   const outage = (fromDaysAgo: number, hours: number, status: string) => {
     const from = iso(fromDaysAgo)
     const to = new Date(Date.parse(from) + hours * 3_600_000).toISOString()
     return `{\\"from\\":\\"${from}\\",\\"to\\":\\"${to}\\",\\"status\\":\\"${status}\\"}`
   }
   const wrap = (escaped: string) => `<script>self.__next_f.push([1,"${escaped}"])</script>`
-  const html = () => wrap(
-    compDef('cidmodel', 'Model Inference') + compDef('cidserverless', 'Serverless Inference API') + compDef('cidgateway', 'API Gateway') +
-    '\\"componentsUptime\\":{' +
-      `\\"cidmodel\\":{\\"outages\\":[${outage(9, 2, 'MAJOROUTAGE')}],\\"uptime\\":\\"99.9\\"},` +
-      '\\"cidserverless\\":{\\"outages\\":[],\\"uptime\\":\\"100\\"},' +
-      `\\"cidgateway\\":{\\"outages\\":[${outage(5, 24, 'MAJOROUTAGE')}],\\"uptime\\":\\"96.8\\"}}`,
+  const html = () => payload(
+    [compDef('cidmodel', 'Model Inference'), compDef('cidserverless', 'Serverless Inference API'), compDef('cidgateway', 'API Gateway')],
+    `\\"cidmodel\\":{\\"outages\\":[${outage(9, 2, 'MAJOROUTAGE')}],\\"uptime\\":\\"99.9\\"},` +
+      '\\"cidserverless\\":{\\"uptime\\":\\"100\\"},' +
+      `\\"cidgateway\\":{\\"outages\\":[${outage(5, 24, 'MAJOROUTAGE')}],\\"uptime\\":\\"96.8\\"}`,
   )
   const SCOPE = ['Model Inference', 'Serverless Inference API', 'API Gateway']
 
@@ -175,14 +194,13 @@ describe('#1979 parseInstatusUptime — a multi-component scope is the worst of 
     expect(parseInstatusUptime(html(), 'Model Inference', NOW)!.pct).toBeGreaterThan(parseInstatusUptime(html(), SCOPE, NOW)!.pct)
   })
 
-  it('worst-of\'s todayWeightedOutageSec independently of pct', () => {
-    const todayHtml = wrap(
-      compDef('cidmodel', 'Model Inference') + compDef('cidgateway', 'API Gateway') +
-      '\\"componentsUptime\\":{' +
-        `\\"cidmodel\\":{\\"outages\\":[${outage(0.25, 1, 'MAJOROUTAGE')}],\\"uptime\\":\\"100\\"},` +
-        `\\"cidgateway\\":{\\"outages\\":[${outage(20, 24, 'MAJOROUTAGE')}],\\"uptime\\":\\"96.8\\"}}`,
+  it.each([[['Model Inference', 'API Gateway']], [['API Gateway', 'Model Inference']]])('worst-of\'s todayWeightedOutageSec independently of pct, in scope order %j', (scope) => {
+    const todayHtml = payload(
+      [compDef('cidmodel', 'Model Inference'), compDef('cidgateway', 'API Gateway')],
+      `\\"cidmodel\\":{\\"outages\\":[${outage(0.25, 1, 'MAJOROUTAGE')}],\\"uptime\\":\\"100\\"},` +
+        `\\"cidgateway\\":{\\"outages\\":[${outage(20, 24, 'MAJOROUTAGE')}],\\"uptime\\":\\"96.8\\"}`,
     )
-    const many = parseInstatusUptime(todayHtml, ['Model Inference', 'API Gateway'], NOW)!
+    const many = parseInstatusUptime(todayHtml, scope, NOW)!
     expect(many.pct).toBe(parseInstatusUptime(todayHtml, 'API Gateway', NOW)!.pct)
     expect(many.todayWeightedOutageSec).toBe(parseInstatusUptime(todayHtml, 'Model Inference', NOW)!.todayWeightedOutageSec)
     expect(many.todayWeightedOutageSec).toBeGreaterThan(0)
@@ -220,19 +238,19 @@ function lyceumHtml({ hit = GATEWAY_ID, ongoing = false }: { hit?: string; ongoi
   const to = new Date(start + 24 * 3_600_000).toISOString()
   const component = (id: string, name: string, status: string) =>
     `{\\"id\\":\\"${id}\\",\\"name\\":{\\"default\\":\\"${name}\\"},\\"nameHtml\\":{\\"default\\":\\"\\u003cp\\u003e${name}\\u003c/p\\u003e\\"},` +
-    `\\"isCollapsed\\":false,\\"order\\":1,\\"showUptime\\":true,\\"status\\":\\"${status}\\",\\"isParent\\":false,\\"group\\":null,\\"children\\":[]}`
+    `\\"order\\":1,\\"showUptime\\":true,\\"status\\":\\"${status}\\"}`
   const ids = Object.keys(NAMES)
   const components = '\\"components\\":[' + ids.map((id) => component(id, NAMES[id], id === hit && ongoing ? 'MAJOROUTAGE' : 'OPERATIONAL')).join(',') + ']'
   const entry = (id: string) => id === hit
-    ? `\\"${id}\\":{\\"outages\\":[{\\"from\\":\\"${from}\\",\\"to\\":\\"${to}\\",\\"status\\":\\"MAJOROUTAGE\\"}],\\"uptime\\":\\"96.8\\"}`
-    : `\\"${id}\\":{\\"outages\\":[],\\"uptime\\":\\"100\\"}`
+    ? `\\"${id}\\":{\\"outages\\":[{\\"from\\":\\"${from}\\",\\"to\\":\\"${to}\\",\\"status\\":\\"MAJOROUTAGE\\",\\"noticeId\\":\\"cmw9e788f0dsq0wmzoupnv3kk\\"}],\\"uptime\\":\\"96.8\\"}`
+    : `\\"${id}\\":{\\"uptime\\":\\"100\\"}`
   const uptime = '\\"componentsUptime\\":{' + ids.map(entry).join(',') + '}'
   const title = `${NAMES[hit]} degraded`
   const notice =
     `\\"cmw9e788f0dsq0wmzoupnv3kk\\":{\\"id\\":\\"cmw9e788f0dsq0wmzoupnv3kk\\",\\"name\\":{\\"en\\":\\"${title}\\",\\"default\\":\\"${title}\\"},` +
     `\\"impact\\":\\"MAJOROUTAGE\\",\\"started\\":\\"${from}\\",\\"resolved\\":${ongoing ? 'null' : `\\"${to}\\"`},` +
-    `\\"status\\":\\"${ongoing ? 'INVESTIGATING' : 'RESOLVED'}\\",\\"components\\":[{\\"id\\":\\"${hit}\\"}]}`
-  return `<script>self.__next_f.push([1,"x:${components}:${uptime}:notices\\":{${notice}},\\"metrics\\":{}"])</script>`
+    `\\"status\\":\\"${ongoing ? 'INVESTIGATING' : 'RESOLVED'}\\"}`
+  return `<script>self.__next_f.push([1,"{${components},${uptime},\\"notices\\":{${notice}},\\"metrics\\":{}}"])</script>`
 }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -247,7 +265,7 @@ describe('#1979 wiring — an outage on a counted component reaches incidents, u
     expect(svc.incidents.map((i) => i.title)).toContain('API Gateway degraded')
   })
 
-  it('uptime30d follows the worst component instead of Model Inference alone', async () => {
+  it('uptime30d follows the worst component instead of the first one alone', async () => {
     stub()
     const svc = await fetchService(lyceum, undefined, undefined, {})
     expect(svc.uptime30d).toBeLessThan(100)
@@ -267,8 +285,8 @@ describe('#1979 wiring — an outage on a counted component reaches incidents, u
     expect(svc.status).toBe('degraded')
   })
 
-  it('an ongoing incident on the Dashboard changes neither the badge nor the incident list', async () => {
-    stub({ hit: DASHBOARD_ID, ongoing: true })
+  it.each([['Dashboard', DASHBOARD_ID], ['Model Inference', MODEL_ID]])('an ongoing incident on %s changes neither the badge, the incident list nor the uptime', async (_name, hit) => {
+    stub({ hit, ongoing: true })
     const svc = await fetchService(lyceum, undefined, undefined, {})
     expect(svc.incidents).toEqual([])
     expect(svc.status).toBe('operational')
@@ -283,7 +301,7 @@ describe('#1979 wiring — an outage on a counted component reaches incidents, u
   it('falls back to statusComponent and warns when no configured id resolves', async () => {
     // Replacement ids stay cuid-shaped (lowercase alphanumeric), the charset the component map matches.
     const rotated = lyceumHtml()
-      .replaceAll(MODEL_ID, 'rotatedmodel001').replaceAll(SERVERLESS_ID, 'rotatedserverless002').replaceAll(GATEWAY_ID, 'rotatedgateway003')
+      .replaceAll(SERVERLESS_ID, 'rotatedserverless002').replaceAll(GATEWAY_ID, 'rotatedgateway003')
     vi.stubGlobal('fetch', vi.fn(async () => new Response(rotated, { status: 200 })))
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
@@ -295,9 +313,9 @@ describe('#1979 wiring — an outage on a counted component reaches incidents, u
     }
   })
 
-  it('renders the three counted components in the breakdown, not Dashboard, Website or Docs', async () => {
+  it('renders the two counted components in the breakdown, not Model Inference, Dashboard, Website or Docs', async () => {
     stub()
     const svc = await fetchService(lyceum, undefined, undefined, {})
-    expect(svc.components?.map((c) => c.name)).toEqual(['Model Inference', 'Serverless Inference API', 'API Gateway'])
+    expect(svc.components?.map((c) => c.name)).toEqual(['Serverless Inference API', 'API Gateway'])
   })
 })

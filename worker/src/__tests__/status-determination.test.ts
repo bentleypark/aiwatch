@@ -741,7 +741,7 @@ describe('displayComponentIds config sanity (#606)', () => {
   // #1010: `Compliance API` joined chatgpt's badge scope (12→13), then `Sites` + `ChatGPT Work` once
   // their `data_available_since` cleared 30 days (13→15). One retired component later left the scope (15→14).
   // #1821: `Compliance API` left chatgpt's scope (16→15).
-  const SHARED_PAGE_COUNT: Record<string, number> = { openai: 14, chatgpt: 15, codex: 4 }
+  const SHARED_PAGE_COUNT: Record<string, number> = { openai: 14, chatgpt: 14, codex: 4 }
 
   // #693 follow-up — openai/chatgpt/codex now SCOPE the badge to their official-group components
   // via a worst-of statusComponentIds (was: no statusComponentIds → overall page indicator). This
@@ -769,8 +769,10 @@ describe('displayComponentIds config sanity (#606)', () => {
     }
   })
 
-  it('does not retain the retired ChatGPT component in either fixed scope (#1544)', () => {
-    const retired = '01K8C008QVXHA6JX98PAS42VPD'
+  it.each([
+    ['#1544', '01K8C008QVXHA6JX98PAS42VPD'],
+    ['#2160 GPTs', '01JSFK5QX36ZRW0TW0ZV0ZYFXQ'],
+  ])('does not retain the retired ChatGPT component in either fixed scope (%s)', (_label, retired) => {
     const chatgpt = SERVICES.find((s) => s.id === 'chatgpt')!
     expect(chatgpt.statusComponentIds).not.toContain(retired)
     expect(chatgpt.displayComponentIds).not.toContain(retired)
@@ -778,12 +780,6 @@ describe('displayComponentIds config sanity (#606)', () => {
 
   // `componentsUrl` per service is asserted in component-mismatch.test.ts (#783/#1175), beside the
   // miss-check it protects.
-
-  it('#800 — characterai is flagged statusSourceDeactivated (its Statuspage is a known 401 deactivation)', () => {
-    // The production wiring of the #800 recurring-alert suppression. A silent drop of this flag would
-    // resume the daily #500 + weekly #689 dead-source alerts for an acknowledged dead source, so pin it.
-    expect(SERVICES.find((s) => s.id === 'characterai')!.statusSourceDeactivated).toBe(true)
-  })
 
   describe('coverageDaysFrom (#802)', () => {
     const NOW = '2026-06-26T00:00:00.000Z'
@@ -847,12 +843,12 @@ describe('displayComponentIds config sanity (#606)', () => {
     const all = lists.flat()
     // Every id assigned to exactly one service → flat length === unique count.
     expect(new Set(all).size).toBe(all.length)
-    expect(all.length).toBe(14 + 15 + 4)
+    expect(all.length).toBe(14 + 14 + 4)
   })
 
   // #606 — single-owner statuspages: a curated displayComponentIds breakdown + the existing
   // single statusComponentId badge (so the badge is unchanged; statusComponentIds plural absent).
-  const SINGLE_OWNER_COUNT: Record<string, number> = { assemblyai: 6, characterai: 5 }
+  const SINGLE_OWNER_COUNT: Record<string, number> = { assemblyai: 6 }
 
   it('single-owner services carry the curated displayComponentIds count, keep their badge statusComponentId, and have no worst-of statusComponentIds', () => {
     for (const [id, count] of Object.entries(SINGLE_OWNER_COUNT)) {
@@ -877,7 +873,7 @@ describe('displayComponentIds config sanity (#606)', () => {
 
   it.each([
     ['assemblyai', ['kygwc83t1rfg', '20vm7q71wjcn', 'psxcg5mfhznq', 'wf7qfdqlvv62', '6kk0sgv9xwt0', 'lw1c968zgtg6']],
-    ['deepgram', ['m49xkwqkc4kh', 's6v5z4lsl658', '6854s60zwxgw', 'r2z04fcdhhzb', '7n3stjcbj4bx', 'vsnk4gb1bb47', 'vm1x1v101qtn']],
+    ['deepgram', ['m49xkwqkc4kh', 's6v5z4lsl658', '6854s60zwxgw', 'n25c7zcftj6w', 'r2z04fcdhhzb', '7n3stjcbj4bx', 'vsnk4gb1bb47', 'vm1x1v101qtn']],
   ])('#1821 — %s shows only the counted API surfaces as breakdown rows', (id, rows) => {
     expect(SERVICES.find((s) => s.id === id)!.displayComponentIds).toEqual(rows)
   })
@@ -905,7 +901,7 @@ describe('displayComponentIds config sanity (#606)', () => {
     // it in #1198). A hardcoded roster is exactly how that omission happened, so derive it from the real
     // config instead — the length pin below is what forces this test to notice the NEXT roster change.
     const betterStackIds = SERVICES.filter((s) => s.betterStackUrl).map((s) => s.id)
-    expect(betterStackIds.length, 'BetterStack roster changed — update this comment/count if intentional').toBe(6)
+    expect(betterStackIds.length, 'BetterStack roster changed — update this comment/count if intentional').toBe(7)
     // #1829 — beyond Website, the #1821 Reference verdicts (consoles) this path can only express by denial.
     expect(Object.fromEntries(betterStackIds.map((id) => [id, SERVICES.find((s) => s.id === id)!.componentDenylist]))).toEqual({
       together: ['Website'],
@@ -914,6 +910,7 @@ describe('displayComponentIds config sanity (#606)', () => {
       modal: ['Website', 'Dashboard'],
       helicone: ['Website'],
       luma: ['Website'],
+      firecrawl: ['firecrawl.dev'],
     })
   })
 
@@ -954,6 +951,37 @@ describe('displayComponentIds config sanity (#606)', () => {
     expect([...svc.statusComponentIds!].sort()).toEqual([...svc.displayComponentIds!].sort())
     expect(svc.referenceComponentIds).toEqual([billing])
     expect(svc.rosterAuditExclude).toEqual([billing])
+  })
+
+  it('#2226 — lovable counts every component on its page except Credits and billing, which is Reference', () => {
+    // status.lovable.dev/api/v2/components.json, 2026-12-24, in page order.
+    const page: [string, string][] = [
+      ['01JQBEWCXMKCZ3CN39AHT6CCMB', 'Chat'],
+      ['01JQBFBXXERB2YG7A1XT5XC4NA', 'Preview'],
+      ['01MAJ40QYRMZR6MBR64HYRKT5W', 'Publishing'],
+      ['01JQBEWCXMKPX59YG9EHYW13QW', 'Hosting'],
+      ['01K2KVNKRDJZ1G7TPHRQ8YX01E', 'Built-in backend'],
+      ['01MAJ40QYRV5D20EAWY0PEEDVF', 'Backend management'],
+      ['01MAJ40QYRESVBX72QD6PAJZ41', 'AI Gateway'],
+      ['01K4A0QXD8ABAV9VK0KE23N18T', 'Login'],
+      ['01JQBEWCXM1Y6NFC4WWRX24Y9E', 'Projects and workspaces'],
+      ['01MAJ40QYR919TATWK3AB005HA', 'Custom domains'],
+      ['01MAJ40QYR4PMYJ049MXNS28HS', 'Emails'],
+      ['01MAJ40QYRJ6RQ1VDES6W1A2C8', 'Connectors'],
+      ['01MAJ40QYR9YF3Q9NV5K83YWAR', 'Credits and billing'],
+      ['01M2866WD7ASFDP7E7ERPXZMM6', 'Desktop app'],
+      ['01M2866WD7FJSMBYD7A8TGXQQW', 'Mobile app'],
+      ['01KXZXYVW1VK32Q6WWXNC4HF5R', 'API'],
+      ['01KWMEZQXNYSW3MR0PERJRZF4K', 'MCP server'],
+    ]
+    const billing = page.find(([, name]) => name === 'Credits and billing')![0]
+    const counted = page.map(([id]) => id).filter((id) => id !== billing)
+    const svc = SERVICES.find((s) => s.id === 'lovable')!
+    expect(svc.displayComponentIds).toEqual(counted)
+    expect(svc.statusComponentIds).toEqual(counted)
+    expect(svc.referenceComponentIds).toEqual([billing])
+    expect(svc.rosterAuditExclude).toEqual([billing])
+    expect(svc.uptimeKnownAbsent).toBeUndefined()
   })
 
   it('pins the non-obvious official-group assignments (the ones the comments justify)', () => {

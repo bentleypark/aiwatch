@@ -16,10 +16,10 @@
 // Known GitHub Code Search API limitations this design accepts:
 //   - Only indexes a repo's DEFAULT branch.
 //   - Query is TOKENIZED, not true substring/regex matching.
-//   - Single request, `per_page=100`, no pagination — if `total_count` ever exceeds 100 this
+//   - One request per query, `per_page=100`, no pagination — if `total_count` ever exceeds 100 this
 //     undercounts. Acceptable today (badge adoption is near-zero); revisit if it grows.
 
-const SEARCH_QUERY = 'aiwatch-worker.p2c2kbf.workers.dev/badge'
+const SEARCH_QUERIES = ['aiwatch-worker.p2c2kbf.workers.dev/badge', 'api.ai-watch.dev/badge'] as const
 
 /** The repo whose own README documents/showcases the badge — not a real adopter. Excluded from
  *  results so the discovery job doesn't "discover" its own source. */
@@ -32,7 +32,7 @@ export interface BadgeRepoResult {
 }
 
 /** Build the GitHub Code Search API request URL. Pure. */
-export function buildBadgeSearchUrl(query = SEARCH_QUERY): string {
+export function buildBadgeSearchUrl(query: string): string {
   return `https://api.github.com/search/code?q=${encodeURIComponent(query)}&per_page=100`
 }
 
@@ -88,17 +88,34 @@ export function parseBadgeReposSeen(raw: string | null): string[] | null {
   return parsed
 }
 
-/** Query GitHub Code Search for badge embeds. Best-effort: null on missing token / HTTP failure /
- *  unparseable response. Never throws — this runs on a fully separate weekly cron branch from
- *  `/badge/:serviceId` serving, but follows the same never-throw discipline as `queryBadgeTraffic`
- *  so callers don't need special-case error handling. */
+/** Query GitHub Code Search for badge embeds on each badge host and merge by repo. Best-effort: a
+ *  failed query is skipped, and null means the token is missing or no query answered. Never throws —
+ *  this runs on a fully separate weekly cron branch from `/badge/:serviceId` serving, but follows the
+ *  same never-throw discipline as `queryBadgeTraffic` so callers don't need special-case error
+ *  handling. */
 export async function searchBadgeEmbeds(
   token: string | undefined,
   fetchImpl: typeof fetch = fetch,
 ): Promise<BadgeRepoResult[] | null> {
   if (!token) return null
+  const found = new Map<string, BadgeRepoResult>()
+  let answered = false
+  for (const query of SEARCH_QUERIES) {
+    const results = await runBadgeSearch(query, token, fetchImpl)
+    if (!results) continue
+    answered = true
+    for (const r of results) if (!found.has(r.fullName)) found.set(r.fullName, r)
+  }
+  return answered ? [...found.values()] : null
+}
+
+async function runBadgeSearch(
+  query: string,
+  token: string,
+  fetchImpl: typeof fetch,
+): Promise<BadgeRepoResult[] | null> {
   try {
-    const res = await fetchImpl(buildBadgeSearchUrl(), {
+    const res = await fetchImpl(buildBadgeSearchUrl(query), {
       headers: {
         Authorization: `Bearer ${token}`,
         Accept: 'application/vnd.github+json',
@@ -107,12 +124,12 @@ export async function searchBadgeEmbeds(
       },
     })
     if (!res.ok) {
-      console.warn(`[badge-repo-discovery] GitHub search failed: HTTP ${res.status}`)
+      console.warn(`[badge-repo-discovery] GitHub search for ${query} failed: HTTP ${res.status}`)
       return null
     }
     return parseBadgeSearchResponse(await res.json())
   } catch (err) {
-    console.warn('[badge-repo-discovery] GitHub search error:', err instanceof Error ? err.message : err)
+    console.warn(`[badge-repo-discovery] GitHub search for ${query} error:`, err instanceof Error ? err.message : err)
     return null
   }
 }

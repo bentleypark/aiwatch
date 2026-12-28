@@ -33,6 +33,15 @@ describe('recoveredDurationMin', () => {
 })
 
 describe('buildRecoveredRows', () => {
+  it('#2209 — one event filed under a different id per service is one row; two of one service are two', () => {
+    const half = (id) => ({ id, status: 'resolved', startedAt: '2026-12-04T21:52:22.000Z', resolvedAt: '2026-12-04T23:14:22.000Z', crossEventKey: 'xai:k' })
+    const xai = { id: 'xai', name: 'SpaceXSI API', incidents: [half('xai-evt:1')] }
+    const cursor = { id: 'cursor', name: 'Grok Build', incidents: [half('ps_1'), half('ps_2')] }
+    const rows = buildRecoveredRows({ xai: ['xai-evt:1'], cursor: ['ps_1'] }, [xai, cursor], {})
+    expect(rows.map(r => [r.incidentId, r.services.map(s => s.id), r.durationMin])).toEqual([['xai-evt:1', ['xai', 'cursor'], 82]])
+    expect(buildRecoveredRows({ cursor: ['ps_1', 'ps_2'] }, [cursor], {}).map(r => r.incidentId)).toEqual(['ps_1', 'ps_2'])
+  })
+
   it('collapses sibling services sharing one incidentId into a single row', () => {
     const rows = buildRecoveredRows(anthropicRecovered, anthropicServices, { claudeapi: [analysisFor('anthropic-1')] })
     expect(rows).toHaveLength(1)

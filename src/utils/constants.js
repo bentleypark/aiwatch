@@ -2,7 +2,7 @@ import { regionStatusOf } from './regionStatus'
 import { isDisplayAffected } from './statusDisplay'
 import { substituteGroupsFor, pickSubstitutes, flattenSubstitutes } from '../../api/_shared/substitutes'
 import {
-  EXCLUDE_FALLBACK, ROUTE_SUPPRESS, tierFor, tierLabelFor, isSpecializedSubTier, sharesCapability,
+  EXCLUDE_FALLBACK, API_TIER, noFallbackFor, ROUTE_SUPPRESS, tierFor, tierLabelFor, isSpecializedSubTier, sharesCapability,
   CAPABILITY_LABEL, CAPABILITY_TAG_LABEL, isCapabilityProvider, REQUIRED_CAPABILITY, REQUIRED_CAPABILITY_LABEL,
   meetsRequiredCapability, routingTier, routedCapability, capabilityTagsOf, effectiveTierFor, hasActiveIncident,
   orderForFallback, mergeGroupsShowingSameItems,
@@ -29,27 +29,31 @@ export const VALID_PERIODS = ['7d', '30d', '90d']
 export const API_SERVICE_IDS = [
   'claude', 'openai', 'gemini', 'mistral', 'cohere', 'groq',
   'together', 'fireworks', 'cerebras', 'perplexity', 'huggingface', 'replicate', 'fal',
-  'elevenlabs', 'xai', 'deepseek', 'kimi', 'openrouter', 'bedrock', 'azureopenai',
-  'pinecone', 'turbopuffer', 'stability', 'bfl', 'voyageai', 'jina', 'modal', 'twelvelabs', 'langsmith', 'helicone', 'langfuse', 'runway', 'luma', 'assemblyai', 'deepgram', 'fishaudio', 'speechmatics', 'lyceum',
+  'elevenlabs', 'xai', 'deepseek', 'kimi', 'openrouter', 'kilogateway', 'bedrock', 'azureopenai',
+  'pinecone', 'turbopuffer', 'stability', 'bfl', 'voyageai', 'jina', 'modal', 'twelvelabs', 'langsmith', 'helicone', 'langfuse', 'runway', 'luma', 'assemblyai', 'deepgram', 'fishaudio', 'speechmatics', 'lyceum', 'tavily', 'firecrawl',
 ]
 
 // AI web apps (no latency — web services, ordered before related API)
-export const APP_SERVICE_IDS = ['claudeai', 'chatgpt', 'characterai', 'deepseekapp', 'grok', 'kimiapp', 'grokbot']
+export const APP_SERVICE_IDS = ['claudeai', 'chatgpt', 'deepseekapp', 'grok', 'kimiapp', 'grokbot']
 
 // Coding agents
-export const AGENT_SERVICE_IDS = ['claudecode', 'codex', 'cursor', 'copilot', 'windsurf', 'junie']
+export const AGENT_SERVICE_IDS = ['claudecode', 'codex', 'cursor', 'copilot', 'windsurf', 'junie', 'kimicode']
 
-// Display order: app → LLM → voice → inference → agent
+// Display order: app → app builder → LLM → voice → inference → agent
 export const SERVICE_AND_APP_IDS = [
   // app
-  'claudeai', 'chatgpt', 'characterai', 'deepseekapp', 'grok', 'kimiapp', 'grokbot',
+  'claudeai', 'chatgpt', 'deepseekapp', 'grok', 'kimiapp', 'grokbot',
+  // AI app builders
+  'lovable', 'v0', 'aistudio',
   // LLM API
   'claude', 'openai', 'gemini', 'xai', 'mistral', 'bedrock', 'azureopenai', 'cohere', 'groq',
-  'together', 'fireworks', 'cerebras', 'perplexity', 'deepseek', 'kimi', 'openrouter',
+  'together', 'fireworks', 'cerebras', 'perplexity', 'deepseek', 'kimi', 'openrouter', 'kilogateway',
   // voice & speech AI
   'elevenlabs', 'assemblyai', 'deepgram', 'fishaudio', 'speechmatics',
   // inference / infrastructure
   'huggingface', 'replicate', 'fal', 'pinecone', 'turbopuffer', 'stability', 'bfl', 'voyageai', 'jina', 'modal', 'twelvelabs', 'lyceum',
+  // search / RAG (#392, #2143)
+  'tavily', 'firecrawl',
   // LLM observability (#601)
   'langsmith', 'helicone', 'langfuse',
   // video-gen
@@ -66,23 +70,24 @@ export const NO_SERVICES = Object.freeze([])
 // Video → AI Apps. The dashboard's primary audience is developers/infra, who check LLM-API and
 // coding-agent status first; consumer AI Apps (ChatGPT / claude.ai) sit last because the public
 // "is X down?" demand for those is already served by the is-down SEO pages. This object's key
-// order drives BOTH the Sidebar filter chips and the Overview per-category sections (SECTION_KEYS
-// in src/pages/Overview.jsx — keep in sync).
+// order drives BOTH the Sidebar filter chips and the Overview per-category sections.
 export const SERVICE_CATEGORIES = {
   all:       { labelKey: 'filter.all',       ids: null }, // null = show all
-  llm:       { labelKey: 'filter.llm',       ids: ['claude', 'openai', 'gemini', 'xai', 'mistral', 'bedrock', 'azureopenai', 'cohere', 'groq', 'together', 'fireworks', 'cerebras', 'perplexity', 'deepseek', 'kimi', 'openrouter'] },
-  agents:    { labelKey: 'filter.agents',    ids: ['claudecode', 'codex', 'cursor', 'copilot', 'windsurf', 'junie'] },
+  llm:       { labelKey: 'filter.llm',       ids: ['claude', 'openai', 'gemini', 'xai', 'mistral', 'bedrock', 'azureopenai', 'cohere', 'groq', 'together', 'fireworks', 'cerebras', 'perplexity', 'deepseek', 'kimi', 'openrouter', 'kilogateway'] },
+  agents:    { labelKey: 'filter.agents',    ids: ['claudecode', 'codex', 'cursor', 'copilot', 'windsurf', 'junie', 'kimicode'] },
   voice:     { labelKey: 'filter.voice',     ids: ['elevenlabs', 'assemblyai', 'deepgram', 'fishaudio', 'speechmatics'] }, // #658 — STT/TTS
   inference: { labelKey: 'filter.inference', ids: ['huggingface', 'replicate', 'fal', 'modal', 'voyageai', 'jina', 'pinecone', 'turbopuffer', 'twelvelabs', 'lyceum'] }, // catch-all for non-LLM API infra: model-hosting (hf/replicate/fal/modal) + embeddings (voyageai) + vector (pinecone/turbopuffer, #857). Observability (#601) and image (#756) split out to their own categories; vector stays here as a sidebar group (its ≥2-member split is a fallback tier only, #857) — remaining single-service sub-domains stay until they gain siblings
+  search:    { labelKey: 'filter.search',    ids: ['tavily', 'firecrawl'] }, // #392 / #2143 — search & web-data APIs (Tavily + Firecrawl recommend each other, fallback tier 10)
   observability: { labelKey: 'filter.observability', ids: ['langsmith', 'helicone', 'langfuse'] }, // #601 — LLM observability/eval split out (LangSmith + Helicone + Langfuse recommend each other, fallback tier 6)
   video:     { labelKey: 'filter.video',     ids: ['runway', 'luma'] }, // #658 — video-gen (align membership with #601 fallback sub-tier)
   image:     { labelKey: 'filter.image',     ids: ['stability', 'bfl'] }, // #756 — image-gen split out (Stability + FLUX recommend each other, fallback tier 7); mirrors the video/observability precedent
-  apps:      { labelKey: 'filter.apps',      ids: ['claudeai', 'chatgpt', 'characterai', 'deepseekapp', 'grok', 'kimiapp', 'grokbot'] },
+  builders:  { labelKey: 'filter.builders',  ids: ['lovable', 'v0', 'aistudio'] }, // #2175 — AI app builders
+  apps:      { labelKey: 'filter.apps',      ids: ['claudeai', 'chatgpt', 'deepseekapp', 'grok', 'kimiapp', 'grokbot'] },
 }
 
 // #676 — the rankable category buckets in #658 canonical order (LLM → Agents → Voice → Inference →
 // Observability → Video → Apps), excluding `all` (ids:null). Single source of truth for ordering a flat service list.
-const RANKABLE_CATEGORY_KEYS = Object.keys(SERVICE_CATEGORIES).filter((k) => SERVICE_CATEGORIES[k].ids)
+export const RANKABLE_CATEGORY_KEYS = Object.keys(SERVICE_CATEGORIES).filter((k) => SERVICE_CATEGORIES[k].ids)
 
 // #676 — a service's category rank = the index of its bucket in RANKABLE_CATEGORY_KEYS, so a flat
 // service list can be sorted to mirror the filter chips + Overview sections (Agents before Apps, Apps
@@ -91,6 +96,15 @@ const RANKABLE_CATEGORY_KEYS = Object.keys(SERVICE_CATEGORIES).filter((k) => SER
 export function categoryRankOf(id) {
   const r = RANKABLE_CATEGORY_KEYS.findIndex((k) => SERVICE_CATEGORIES[k].ids.includes(id))
   return r === -1 ? Infinity : r
+}
+
+// A flat service list in category order. Stable: the order inside a category is the input's.
+export function sortByCategory(services) {
+  return [...services].sort((a, b) => {
+    const ra = categoryRankOf(a.id)
+    const rb = categoryRankOf(b.id)
+    return ra === rb ? 0 : ra < rb ? -1 : 1
+  })
 }
 
 // Every monitored service in category order — for lists that show them flat (Settings).
@@ -109,7 +123,7 @@ export const SERVICE_SITE_URL = {
   mistral: 'https://mistral.ai', cohere: 'https://cohere.com', groq: 'https://groq.com',
   together: 'https://together.ai', fireworks: 'https://fireworks.ai', cerebras: 'https://cerebras.ai',
   deepseek: 'https://www.deepseek.com', kimi: 'https://www.moonshot.ai', xai: 'https://x.ai', perplexity: 'https://www.perplexity.ai',
-  openrouter: 'https://openrouter.ai',
+  openrouter: 'https://openrouter.ai', kilogateway: 'https://kilo.ai/gateway',
   // Voice & speech
   elevenlabs: 'https://elevenlabs.io', assemblyai: 'https://www.assemblyai.com', deepgram: 'https://deepgram.com', fishaudio: 'https://fish.audio', speechmatics: 'https://www.speechmatics.com',
   // Vector DB (#857) — pinecone + turbopuffer are now fallback candidates (Tier 8); keep in sync with api/is-down/slug-map.ts
@@ -125,11 +139,15 @@ export const SERVICE_SITE_URL = {
   stability: 'https://stability.ai/brandstudio', bfl: 'https://bfl.ai',
   // Video
   runway: 'https://runwayml.com', luma: 'https://lumalabs.ai/dream-machine',
+  // Search (#392, #2143)
+  tavily: 'https://www.tavily.com', firecrawl: 'https://www.firecrawl.dev',
   // Observability
   langsmith: 'https://www.langchain.com/langsmith', helicone: 'https://helicone.ai', langfuse: 'https://langfuse.com',
   // Coding agents
   cursor: 'https://cursor.com', copilot: 'https://github.com/features/copilot', windsurf: 'https://devin.ai/desktop',
   junie: 'https://junie.jetbrains.com', claudecode: 'https://claude.com/product/claude-code', codex: 'https://developers.openai.com/codex',
+  kimicode: 'https://www.kimi.com/code',
+  lovable: 'https://lovable.dev', v0: 'https://v0.app', aistudio: 'https://aistudio.google.com',
   // Apps
   chatgpt: 'https://chatgpt.com', claudeai: 'https://claude.ai', deepseekapp: 'https://chat.deepseek.com', grok: 'https://grok.com', kimiapp: 'https://www.kimi.com',
 }
@@ -169,10 +187,12 @@ const FEED_SLUG_OVERRIDE = {
   claudecode:  'claude-code',
   copilot:     'github-copilot',
   claudeai:    'claude-ai',
-  characterai: 'character-ai',
   langsmith:   'langchain',
   deepseekapp: 'deepseek-app',
   kimiapp: 'kimi-app', // #1731
+  kimicode: 'kimi-code', // #1690
+  aistudio: 'ai-studio', // #2179
+  kilogateway: 'kilo-gateway', // #2197
   grokbot: 'grok-bot', // #1837
   bfl:         'flux', // #756 — SEO-friendly "is flux down" slug
   fishaudio:   'fish-audio', // #1549
@@ -211,7 +231,7 @@ export const ALL_SERVICES_FEED_URL = 'https://ai-watch.dev/feed.xml'
 const isLiveCandidate = (s) => s.status === 'operational' && !hasActiveIncident(s) && !s.incidentSourceStale
 
 export function getFallbacks(service, allServices) {
-  if (!service || !Array.isArray(allServices) || EXCLUDE_FALLBACK.includes(service.id)) return []
+  if (!service || !Array.isArray(allServices) || noFallbackFor(service.id)) return []
   if (service.fallbackSuppressed) return [] // #880 — the worker's verdict: outage outside the fallback scope
   // #1062 facet B — a single secondary-capability outage (e.g. OpenAI 'Images') routes to that
   // capability's tier; a secondary cap with no peer tier (realtime) suppresses.
@@ -258,11 +278,11 @@ export function substituteFallbacks(service, allServices) {
   if (service.fallbackSuppressed || routingTier(service) === ROUTE_SUPPRESS) return []
   const clean = allServices.filter(s => !EXCLUDE_FALLBACK.includes(s.id) && s.id !== service.id
     && isLiveCandidate(s))
-  return pickSubstitutes(groups, clean, (inGroup) => orderForFallback(inGroup, tierFor(service.id)))
+  return pickSubstitutes(groups, clean, (inGroup) => orderForFallback(inGroup, API_TIER[service.id] ?? 99))
     .map(({ group, items }) => ({ group, items: items.map(s => ({ id: s.id, name: s.name, aiwatchScore: s.aiwatchScore ?? null })) }))
 }
 
-const CATEGORY_LABEL = { api: 'API', app: 'AI Apps', agent: 'Coding' }
+const CATEGORY_LABEL = { api: 'API', app: 'AI Apps', agent: 'Coding', builder: 'App Builders' }
 
 /**
  * Group fallback recommendations by category (with API-tier subdivision) for a
@@ -314,7 +334,7 @@ export function getGroupedFallbacks(affected, allServices) {
   // #1753 — MIRROR: unlisted anchors resolve first.
   const listedOf = new Map(affected.map(s => [s.id, substituteFallbacks(s, allServices)]))
   for (const svc of [...affected.filter(s => !listedOf.get(s.id)), ...affected.filter(s => listedOf.get(s.id))]) {
-    if (EXCLUDE_FALLBACK.includes(svc.id)) continue
+    if (noFallbackFor(svc.id)) continue
     const listed = listedOf.get(svc.id)
     if (listed) {
       for (const { group, items } of listed) {
@@ -332,8 +352,7 @@ export function getGroupedFallbacks(affected, allServices) {
     // produce two identical groups, collapsing perGroup 2→1) ONLY when their tags also match. A routed
     // and a NON-routed anchor at the same tier stay separate on purpose: their pools differ (facet C
     // admits openai for a plain Stability outage, the routed branch does not), so merging them would
-    // answer one anchor with the other's candidates, decided by array order. This surface reaches that
-    // shape — Overview passes the WHOLE affected board, not one incident's surfaces.
+    // answer one anchor with the other's candidates, decided by array order.
     // `tierLabelFor` is called only on the non-routed branch, matching the worker's early return — it
     // warns once per unlabelled tier, and a one-sided warn is the kind of drift #402/#403 guards against.
     const routed = routingTier(svc)
@@ -372,7 +391,7 @@ export function getGroupedFallbacks(affected, allServices) {
 /**
  * #641 — whether a service already has an actionable region-switch recommendation. Mirrors the
  * ActionBanner `regionRecs` filter + the is-down `renderRegionRecommendation` render condition.
- * NOTE: the web predicate intentionally OMITS `hasGlobalIncident` (a coexisting global outage) —
+ * NOTE: the web predicate intentionally OMITS `hasGlobalIncident` (a coexisting incident that matches no tracked region) —
  * matching how the region link itself is rendered on the web surfaces. The Worker's `buildRegionHint`
  * additionally guards `hasGlobalIncident`, so Discord is marginally stricter; that asymmetry is
  * pre-existing in the region-link logic and inherited here, not introduced by #641.
@@ -412,7 +431,7 @@ export function shouldShowFallback(svcs, allRecovered) {
   // with. A service whose status source we can't read must never trigger a "switch to X" recommendation:
   // we'd be telling users to abandon a service we just admitted we can't see.
   if (!svcs.some(isDisplayAffected)) return false
-  if (svcs.every(s => EXCLUDE_FALLBACK.includes(s.id))) return false
+  if (svcs.every(s => noFallbackFor(s.id))) return false
   return true
 }
 

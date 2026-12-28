@@ -8,7 +8,8 @@
 
 import type { ProbeDailyData, ProbeFailureCounts } from './probe-archival'
 import { summariesFromDailyData } from './probe-archival'
-import type { ServiceStatus, Incident, ServiceConfig, ProbeSummary } from './types'
+import type { BadgeComponentStatus, ServiceStatus, Incident, ServiceConfig, ProbeSummary, TimelineEntry } from './types'
+import { firstUpdate } from './prediction-snapshot'
 import { calculateAIWatchScore, classifyProbe, mergeImpactWindows } from './score'
 import type { AIWatchScore } from './score'
 import { resolveProbeId, PROBE_TARGETS, type ProbeSpike } from './probe'
@@ -17,14 +18,14 @@ import { findReissuedDuplicates, type ReissuedPair } from './reissued-duplicates
 import type { OsvTimeline, OsvTimelineEntry } from './security-monitor'
 import { osvTimelineKey, isPubliclyVerifiedAlert } from './security-monitor'
 import { generateMonthlyNarrative, type MonthlyNarrativeDraft, type NarrativeAiOptions } from './monthly-narrative'
-import { SERVICE_ADDED_AT, SERVICES, existedInMonth } from './services'
+import { SERVICE_ADDED_AT, SERVICE_REMOVED_AT, SERVICES, existedInMonth, removedByMonth } from './services'
 import { pageIncidents } from './incident-presence'
 import { incidentDay, isEntryWithoutEnd, isResolvedWithoutEnd, normalizeIncidentTimes } from './utils'
 import { readIncidentHistory, summarizeAccuracy, type AccuracyStats, type IncidentHistoryRecord } from './incident-history'
 import { readSuppressionsFresh, readSuppressionsFreshOrNull, isSuppressedByIdTitle, type SuppressionEntry } from './suppression'
 import { readOverridesFresh, applyDurationOverridesCounted, type DurationOverride, type OverrideMatches } from './overrides'
 import { compareWithRecoveryBaseline, type BaselineComparison } from './recovery-baseline'
-import { kvPut, isNonReliabilityAdvisory } from './utils'
+import { kvPut, isNonReliabilityAdvisory, worstBadgeComponentStatus } from './utils'
 import { diffPrunedIncidents, appendWithdrawn, type WithdrawnIncident } from './withdrawn'
 import { recordWithdrawalsPruned } from './withdrawal-log'
 
@@ -65,8 +66,8 @@ export interface MonthlyIncidentEntry {
   // archives → treated as a normal incident, as before.
   startUnknown?: boolean
   // #1480 — persisted for the same reason, and it is NOT re-derivable here either: both populations of
-  // `startUnknown` store `startedAt === resolvedAt` (the #1390 anchor collapses them; a zero-length
-  // record had them equal already), so the stored row cannot tell which one it is. Only the
+  // `startUnknown` store `startedAt` and `resolvedAt` under a second apart (the #1390 anchor collapses
+  // them; a zero-length record had them so already), so the stored row cannot tell which one it is. Only the
   // reader-facing note reads it, and without it an archive-served row is told the #1390 story — that
   // the provider published a recovery before its start — which a zero-length record never did.
   zeroLengthRecord?: boolean
@@ -84,6 +85,10 @@ export interface MonthlyIncidentEntry {
   crossEventKey?: string
   /** #1922 — sticky: this incident was kept on the card at least once by `keepCarriedOpenIncidents`. */
   keptAfterComponentRecovery?: true
+  /** #2105 — worst `Incident.badgeComponentStatus` seen; never cleared. */
+  badgeComponentStatus?: BadgeComponentStatus
+  /** #2033 — every live sighting's `compactTimeline`, merged by `mergeCompactTimelines`. */
+  timeline?: CompactTimelineEntry[]
   // #975 — consecutive accumulation runs this UNRESOLVED entry has been confidently missing from the
   // upstream feed (see `prunePhantomIncidents`). Absent means zero: the field exists only while an
   // entry is in the missing state, so a resolved or currently-present entry serializes exactly as
@@ -241,9 +246,8 @@ export interface MonthlySecuritySummary {
 
 // ── Monthly RTT degradation summary (#511, follow-up to #464) ───────
 //
-// Accumulated from probe-degradation:monthly:{YYYY-MM} (60d TTL) — incremented alongside
-// the daily counter so the archive cron on the 1st can carry
-// month-complete figures past the 48h TTL on the per-day keys.
+// Accumulated in probe-degradation:monthly:{YYYY-MM} (60d TTL), so the archive cron on the 1st
+// can carry month-complete figures.
 // `noStatus*` = degradations flagged while the service's official status was still
 // operational (NOT on the status page) — the headline differentiator from #464.
 
@@ -295,8 +299,8 @@ export interface MonthlyDegradationSummary {
   followThrough?: DegradationFollowThrough[] // #1778 — one entry per FOLLOW_THROUGH_WINDOWS_HOURS
 }
 
-/** Monthly degradation accumulator key (60d TTL) — written alongside the daily counter so the
- *  archive cron can read month-complete figures past the daily 48h TTL (mirrors the security:monthly pattern). */
+/** Monthly degradation accumulator key (60d TTL), read by the archive cron for month-complete figures
+ *  (mirrors the security:monthly pattern). */
 export function degradationMonthlyKey(date: Date = new Date()): string {
   const m = String(date.getUTCMonth() + 1).padStart(2, '0')
   return `probe-degradation:monthly:${date.getUTCFullYear()}-${m}`
@@ -408,6 +412,15 @@ export function joinDegradationFollowThrough(
   })
 }
 
+/** Drops the services removed by `period` (SERVICE_REMOVED_AT) from the raw accumulator, so the archive's degradation figures agree with its `services` map. */
+export function withoutRemovedServices(raw: DegradationMonthly, period: string): DegradationMonthly {
+  const keep = (id: string) => !removedByMonth(SERVICE_REMOVED_AT[id], period)
+  const pick = (m: Record<string, number>) => Object.fromEntries(Object.entries(m).filter(([id]) => keep(id)))
+  const out: DegradationMonthly = { byService: pick(raw.byService), noStatusByService: pick(raw.noStatusByService) }
+  if (raw.events) out.events = raw.events.filter(e => keep(e.svcId))
+  return out
+}
+
 /** Aggregate the raw monthly accumulator into a permanent archive summary. Returns null on empty
  *  input — caller decides whether to attach `degradation: null`, mirroring how security is handled. */
 export function summarizeDegradation(raw: DegradationMonthly | null | undefined): MonthlyDegradationSummary | null {
@@ -463,6 +476,33 @@ export interface MonthlyIncidents {
  *  in the dashboard's 30/90-day list for hours. Raising it only delays cleanup; lowering it to 1 would
  *  make one bad parse destructive. */
 export const PHANTOM_PRUNE_AFTER_MISSED_RUNS = 3
+
+export interface CompactTimelineEntry {
+  at: string
+  stage: TimelineEntry['stage']
+  text?: string
+}
+
+/** #2033 — every update's time and stage, and the first non-empty update text (capped). Undefined
+ *  for a `status_history`-derived incident and for an empty timeline. */
+export function compactTimeline(inc: Pick<Incident, 'timeline' | 'derived'>): CompactTimelineEntry[] | undefined {
+  if (inc.derived || !inc.timeline?.length) return undefined
+  const timeline = [...inc.timeline].sort((a, b) => a.at.localeCompare(b.at))
+  const first = firstUpdate(timeline)
+  return timeline.map((t, i) => ({ at: t.at, stage: t.stage, ...(i === first?.index ? { text: first.text } : {}) }))
+}
+
+export function mergeCompactTimelines(stored: CompactTimelineEntry[] | undefined, live: CompactTimelineEntry[]): CompactTimelineEntry[] {
+  const byKey = new Map<string, CompactTimelineEntry>()
+  for (const e of [...(stored ?? []), ...live]) {
+    const key = `${e.at}|${e.stage}`
+    const prev = byKey.get(key)
+    byKey.set(key, !e.text && prev?.text ? { ...e, text: prev.text } : e)
+  }
+  const merged = [...byKey.values()].sort((a, b) => a.at.localeCompare(b.at))
+  const textAt = merged.findIndex(e => e.text)
+  return merged.map(({ text, ...e }, i) => (i === textAt ? { ...e, text } : e))
+}
 
 /** #975 — copy an accumulator entry for PUBLIC emission, dropping bookkeeping that exists only to
  *  drive the phantom prune. Both emit sites are trust boundaries: `buildPartialIncidentArchive` feeds
@@ -848,6 +888,14 @@ export function accumulateMonthlyIncidents(
           else delete existingDetail.zeroLengthRecord
           if (inc.crossEventKey) existingDetail.crossEventKey = inc.crossEventKey // #1859
           if (inc.keptAfterComponentRecovery) existingDetail.keptAfterComponentRecovery = true
+          const filed = worstBadgeComponentStatus(existingDetail.badgeComponentStatus, inc.badgeComponentStatus)
+          if (filed) existingDetail.badgeComponentStatus = filed
+          if (inc.autoMonitor && !existingDetail.autoMonitor) {
+            existingDetail.autoMonitor = true
+            existingDetail.title = inc.title
+          }
+          const timeline = compactTimeline(inc)
+          if (timeline) existingDetail.timeline = mergeCompactTimelines(existingDetail.timeline, timeline)
           // KNOWN LIMIT, two parts. `data.dates` was banked from the FIRST shape's `incidentDay(inc)`
           // and is not revisited, so a flip crossing a UTC day leaves the banked date stale. And a flip
           // crossing a MONTH never reaches this block at all — the period filter above drops the
@@ -878,6 +926,7 @@ export function accumulateMonthlyIncidents(
       data.count++
       data.totalMinutes += dur
       if (dur > data.longestMinutes) data.longestMinutes = dur
+      const timeline = compactTimeline(inc)
       data.incidents.push({
         id: inc.id,
         title: inc.title,
@@ -892,6 +941,8 @@ export function accumulateMonthlyIncidents(
         ...(inc.zeroLengthRecord ? { zeroLengthRecord: true } : {}), // #1480 — so it is not told the #1390 story on read
         ...(inc.crossEventKey ? { crossEventKey: inc.crossEventKey } : {}), // #1859
         ...(inc.keptAfterComponentRecovery ? { keptAfterComponentRecovery: true as const } : {}),
+        ...(inc.badgeComponentStatus ? { badgeComponentStatus: inc.badgeComponentStatus } : {}),
+        ...(timeline ? { timeline } : {}),
       })
 
       const date = incidentDay(inc)
@@ -1156,7 +1207,7 @@ export async function accumulateIncidentsOnlyIfChanged(
   try {
     tombstones = diffPrunedIncidents(existing, updated, now.toISOString())
     if (tombstones.length > 0) {
-      await appendWithdrawn(kv, tombstones)
+      await appendWithdrawn(kv, tombstones, now.getTime())
       // #1106 Part 5 — the tombstone above is 6d; this is the durable record that the withdrawal
       // happened at all. Written AFTER the roster so a KV failure here can never cost the notice
       // itself, and unconditionally on the roster's own outcome: a withdrawal that failed to notify
@@ -1279,7 +1330,7 @@ async function reconcileWithDurableIncidentHistory(
   return reconcileMonthlyIncidentResolutions(incidentData, Object.fromEntries(histories))
 }
 
-/** #587 mid-month — synthesize a PARTIAL archive (incidentList only) from the live
+/** #587 mid-month — synthesize a PARTIAL archive (incidentList and completeness) from the live
  *  `incidents:monthly:{month}` accumulator. Lets the dashboard 90-day filter show a CURRENT-month
  *  incident that already rolled out of the upstream live feed, BEFORE the real archive is built
  *  (cron, 1st of next month). Read-only over the accumulator — does NOT write/rebuild
@@ -1291,14 +1342,15 @@ async function reconcileWithDurableIncidentHistory(
 export function buildPartialIncidentArchive(
   period: string,
   incidentData: MonthlyIncidents | null,
-): { period: string; partial: true; services: Record<string, { incidentList: MonthlyIncidentEntry[] }> } {
+): { period: string; partial: true; incidentListComplete: boolean; services: Record<string, { incidentList: MonthlyIncidentEntry[] }> } {
   const services: Record<string, { incidentList: MonthlyIncidentEntry[] }> = {}
   for (const [id, svc] of Object.entries(incidentData?.services ?? {})) {
     if (svc?.incidents && svc.incidents.length > 0) {
       services[id] = { incidentList: svc.incidents.map(stripInternalFields) }
     }
   }
-  return { period, partial: true, services }
+  const incidentListComplete = Object.values(incidentData?.services ?? {}).every(svc => Number.isInteger(svc.count) && svc.count >= 0 && svc.count === (svc.incidents?.length ?? 0))
+  return { period, partial: true, incidentListComplete, services }
 }
 
 /** Map a runtime ServiceStatus.incidents[].status to the archive's finalStatus enum.
@@ -1588,8 +1640,8 @@ export function computeMonthlyScore(
     status: e.finalStatus,
     // #1021 — down-classify a non-reliability advisory (usage-limits/quota/billing/…) to null impact here
     // too, so the monthly Score excludes it (calculateAIWatchScore filters impact == null per #707/#261)
-    // over the SAME title-keyed population aggregateIncidentDurations excludes from downtime. Keyed on the
-    // TITLE, not stored impact: a REBUILD of a pre-#1021 month (stored impact 'minor') — or an advisory
+    // over the SAME population aggregateIncidentDurations excludes from downtime. Keyed on the
+    // classifier, not stored impact: a REBUILD of a pre-#1021 month (stored impact 'minor') — or an advisory
     // open across the deploy boundary, whose stored 'minor' a later live null never overwrites
     // (accumulateMonthlyIncidents nullish-coalesces impact) — would otherwise drop the advisory from
     // downtime yet still count it in the Score, an internally-contradictory report (the Codex June case).
@@ -1957,10 +2009,10 @@ export function aggregateIncidentDurations(
   // #1021 — EXCLUDE non-reliability advisories (usage-limits / quota / billing / deprecation / model-access,
   // no outage signal) from the downtime aggregates: they carry a duration but are NOT availability downtime,
   // so summing one inflates totalDowntimeMin / longestIncidentMin (Codex's June "Usage Limits Depleting
-  // Faster Than Expected" 72h was 79% of its archived downtime). Keyed on the TITLE classifier
+  // Faster Than Expected" 72h was 79% of its archived downtime). Keyed on the shared classifier
   // (isNonReliabilityAdvisory — the same one the live path uses to down-classify impact→null for the Score),
   // NOT on `impact == null`: null is also the lazy default for plain informational entries, and a REBUILD of
-  // stored data may carry a pre-down-classification `minor` impact — the title is the stable signal. An
+  // stored data may carry a pre-down-classification `minor` impact. An
   // OUTAGE_SIGNAL term in the title always wins, so a real fault is never dropped. countedCount → avg.
 
   let total = 0
@@ -1996,13 +2048,13 @@ export function aggregateIncidentDurations(
       excludedDerivedMin += d
       continue
     }
-    if (isNonReliabilityAdvisory(e.title ?? '')) continue
+    if (isNonReliabilityAdvisory(e)) continue
     // #1390 — an anchored row lands in the DIVISOR while contributing 0 to the numerator, which is the
     // exact corruption the block above argues against for day buckets. Its duration is unknown, not
     // zero. So: out of `countedCount` and `longest`, and — like a day bucket — still added to `total`,
     // which is why the increment runs before the `continue` rather than after it. `total` is numerically
-    // unchanged while `durationMin` is 0, but an operator #1019 override rewrites that field (and clears
-    // this flag, see overrides.ts) so the ordering has to be right before it matters.
+    // unchanged while `durationMin` is 0, but an operator #1019 override rewrites that field, so the
+    // ordering has to be right before it matters.
     if (e.startUnknown || isEntryWithoutEnd(e)) {
       total += typeof e.durationMin === 'number' && e.durationMin > 0 ? e.durationMin : 0
       excludedStartUnknown++
@@ -2197,16 +2249,15 @@ export async function buildMonthlyArchive(
     }
   }
 
-  // Snapshot RTT-degradation monthly accumulator before its 60d TTL lapses (#511). The per-day
-  // probe-degradation:* keys carry only 48h TTL, so the archive reads the dedicated monthly
-  // accumulator (built from the archive's own period string, not "now", so the cron archives the
+  // Snapshot RTT-degradation monthly accumulator before its 60d TTL lapses (#511). The archive reads
+  // the monthly accumulator (built from the archive's own period string, not "now", so the cron archives the
   // *previous* month). Missing/malformed must not fail the archive.
   const degKey = `probe-degradation:monthly:${period}`
   const degRaw = await kv.get(degKey).catch(() => null)
   let degradation: MonthlyDegradationSummary | null = null
   if (degRaw) {
     try {
-      degradation = summarizeDegradation(normalizeDegradationMonthly(JSON.parse(degRaw)))
+      degradation = summarizeDegradation(withoutRemovedServices(normalizeDegradationMonthly(JSON.parse(degRaw)), period))
     } catch (err) {
       console.warn(`[monthly-archive] corrupt degradation accumulation for ${period}:`, err instanceof Error ? err.message : err)
     }
@@ -2251,6 +2302,7 @@ export async function buildMonthlyArchive(
 
   for (const id of allIds) {
     if (!existedInMonth(SERVICE_ADDED_AT[id], monthEnd)) continue
+    if (removedByMonth(SERVICE_REMOVED_AT[id], period)) continue
     const scoreSvc = scoreData?.find(s => s.id === id)
     const incSvc = incidentData?.services[id]
 
@@ -2483,6 +2535,9 @@ export function mergeRebuiltArchive(
     }
     services[id] = out as unknown as MonthlyServiceData
   }
+  for (const [id, stored] of Object.entries(prior.services ?? {})) {
+    if (SERVICE_REMOVED_AT[id] && !removedByMonth(SERVICE_REMOVED_AT[id], rebuilt.period)) services[id] = stored
+  }
   return { archive: { ...rebuilt, services }, carried }
 }
 
@@ -2644,10 +2699,10 @@ export interface ShortArchive {
 }
 
 // What the daily check found about the previous month's permanent record. `missing` is a SEPARATE
-// state, not an absence of verdict: a `kvPut` write failure returns `false` rather than throwing
-// (utils.ts), so the archive-build `catch` — the only thing that writes `archive:failed:{period}` and
-// pings Discord — is not entered on that path. A month that was never written can therefore reach this
-// check unannounced, and it is worse than one short by a day.
+// state, not an absence of verdict: a read fault on the archive key skips the build, and a cron that
+// misses both windows never revisits the month, so the archive-build `catch` — the only thing that
+// writes `archive:failed:{period}` and pings Discord — is not entered on those paths. A month that was
+// never written can therefore reach this check unannounced, and it is worse than one short by a day.
 export type ArchiveHealth =
   | ({ state: 'short' } & ShortArchive)
   | { state: 'missing'; period: string }

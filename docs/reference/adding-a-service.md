@@ -26,6 +26,14 @@ A service is only worth adding if its source carries real signal. **Fetch the ca
 - **For an incident.io page, `display_uptime_mode` does NOT decide whether we can compute uptime.** `'chart_and_percentage'` publishes a number; `'chart_only'` emits `"uptime":"$undefined"`, but that field is not what we read — `computeIncidentIoUptime` derives a figure from `data_available_since` + `component_impacts`, so a `chart_only` page still gets one. Replicate moved to the dedicated Cloudflare Status v3 path in #1384.
 - **Thin sources → the service renders like Azure OpenAI** (operational, "No official uptime", `score` withheld at low confidence, ~never an incident) — a near-empty card that lowers dashboard quality. **gcloud-`incidents.json`-only services are thin** (Veo/Imagen/STT/Vertex Vector — #680 held for this reason). Gemini looks rich only because it ALSO merges the AI Studio source (`aistudioStatus`).
 - **Prefer candidates that are BOTH data-rich AND fill a single-service category gap** (#601). If a thin category (video/image/vector/observability/embeddings) needs a sibling, pick a Better Stack / Atlassian / incident.io competitor over a gcloud product. The per-category shortlists — and the sources already declined — are in **[service-candidates.md](service-candidates.md)**; a row there means "the page is parseable", NOT that it passes this audit.
+- **Measure the probe candidate from a Workers egress as well (#1690).** The script measures from the machine it runs on, and a host can
+  answer differently to Cloudflare's network: `api.kimi.com` answered 401 locally but 403 on every path in about 2 ms from a Worker
+  (`wrangler dev --remote`), so the card probes `api.kimi.ai`. A probe that answers its controls identically measures a block, not the gateway.
+- **A product that is a GROUP on a shared Atlassian page: track the members, not the group (#1690).** The group's own uptime timeline
+  averages its members, so one member's outage reads as a fraction of it (Kimi Code: 89.77% worst-of vs 97.74% on the group). Use
+  `statusComponentIds` = the members (a badge and uptime worst-of, primary first) and scope incidents by a title prefix, since
+  `incidentComponents` matches names exactly and would drop an incident tagged before a rename. A member the page adds then ages into the
+  roster audit, which runs once per `statusUrl` over the union of the services that share it.
 - Record the audit verdict (and the source URLs you checked) in the issue before implementing.
 - Measure the rows with `node scripts/service-step0.mjs measure` (the card's own component ids, every number
   labelled by its scope) and attach its block to the issue; `check` refuses a block with an unmeasured row.
@@ -34,7 +42,7 @@ A service is only worth adding if its source carries real signal. **Fetch the ca
 
 ## Worker (backend)
 1. `worker/src/services.ts` — add `ServiceConfig` entry at correct position in `SERVICES` array (determines API response order: LLM → voice → infra → apps → agents). If the status page hosts unrelated components (multi-tenant Atlassian / incident.io / metastatuspage feeds — e.g. `githubstatus.com`, `status.openai.com`, `status.claude.com`), set `incidentKeywords` to scope the visible incident list — otherwise the service card will surface every incident on the page (#397)
-   - **`addedAt: 'YYYY-MM-DD'` (required, #802)** — set today's date. AIWatch holds a service OUT of the Reliability Ranking for its first 30 days (`coverageDays < MIN_COVERAGE_DAYS`) so a thin observed window can't rank it off insufficient data; it auto-rejoins at 30d. WITHOUT `addedAt` the new service ranks immediately on incomplete data. (Established services predating #802 are intentionally absent = full coverage.) #809 — `addedAt` also flows into the monthly archive (`/api/report`, via `SERVICE_ADDED_AT`) so the report-side coverage gate (aiwatch-reports#45) excludes a mid-month-added service from that month's ranking.
+   - **`addedAt: 'YYYY-MM-DD'` (required, #802)** — set today's date. AIWatch holds a service OUT of the Reliability Ranking for its first 30 days (`coverageDays < MIN_COVERAGE_DAYS`) so a thin observed window can't rank it off insufficient data; it auto-rejoins at 30d. #2061 — until then the Score number and grade are `null` in `/api/status`, `/api/status/cached` and `/api/v1/status` (the breakdown and `scoreConfidence` stay); the monthly archive keeps its own date rule. WITHOUT `addedAt` the new service ranks immediately on incomplete data. (Established services predating #802 are intentionally absent = full coverage.) #809 — `addedAt` also flows into the monthly archive (`/api/report`, via `SERVICE_ADDED_AT`) so the report-side coverage gate (aiwatch-reports#45) excludes a mid-month-added service from that month's ranking.
 
    **`apiUrl` reachability check (required)**: verify the chosen `apiUrl` responds from a non-browser client before committing — some providers block Cloudflare Workers IPs on their custom domain while the canonical host remains accessible (DeepSeek case, #498):
    ```bash
@@ -60,7 +68,7 @@ A service is only worth adding if its source carries real signal. **Fetch the ca
    - Skip when the service maps to a single component (≥2 gate suppresses it) or its components are regions already on the Region card (configure `SERVICE_REGIONS` instead). Add a config-sanity test (count + badge-unchanged + disjointness) like the existing `#606` ones in `status-determination.test.ts`.
 2. `worker/src/probe.ts` — add `ProbeTarget` if API endpoint exists for RTT measurement
 3. `worker/src/fallback.ts` — update ALL of:
-   - `EXCLUDE_FALLBACK` — remove if fallback-eligible. A model-hosting platform stays on the list until it can be measured whether a user's model is available on the other services (#1028); the evidence is that measurement, naming what was compared and the day.
+   - `EXCLUDE_FALLBACK` — remove if fallback-eligible. A model-hosting platform stays on the list until it can be measured whether a user's model is available on the other services (#1028); the evidence is that measurement, naming what was compared and the day. Where only some services share its models, keep it on the list and name those in `SUBSTITUTES` (`api/_shared/substitutes.ts`).
    - `API_TIER` — add tier number (membership and what each tier means: [fallback-tiers.md](fallback-tiers.md)). Tier 2 is hosted inference for open models (#1748): a join names, in the issue, the open models the service serves, from its own page, with the day read.
    - `TIER_LABEL` — add label if new tier introduced
    - `buildGroupedFallbackText` uses tier-based grouping — verify Discord alerts show correct labels
@@ -78,15 +86,15 @@ A service is only worth adding if its source carries real signal. **Fetch the ca
 7. `src/hooks/useSettings.js` — new services auto-inserted at canonical position in `enabledServices` (no change needed, but verify logic works)
 8. `src/utils/statusPageUrls.js` — add the `STATUS_URL` entry for the official status page link. It must equal the service's `statusUrl`: `junie-migration.test.ts` pins every id to it except its `KNOWN_DIVERGENT` set. Whether a new service whose human-facing page differs from its machine endpoint may join that set is open: the options are a `STATUS_URL` equal to `statusUrl`, or an entry in the set with its comment reworded; the maintainer picks in the issue that adds the service, naming both URLs and the day each was read
 9. `src/pages/Overview.jsx` — a new `SERVICE_CATEGORIES` bucket also goes in `SECTION_KEYS` (step 5)
-10. `api/is-down.ts` — `EXCLUDE_FALLBACK`: nothing to do, imported from `worker/src/fallback.ts` (step 3)
-10a. `api/_is-down/slug-map.ts` — add a `SLUG_TO_SERVICE` entry with BOTH `category` (coarse `api`/`app`/`agent`, mirrors worker `ServiceStatus.category` — `is-down-group.ts` opens an `api` member's error group by default) AND `group` (fine bucket, mirrors `SERVICE_CATEGORIES` — drives the footer "Also check" grouping via `FOOTER_CATEGORY_ORDER`, #658). Also add `RELATED_SLUGS` cross-links. Coverage is pinned by `api/_is-down/__tests__/html-template.test.ts`.
+10. `api/is-down.ts` — fallback exclusion: nothing to do, imported from `worker/src/fallback.ts` (step 3)
+10a. `api/_is-down/slug-map.ts` — add a `SLUG_TO_SERVICE` entry with BOTH `category` (coarse `api`/`app`/`agent`/`builder`, mirrors worker `ServiceStatus.category` — `is-down-group.ts` opens an `api` member's error group by default) AND `group` (fine bucket, mirrors `SERVICE_CATEGORIES` — drives the footer "Also check" grouping via `FOOTER_CATEGORY_ORDER`, #658). Also add `RELATED_SLUGS` cross-links. Coverage is pinned by `api/_is-down/__tests__/html-template.test.ts`.
 10b. (region-aware services only) Region data lives in TWO cross-mirrored copies — both must update together. The sync is pinned by `worker/src/__tests__/region-status-sync.test.ts`:
    - `src/utils/regionStatus.js` — frontend (ServiceDetails RegionalAvailability card, Overview ActionBanner region line). Canonical source for the sync test.
    - `api/_is-down/region-status.ts` — Edge SSR (Is X Down? region recommendation line). Duplicated because Vercel Edge bundling cannot import from `src/`. Same shape, TS port.
    
    For both: add `SERVICE_REGIONS` entries (one per region with `key` substring-matched against incident title / componentNames + display `label`) and a `REGION_DOCS_URL` pointer to the provider's region docs. Add `ALWAYS_SHOW_REGIONS` membership only if the service should render the per-region card even with zero ongoing incidents (Bedrock / Azure OpenAI pattern). Surfaces on ServiceDetails + Overview ActionBanner via `regionStatusOf` (#422 Phase 1) + on `/is-*-down` SSR via the Edge mirror (#422 Phase 2).
 
-   **Region-AWARE ≠ region-SWITCHABLE (#973).** A `SERVICE_REGIONS` entry only says we can tell *which* region an incident hit. Add the id to **`REGION_SWITCHABLE`** only if a caller can actually move their traffic to another region — that is what unlocks `recommendedRegion`, and with it the Overview banner line, the is-down recommendation, the Discord `buildRegionHint`, and fallback suppression (`hasRegionSwitch`). Get this wrong and AIWatch prints an instruction nobody can follow *and* suppresses the cross-service fallback they could have used. The two properties are independent in both directions: `openai` is aware-but-not-switchable (its region keys were copied from `incidentKeywords` — names OpenAI mentions in incident text, not selectable endpoints), while SpaceXSI (`xai`) is switchable-but-undocumented (`us-east-1.api.x.ai` works; the doc page 404s, #560).
+   **Region-AWARE ≠ region-SWITCHABLE (#973).** A `SERVICE_REGIONS` entry only says we can tell *which* region an incident hit. Add the id to **`REGION_SWITCHABLE`** only if a caller can actually move their traffic to another region — that is what unlocks `recommendedRegion`, and with it the Overview banner line, the is-down recommendation, the Discord `buildRegionHint`, and fallback suppression (`hasRegionSwitch`). Get this wrong and AIWatch prints an instruction nobody can follow *and* suppresses the cross-service fallback they could have used.
 
    **Verify a `REGION_DOCS_URL` in a real browser before adding it.** The link must land the reader *on the region list*, not merely return 200 — a retired path that 301s to the top of an unrelated guide still returns 200, which is how pinecone's dead `troubleshooting/available-cloud-regions` survived (#973). Use a section anchor when the regions live inside a larger page. No verified region doc → **no entry**; the card and banner simply omit the link. A doc url for a non-switchable service can never render (the sync test asserts this).
 
@@ -114,7 +122,7 @@ A service is only worth adding if its source carries real signal. **Fetch the ca
 > see a stale copy, by construction.
 >
 > It checks **every** occurrence of each anchored sentence, not just the first — the Edge templates
-> carry each KO string twice (inline default + `ko` i18n map) and the map copy is what renders after a
+> carry each EN string twice (inline default + `en` i18n map) and the map copy is what renders after a
 > language toggle. Twinned strings also assert a minimum occurrence count, so **deleting or rewording**
 > one copy fails too (deliberately: the guard must be told where to look).
 >
@@ -124,12 +132,10 @@ A service is only worth adding if its source carries real signal. **Fetch the ca
 >   FLOOR (a transient fetch failure moves a service out). Live had already reached 31 after Kimi (#1067).
 > - The READMEs said `24 multi-component services` — live was **31**. The set is not config-determined:
 >   `resolveSvcComponents` is gated on `displayAllComponents` / `displayComponentIds` /
->   `statusComponentIds` (26 services), but `parseBetterStackComponents` attaches components with no
+>   `statusComponentIds`, but `parseBetterStackComponents` attaches components with no
 >   COMPONENT-LIST config gate (it takes only a denylist and self-gates on `>= 2`; reaching it needs
 >   only `betterStackUrl`), so 6 unconfigured BetterStack
->   services render one while
->   `characterai` — configured, but its status page is dead (#689/#800) — does not. `26 − 1 + 6 = 31`
->   was a coincidence of the day, not a fact to publish.
+>   services render one.
 >
 > By contrast the READMEs' **OSV package count** (`24 AI SDK packages`) IS pinned — `OSV_PACKAGES` is a
 > static array, so that number is a config fact.
@@ -158,7 +164,7 @@ A service is only worth adding if its source carries real signal. **Fetch the ca
     - i18n strings KO/EN with service count (~12+ occurrences)
 
 ## Methodology page (`/methodology`, #673)
-17. `api/_methodology/html-template.ts` — self-contained Edge SSR, **KO + EN i18n duplicated TWICE** (inline `data-i18n` defaults AND the `i18n` JS maps), so each count appears ~4×. Update ALL:
+17. `api/_methodology/html-template.ts` — self-contained Edge SSR, the EN copy sits twice (inline `data-i18n` defaults AND the `en` i18n map) and the KO copy once (the `ko` map). Update ALL:
     - `hero.meta` service count ("N services · polled every 5 min") + the `<meta name="description">` count
     - **`s1.lead` category breakdown** — "N AI services — X LLM APIs, Y coding agents, Z voice, … inference & infra, … observability, … video, … AI apps" (KO `…개` + EN). The sub-counts MUST sum to the total; update the right bucket(s) for the new service's category.
     - **probe count** (only if the new service is probed — search the page for the probe phrasings: "directly-probed" / "are probed" / `probe 세트(N개)` / "N AI services … health-check probes") — kept in **LOCKSTEP with `PROBE_TARGETS.length`** — every occurrence, on this page and in CLAUDE.md, by `api/__tests__/service-count-lockstep.test.ts` (#1074). (`html-template.test.ts`'s #678 check is existence-only and would pass with most of them wrong.)
@@ -180,15 +186,21 @@ No service count is written by hand: a report's count and category breakdown, an
 
 27. `scripts/generate-charts.js` — chart names come from `/api/v1/status` (aiwatch-reports#146). Edit only when the service adds a dashboard section (a new `SECTION_KEYS` entry): add that key to `GROUP_ORDER` at the same position
 
-## Assets (after deploy)
-28. `scripts/generate-og-intro.mjs` — update `SERVICE_COUNT`, run `node scripts/generate-og-intro.mjs` (generates both `public/og-intro.png` + `docs/social-preview.png`), then commit + push
-29. `docs/screenshot.png` — recapture desktop dashboard
-30. `docs/screenshot-mobile.png` — recapture mobile dashboard
-31. GitHub Settings → Social preview — re-upload
+## Assets (in the same PR, before commit)
+28. `scripts/generate-og-intro.mjs` — update `SERVICE_COUNT`, run `node scripts/generate-og-intro.mjs` (generates both `public/og-intro.png` + `docs/social-preview.png`)
+29. `docs/screenshot.png` — recapture the desktop dashboard (1440×900) from the `MOCK_SERVICES` fallback, not live data: run the Vite dev server (`npx vite`, not `vite preview` — the fallback is dev-only) with `VITE_API_URL` pointing at a closed port, capture in Chromium with the browser clock frozen 5 minutes after the fixture's `REF` in `src/hooks/usePolling.js` (Playwright `page.clock.setFixedTime`, Asia/Seoul timezone) so incidents on its run-anchored clock carry the same date as the rest, seed `aiwatch-cookie-consent` = `'denied'`, English locale, dark theme
+30. `docs/screenshot-mobile.png` — the same, at 390×844, unscrolled, with the fixture trimmed for this capture only (every degraded service but one set `operational`, and every open incident other than that service's dropped) so the first screen holds the Affected Now panel, the stat cards, the category filter and the service count; then bump both `?v=` query strings on the README screenshot row (`README.md` + `README.ko.md`)
+
+## After merge
+31. GitHub Settings → Social preview — re-upload `docs/social-preview.png`
+
+## Removing a service
+
+Reverse the sections above, add the id to `SERVICE_REMOVED_AT` (`worker/src/services.ts`), redirect its is-down URL in `vercel.json`, and give `aiwatch-reports` its name and group.
 
 ## Deployment
 32. `npx wrangler deploy --config worker/wrangler.toml --dry-run` — build check
-33. `npm run deploy:worker` — deploy after user approval
+33. Merge — the Worker deploys from CI (`deploy-workers.yml`, #2107); confirm the run is green
 34. `git push origin main` — Vercel auto-deploy for frontend
 
 ## Post-deploy verification (probe-warm / coverage gate)

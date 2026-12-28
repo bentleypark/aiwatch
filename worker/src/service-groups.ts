@@ -10,18 +10,20 @@
 // `all` is a UI-only filter (ids:null) and is intentionally absent here.
 
 export type ServiceGroup =
-  | 'llm' | 'agents' | 'voice' | 'inference' | 'observability' | 'video' | 'image' | 'apps'
+  | 'llm' | 'agents' | 'voice' | 'inference' | 'search' | 'observability' | 'video' | 'image' | 'builders' | 'apps'
 
 /** group → member service ids. Same shape + order as SERVICE_CATEGORIES for a clean cross-check. */
 export const GROUP_MEMBERS: Record<ServiceGroup, readonly string[]> = {
-  llm: ['claude', 'openai', 'gemini', 'xai', 'mistral', 'bedrock', 'azureopenai', 'cohere', 'groq', 'together', 'fireworks', 'cerebras', 'perplexity', 'deepseek', 'kimi', 'openrouter'],
-  agents: ['claudecode', 'codex', 'cursor', 'copilot', 'windsurf', 'junie'],
+  llm: ['claude', 'openai', 'gemini', 'xai', 'mistral', 'bedrock', 'azureopenai', 'cohere', 'groq', 'together', 'fireworks', 'cerebras', 'perplexity', 'deepseek', 'kimi', 'openrouter', 'kilogateway'],
+  agents: ['claudecode', 'codex', 'cursor', 'copilot', 'windsurf', 'junie', 'kimicode'],
   voice: ['elevenlabs', 'assemblyai', 'deepgram', 'fishaudio', 'speechmatics'],
   inference: ['huggingface', 'replicate', 'fal', 'modal', 'voyageai', 'jina', 'pinecone', 'turbopuffer', 'twelvelabs', 'lyceum'],
+  search: ['tavily', 'firecrawl'],
   observability: ['langsmith', 'helicone', 'langfuse'],
   video: ['runway', 'luma'],
   image: ['stability', 'bfl'],
-  apps: ['claudeai', 'chatgpt', 'characterai', 'deepseekapp', 'grok', 'kimiapp', 'grokbot'],
+  builders: ['lovable', 'v0', 'aistudio'],
+  apps: ['claudeai', 'chatgpt', 'deepseekapp', 'grok', 'kimiapp', 'grokbot'],
 }
 
 /** The dashboard's English `filter.<group>` labels (src/locales/en.js), pinned by service-groups-sync.test.ts. */
@@ -30,9 +32,11 @@ export const GROUP_LABEL: Record<ServiceGroup, string> = {
   agents: 'Coding Agents',
   voice: 'Voice',
   inference: 'Inference & Infra',
+  search: 'Search',
   observability: 'Observability',
   video: 'Video',
   image: 'Image',
+  builders: 'App Builders',
   apps: 'AI Apps',
 }
 

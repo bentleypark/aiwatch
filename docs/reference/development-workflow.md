@@ -43,6 +43,10 @@ the engineering gates below remain the same.
    For dashboard verification, set `ALLOWED_ORIGIN=*` in `worker/.dev.vars` and run the local
    Worker alongside Vite. When running multiple worktrees, offset each port by `+100` per slot and
    point `VITE_API_URL` at that worktree's Worker port.
+   Keep `AIWATCH_LOCAL=1` in `worker/.dev.vars` (the `.dev.vars.example` template carries it): the
+   local Worker then sends nothing to the operator Discord or ntfy and writes no production Vercel
+   Blob copy, though the same file carries those credentials (#2058). To check an alert's Discord
+   output locally, add `AIWATCH_LOCAL_ALERTS=1` for that run.
 8. For UI or Edge changes, obtain explicit user confirmation from the browser before committing.
    Curl, Playwright, and automated tests do not replace this confirmation. If the change requires
    a rare state, reproduce that state locally, verify it, and remove the temporary fixture before
@@ -87,10 +91,13 @@ Then run the Monthly Reports command from the table above.
 
 10. Review the complete diff against `AGENTS.md`, this runbook, `CLAUDE.md` where applicable, and
     the relevant reference documents.
-11. Follow the [code-review policy](code-review-policy.md): report only Critical or Important
-    findings with a precise locator (`file:line` for a file, or a retrieval command for a non-file
-    target), reproduction or explicit judgement call, and round plus branch attribution. A finding
-    without evidence must be adjudicated with a check or dropped.
+11. Follow the [code-review policy](code-review-policy.md): report only findings at the 80
+    confidence floor or above, each with a precise locator (`file:line` for a file, or a retrieval command for a non-file
+    target), a reproduction or `judgement call`, and round plus branch attribution. A finding without a reproduction is a
+    judgement call: it is listed separately, does not count as Critical or Important, and is
+    adjudicated with a check or shown to the user. A reproduction that runs as one command is also written as a
+    `repro F<round>.<n>` block (`cmd`, `expect`, `control_cmd`, `control_expect`); a finding filed as an issue cites
+    that id after the caller ran both commands as written (#2102).
     If the previous fix causes the finding in two consecutive rounds, change the fix class: delete
     a non-load-bearing construct or weaken the conclusion instead of rewriting it again. Re-test
     and re-review until no Critical or Important findings remain. For Codex, invoke the project-local
@@ -134,10 +141,11 @@ Then run the Monthly Reports command from the table above.
     At merge, every PR-body box is ticked or deleted (N/A included); a post-deploy check moves to the
     issue's `verify-after` line (step 17). What the daily job reports:
     [verify-assertions.md](verify-assertions.md#unchecked-boxes-in-merged-prs-1901).
-16. Verify the Vercel Preview for frontend changes. Worker deployment is a separate, approved,
-    sequential operation using `npm run deploy:worker`; confirm the output says `Uploaded aiwatch-worker`.
+16. Verify the Vercel Preview for frontend changes. The Workers deploy from CI on the
+    merge (`.github/workflows/deploy-workers.yml`, #2107); confirm that run is green.
 17. After merge, re-read the issue, verify every checklist item against the shipped code, and close
-    only when no unverified or deferred item remains. Keep production-gated work open with this
+    only when no unverified or deferred item remains (bar the undated-event rule in `ship-issue`
+    step 12). Keep production-gated work open with this
     canonical issue-body structure at the bottom:
 
     ```md
@@ -155,7 +163,7 @@ Then run the Monthly Reports command from the table above.
     human check whose evidence will outlive the date. If neither is possible, do not add a date;
     write a concrete reopen condition instead.
 
-    At merge, add the `verify-blocked` label while the production check is pending. The daily job
+    At merge, add the `verify-blocked` label when `node scripts/check-verify-blocked.mjs N` exits 0 (#2011). The daily job
     adds `body-drift` when shipped checklist boxes remain unchecked, and removes it after the issue
     body is synchronized. See the [assertion and label lifecycle](verify-assertions.md#label-lifecycle)
     for the complete lifecycle; without `verify-blocked`, the body-drift guard does not scan the issue.

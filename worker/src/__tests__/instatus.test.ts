@@ -116,7 +116,7 @@ describe('parseInstatusIncidents — Next.js format impact mapping (#556, Perple
       '\\"resolved\\":\\"2026-05-20T12:00:00.000Z\\",',
       '\\"status\\":\\"RESOLVED\\"}',
     ].join('')
-    return `<script>self.__next_f.push([1,"x:notices\\":{${notice}},\\"metrics\\":{}"])</script>`
+    return `<script>self.__next_f.push([1,"x:\\"notices\\":{${notice}},\\"metrics\\":{}"])</script>`
   }
 
   it('maps DEGRADEDPERFORMANCE → minor (was null before #556)', () => {
@@ -380,7 +380,7 @@ describe('parseInstatusUptime — Next.js componentsUptime (#635 → #1006)', ()
   const iso = (daysAgo: number) => new Date(NOW - daysAgo * DAY).toISOString()
 
   const compDef = (id: string, name: string) =>
-    `\\"id\\":\\"${id}\\",\\"name\\":{\\"default\\":\\"${name}\\"},\\"nameHtml\\":{\\"default\\":\\"\\u003cp\\u003e${name}\\u003c/p\\u003e\\"},\\"group\\":null,\\"children\\":[],`
+    `\\"id\\":\\"${id}\\",\\"name\\":{\\"default\\":\\"${name}\\"},\\"nameHtml\\":{\\"default\\":\\"\\u003cp\\u003e${name}\\u003c/p\\u003e\\"},\\"group\\":null,\\"children\\":[]`
 
   const outage = (fromDaysAgo: number, hours: number, status: string, customPct?: number) => {
     const from = iso(fromDaysAgo)
@@ -393,7 +393,7 @@ describe('parseInstatusUptime — Next.js componentsUptime (#635 → #1006)', ()
 
   const nextHtml = (outages: string[]) => {
     const escaped =
-      compDef('cidapi001', 'API') +
+      '\\"components\\":[{' + compDef('cidapi001', 'API') + '}],' +
       '\\"componentsUptime\\":{\\"cidapi001\\":{' +
         `\\"outages\\":[${outages.join(',')}],` +
         '\\"uptime\\":\\"99.82\\"}}'   // the page's own aggregate — deliberately NOT what we return
@@ -477,7 +477,7 @@ describe('parseInstatusIncidents — Next.js component capture (#623, keyword-sc
       '\\"n2\\":{\\"id\\":\\"n2\\",\\"name\\":{\\"en\\":\\"Connector connectivity issues\\",\\"default\\":\\"Connector connectivity issues\\"},' +
       '\\"impact\\":\\"PARTIALOUTAGE\\",\\"started\\":\\"2026-06-04T21:10:00.000Z\\",\\"resolved\\":\\"2026-06-05T01:40:00.000Z\\",' +
       `\\"status\\":\\"RESOLVED\\",\\"components\\":[{\\"id\\":\\"${WEB}\\"}]}`
-    return `<script>self.__next_f.push([1,"x:${components}:notices\\":{${n1},${n2}},\\"metrics\\":{}"])</script>`
+    return `<script>self.__next_f.push([1,"x:${components},\\"notices\\":{${n1},${n2}},\\"metrics\\":{}"])</script>`
   }
 
   const apiScopedSvc = {
@@ -504,16 +504,14 @@ describe('parseInstatusComponents (#761) — per-component snapshot', () => {
   // definitions carry `"id":"…","name":{"default":"…"},…,"status":"<STATE>"`. Children (e.g. fal's
   // "Model API" under the "API" group) serialize differently and are intentionally NOT matched, so
   // the snapshot stays at a uniform top-level granularity.
-  // A TOP-LEVEL component carries a `"group"` field before `"children"` (#911 discriminator). The real
-  // Instatus payload includes it; the fixture must too, or the `"group"`-gated regex won't match.
   function nextHtmlWithComponents(states: Record<string, string>) {
     const comp = (id: string, name: string, status: string) =>
-      `\\"id\\":\\"${id}\\",\\"name\\":{\\"default\\":\\"${name}\\"},\\"nameHtml\\":{\\"default\\":\\"\\u003cp\\u003e${name}\\u003c/p\\u003e\\"},\\"isCollapsed\\":false,\\"order\\":1,\\"showUptime\\":true,\\"status\\":\\"${status}\\",\\"isParent\\":false,\\"group\\":null,\\"children\\":[]`
+      `{\\"id\\":\\"${id}\\",\\"name\\":{\\"default\\":\\"${name}\\"},\\"nameHtml\\":{\\"default\\":\\"\\u003cp\\u003e${name}\\u003c/p\\u003e\\"},\\"isCollapsed\\":false,\\"order\\":1,\\"showUptime\\":true,\\"status\\":\\"${status}\\",\\"isParent\\":false,\\"group\\":null,\\"children\\":[]}`
     const escaped =
       comp('clzmj6mni0276gwmw95xftvtd', 'Website', states.web ?? 'OPERATIONAL') + ',' +
       comp('clzmj6mnv0283gwmwtdqtt9u3', 'API', states.api ?? 'OPERATIONAL') + ',' +
       comp('clzu5ivf0385762icocgwepue4u', 'Official Models', states.models ?? 'OPERATIONAL')
-    return `<script>self.__next_f.push([1,"x:${escaped}"])</script>`
+    return `<script>self.__next_f.push([1,"x:\\"components\\":[${escaped}]"])</script>`
   }
 
   it('extracts top-level components with status mapped to the Atlassian vocabulary', () => {
@@ -527,7 +525,7 @@ describe('parseInstatusComponents (#761) — per-component snapshot', () => {
   it('reads a component whose name quotes a word and carries a backslash, as the page escapes it', () => {
     const comp = { id: 'c1', name: { default: 'Models "beta" A\\B' }, nameHtml: { default: 'x' }, isCollapsed: false,
       order: 1, showUptime: true, status: 'MAJOROUTAGE', isParent: false, group: null, children: [] }
-    const html = `<script>self.__next_f.push([1,${JSON.stringify(`x:${JSON.stringify(comp)}`)}])</script>`
+    const html = `<script>self.__next_f.push([1,${JSON.stringify(`x:${JSON.stringify({ components: [comp] })}`)}])</script>`
     expect(parseInstatusComponents(html)).toEqual([{ id: 'c1', name: 'Models "beta" A\\B', status: 'major_outage' }])
   })
 
@@ -569,13 +567,13 @@ describe('parseInstatusComponents (#761) — per-component snapshot', () => {
     const withEn = (id: string, name: string, status: string, en: boolean, group: boolean) => {
       const nameObj = en ? `{\\"en\\":\\"${name}\\",\\"default\\":\\"${name}\\"}` : `{\\"default\\":\\"${name}\\"}`
       const groupField = group ? `\\"group\\":null,` : ''
-      return `\\"id\\":\\"${id}\\",\\"name\\":${nameObj},\\"nameHtml\\":{\\"default\\":\\"\\u003cp\\u003e${name}\\u003c/p\\u003e\\"},\\"isCollapsed\\":true,\\"order\\":3,\\"showUptime\\":true,\\"status\\":\\"${status}\\",\\"isParent\\":false,${groupField}\\"children\\":[]`
+      return `{\\"id\\":\\"${id}\\",\\"name\\":${nameObj},\\"nameHtml\\":{\\"default\\":\\"\\u003cp\\u003e${name}\\u003c/p\\u003e\\"},\\"isCollapsed\\":true,\\"order\\":3,\\"showUptime\\":true,\\"status\\":\\"${status}\\",\\"isParent\\":false,${groupField}\\"children\\":[]}`
     }
     const escaped =
       withEn('clyiakn7i60113hvojwho6za6j', 'API', 'OPERATIONAL', false, true) + ',' +
       withEn('clyi6jhgg31469ihojbwbsmeeg', 'Website', 'OPERATIONAL', false, true) + ',' +
       withEn('cmr18ih7201l20rqmap66bx4l', 'Computer', 'DEGRADEDPERFORMANCE', true, true)
-    const comps = parseInstatusComponents(`<script>self.__next_f.push([1,"x:${escaped}"])</script>`)
+    const comps = parseInstatusComponents(`<script>self.__next_f.push([1,"x:\\"components\\":[${escaped}]"])</script>`)
     const byName = Object.fromEntries(comps.map((c) => [c.name, c.status]))
     expect(byName['Computer']).toBe('degraded_performance') // en-key top-level now matched + status read
     expect(byName['API']).toBe('operational')
@@ -584,66 +582,46 @@ describe('parseInstatusComponents (#761) — per-component snapshot', () => {
   })
 
   // #911 — a CHILD sub-component (e.g. fal's "Model API" under the "API" parent) ALSO carries the
-  // `{"en":…,"default":…}` shape, so the `en` key can't discriminate top-level from child. Children
-  // have NO `"group"` field — the `"group"`-gated regex excludes them, preserving top-level granularity.
-  it('excludes a child sub-component that shares the `en` name shape but has no `group` field (fal Model API)', () => {
-    // Parent "API" (has group + a nested child), then the child "Model API" (en shape, NO group).
+  // `{"en":…,"default":…}` shape. It is nested in its parent's `children`, so it stays off the card.
+  it('excludes a child sub-component that shares the `en` name shape (fal Model API)', () => {
+    // Parent "API" with the child "Model API" nested under it.
     const parent =
-      `\\"id\\":\\"clzmj6mnv0283gwmwtdqtt9u3\\",\\"name\\":{\\"default\\":\\"API\\"},\\"nameHtml\\":{\\"default\\":\\"\\u003cp\\u003eAPI\\u003c/p\\u003e\\"},\\"isCollapsed\\":false,\\"order\\":1,\\"showUptime\\":true,\\"status\\":\\"OPERATIONAL\\",\\"isParent\\":true,\\"group\\":null,\\"children\\":[` +
+      `{\\"id\\":\\"clzmj6mnv0283gwmwtdqtt9u3\\",\\"name\\":{\\"default\\":\\"API\\"},\\"nameHtml\\":{\\"default\\":\\"\\u003cp\\u003eAPI\\u003c/p\\u003e\\"},\\"isCollapsed\\":false,\\"order\\":1,\\"showUptime\\":true,\\"status\\":\\"OPERATIONAL\\",\\"isParent\\":true,\\"group\\":null,\\"children\\":[` +
         `{\\"id\\":\\"cmp1437hn01j2bv9drf8hek1u\\",\\"name\\":{\\"en\\":\\"Model API\\",\\"default\\":\\"Model API\\"},\\"nameHtml\\":{\\"en\\":\\"\\u003cp\\u003eModel API\\u003c/p\\u003e\\",\\"default\\":\\"\\u003cp\\u003eModel API\\u003c/p\\u003e\\"},\\"isCollapsed\\":true,\\"order\\":1,\\"showUptime\\":true,\\"status\\":\\"MAJOROUTAGE\\",\\"isParent\\":false,\\"children\\":[]}` +
-      `]`
-    const comps = parseInstatusComponents(`<script>self.__next_f.push([1,"x:${parent}"])</script>`)
+      `]}`
+    const comps = parseInstatusComponents(`<script>self.__next_f.push([1,"x:\\"components\\":[${parent}]"])</script>`)
     expect(comps.map((c) => c.name)).toEqual(['API'])                 // parent only
     expect(comps.map((c) => c.id)).not.toContain('cmp1437hn01j2bv9drf8hek1u') // child dropped
-    // The bounded first-`"status"` scan must read the PARENT's status (OPERATIONAL), NOT the nested
-    // child's (MAJOROUTAGE) — a regression in the anchor/window would read the child's and go unnoticed.
     expect(comps.find((c) => c.name === 'API')!.status).toBe('operational')
   })
 
-  // #911 — an incident notice also serializes `{"en":…,"default":…}` but is followed by `"started"`,
-  // not `"nameHtml"`. Anchoring on the trailing `,"nameHtml"` keeps notices out of the component map.
+  // #911 — an incident notice also serializes `{"en":…,"default":…}` and is not a component.
   it('excludes an incident notice (en name shape, no nameHtml)', () => {
     const comp =
-      `\\"id\\":\\"clzmj6mnv0283gwmwtdqtt9u3\\",\\"name\\":{\\"default\\":\\"API\\"},\\"nameHtml\\":{\\"default\\":\\"\\u003cp\\u003eAPI\\u003c/p\\u003e\\"},\\"isCollapsed\\":false,\\"order\\":1,\\"showUptime\\":true,\\"status\\":\\"OPERATIONAL\\",\\"isParent\\":false,\\"group\\":null,\\"children\\":[]`
+      `{\\"id\\":\\"clzmj6mnv0283gwmwtdqtt9u3\\",\\"name\\":{\\"default\\":\\"API\\"},\\"nameHtml\\":{\\"default\\":\\"\\u003cp\\u003eAPI\\u003c/p\\u003e\\"},\\"isCollapsed\\":false,\\"order\\":1,\\"showUptime\\":true,\\"status\\":\\"OPERATIONAL\\",\\"isParent\\":false,\\"group\\":null,\\"children\\":[]}`
     const notice =
       `\\"id\\":\\"cmr3uqd3801w80kqfk6xdj08m\\",\\"name\\":{\\"en\\":\\"Computer Sandbox Issue\\",\\"default\\":\\"Computer Sandbox Issue\\"},\\"started\\":\\"2026-07-02T18:30:00.000Z\\",\\"resolved\\":null,\\"status\\":\\"INVESTIGATING\\",\\"impact\\":\\"PARTIALOUTAGE\\"`
-    const comps = parseInstatusComponents(`<script>self.__next_f.push([1,"x:${comp},${notice}"])</script>`)
+    const comps = parseInstatusComponents(`<script>self.__next_f.push([1,"x:\\"components\\":[{${notice}}],\\"components\\":[${comp}]"])</script>`)
     expect(comps.map((c) => c.name)).toEqual(['API'])                    // notice excluded
     expect(comps.map((c) => c.name)).not.toContain('Computer Sandbox Issue')
   })
 
-  // #911 — verbatim real-payload regression. The hand-built fixtures above are authored to the regex,
+  // #911 — verbatim real-payload regression. The hand-built fixtures above are authored to the parser,
   // so they're self-consistent; this one uses bytes captured from the LIVE status.perplexity.com Next.js
   // payload (2026-07-06, full field set + real order) so an upstream serialization change is caught, not
   // assumed. API/Website are `default`-only; Computer carries the `{"en":…,"default":…}` shape.
   it('extracts all three components from a verbatim real status.perplexity.com payload', () => {
     // Verbatim escaped component bytes captured from a real status.perplexity.com Next.js
     // payload (2026-07-06) — defeats fixture circularity: if Instatus ever reorders/renames a
-    // field the regex depends on, this real-bytes test catches it (#911).
+    // field the parser depends on, this real-bytes test catches it (#911).
     const REAL_API = '\\"id\\":\\"clyiakn7i60113hvojwho6za6j\\",\\"name\\":{\\"default\\":\\"API\\"},\\"nameHtml\\":{\\"default\\":\\"\\u003cp\\u003eAPI\\u003c/p\\u003e\\"},\\"description\\":{\\"default\\":\\"\\"},\\"descriptionHtml\\":{\\"default\\":\\"\\"},\\"isCollapsed\\":false,\\"order\\":2,\\"showUptime\\":true,\\"status\\":\\"OPERATIONAL\\",\\"archivedAt\\":null,\\"isThirdParty\\":false,\\"isParent\\":false,\\"thirdPartyComponentService\\":null,\\"startDate\\":null,\\"metrics\\":[],\\"group\\":null,\\"children\\":[]}'
     const REAL_WEB = '\\"id\\":\\"clyi6jhgg31469ihojbwbsmeeg\\",\\"name\\":{\\"default\\":\\"Website\\"},\\"nameHtml\\":{\\"default\\":\\"\\u003cp\\u003eWebsite\\u003c/p\\u003e\\"},\\"description\\":{\\"default\\":\\"\\"},\\"descriptionHtml\\":{\\"default\\":\\"\\"},\\"isCollapsed\\":false,\\"order\\":1,\\"showUptime\\":true,\\"status\\":\\"OPERATIONAL\\",\\"archivedAt\\":null,\\"isThirdParty\\":false,\\"isParent\\":false,\\"thirdPartyComponentService\\":null,\\"startDate\\":null,\\"metrics\\":[],\\"group\\":null,\\"children\\":[]}'
     const REAL_COMP = '\\"id\\":\\"cmr18ih7201l20rqmap66bx4l\\",\\"name\\":{\\"en\\":\\"Computer\\",\\"default\\":\\"Computer\\"},\\"nameHtml\\":{\\"en\\":\\"\\u003cp\\u003eComputer\\u003c/p\\u003e\\",\\"default\\":\\"\\u003cp\\u003eComputer\\u003c/p\\u003e\\"},\\"description\\":{\\"default\\":\\"\\"},\\"descriptionHtml\\":{\\"default\\":\\"\\"},\\"isCollapsed\\":true,\\"order\\":3,\\"showUptime\\":true,\\"status\\":\\"OPERATIONAL\\",\\"archivedAt\\":null,\\"isThirdParty\\":false,\\"isParent\\":false,\\"thirdPartyComponentService\\":null,\\"startDate\\":null,\\"metrics\\":[],\\"group\\":null,\\"children\\":[]}'
-    const html = `<script>self.__next_f.push([1,"x:\\"components\\":[${REAL_API},${REAL_WEB},${REAL_COMP}]"])</script>`
+    const html = `<script>self.__next_f.push([1,"x:\\"components\\":[{${REAL_API},{${REAL_WEB},{${REAL_COMP}]"])</script>`
     const comps = parseInstatusComponents(html)
     expect(comps.map((c) => c.name).sort()).toEqual(['API', 'Computer', 'Website'])
     expect(comps.map((c) => c.id)).toContain('cmr18ih7201l20rqmap66bx4l')
     expect(comps.every((c) => c.status === 'operational')).toBe(true)
-  })
-
-  // #911 — a top-level component that ships WITHOUT a `group` field is (by design) silently dropped:
-  // the `group`-gated regex can't tell it from a child. This documents that known fragility AND asserts
-  // the diagnostic warn-once fires so the silent miss is observable (mirrors warnNextUptimeShape).
-  it('drops a groupless top-level component but warns once (shape-drift diagnostic)', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    try {
-      const noGroup =
-        `\\"id\\":\\"nogroupid001\\",\\"name\\":{\\"default\\":\\"API \\\\\\"v2\\\\\\"\\"},\\"nameHtml\\":{\\"default\\":\\"\\u003cp\\u003eAPI\\u003c/p\\u003e\\"},\\"isCollapsed\\":false,\\"order\\":1,\\"showUptime\\":true,\\"status\\":\\"OPERATIONAL\\",\\"isParent\\":false,\\"children\\":[]`
-      const comps = parseInstatusComponents(`<script>self.__next_f.push([1,"x:${noGroup}"])</script>`)
-      expect(comps).toEqual([]) // dropped — the documented `group`-presence fragility
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining('top-level (`group`-gated) discriminator'))
-    } finally {
-      warn.mockRestore()
-    }
   })
 })
 
@@ -1146,11 +1124,7 @@ describe('#1089 review round 2 — a Nuxt incidents ref at index 0 is a valid re
   })
 })
 
-describe('#1089 review round 3 — Next whole-list regex failure is drift, not a quiet page', () => {
-  // Round-3 Important: extraction alone made the Next path only APPEAR to agree with Nuxt. Nuxt's skips
-  // are per-entry (losing the whole list needs every entry to fail independently); Next has ONE regex
-  // covering the entire list, so a single anchor failure drops open incidents silently. These pin the
-  // three drift shapes the reviewer demonstrated, each carrying a genuinely ONGOING incident.
+describe('#1089 review round 3 — a Next list the parser cannot read is drift, not a quiet page', () => {
   const page = (obj: unknown) =>
     `<script>self.__next_f.push([1,"${JSON.stringify(obj).replace(/"/g, '\\"')}"])</script>`
   const ongoing = (id: string) => ({ id, name: { default: 'API Degraded' }, impact: 'major', started: '2026-07-20T00:00:00Z', resolved: null, status: 'INVESTIGATING' })
@@ -1160,18 +1134,17 @@ describe('#1089 review round 3 — Next whole-list regex failure is drift, not a
     expect(got.ok && got.incidents).toHaveLength(1)
   })
 
-  it('key order flipped (metrics before notices) → drift, not a quiet page', () => {
-    const got = parseInstatusIncidentsResult(page({ metrics: {}, notices: { n1: ongoing('n1') } }))
-    expect(got, 'an ongoing incident must not vanish into ok:true').toEqual({ ok: false, reason: 'next-shape-changed' })
+  it.each([
+    ['metrics before notices', { metrics: {}, notices: { n1: ongoing('n1') } }],
+    ['a key between notices and metrics', { notices: { n1: ongoing('n1') }, activeIncidents: [], metrics: {} }],
+    ['an id that starts outside [a-z0-9]', { notices: { _N3: ongoing('_N3') }, metrics: {} }],
+  ])('reads the ongoing incident with %s', (_, payload) => {
+    const got = parseInstatusIncidentsResult(page(payload))
+    expect(got.ok && got.incidents).toHaveLength(1)
   })
 
-  it('an extra key between notices and metrics → drift', () => {
-    const got = parseInstatusIncidentsResult(page({ notices: { n1: ongoing('n1') }, extra: {}, metrics: {} }))
-    expect(got).toEqual({ ok: false, reason: 'next-shape-changed' })
-  })
-
-  it('id charset drift → drift', () => {
-    const got = parseInstatusIncidentsResult(page({ notices: { _N3: ongoing('_N3') }, metrics: {} }))
+  it('a notice the parser cannot read → drift, not a quiet page', () => {
+    const got = parseInstatusIncidentsResult(page({ notices: { n1: { ...ongoing('n1'), name: undefined } }, metrics: {} }))
     expect(got).toEqual({ ok: false, reason: 'next-shape-changed' })
   })
 })

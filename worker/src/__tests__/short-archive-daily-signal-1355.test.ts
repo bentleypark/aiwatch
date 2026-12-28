@@ -122,7 +122,7 @@ describe('buildDailySummary archive-health line (#1355)', () => {
     expect(buildDailySummary(base)).not.toContain('Monthly archive')
   })
 
-  it('places the line above the traffic sections, where an action item belongs', () => {
+  it('places the line in the needs-action group: after growth, before today\'s status (#2124)', () => {
     const out = buildDailySummary({
       ...base,
       archiveHealth: { state: 'short', period: '2026-08', daysCollected: 30, expectedDays: 31, missingDays: 1 },
@@ -132,7 +132,8 @@ describe('buildDailySummary archive-health line (#1355)', () => {
     const pluginAt = out.indexOf('Plugin (Claude Code)')
     expect(shortAt).toBeGreaterThan(-1)
     expect(pluginAt).toBeGreaterThan(-1)
-    expect(shortAt).toBeLessThan(pluginAt)
+    expect(pluginAt).toBeLessThan(shortAt)
+    expect(shortAt).toBeLessThan(out.indexOf('**Services**'))
   })
 })
 
@@ -207,8 +208,8 @@ describe('daily summary re-asserts a bad archive (#1355 wiring)', () => {
   })
 
   it('reports a previous month that was never archived at all', async () => {
-    // The build path can leave no archive AND no alert: `kvPut` returns false rather than throwing, so
-    // the `catch` that writes `archive:failed:` and pings Discord never runs. Absence must therefore be
+    // The build path can leave no archive AND no alert: a read fault on the archive key skips the
+    // build, and a cron that misses both windows never revisits the month. Absence must therefore be
     // reported here rather than assumed covered elsewhere.
     const body = await runCron(makeKv('2026-08', 'absent'), '2026-09-15T09:02:00.000Z')
 

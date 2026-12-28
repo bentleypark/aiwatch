@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest'
-import { parseIncidentIoAllComponentUptimes } from '../parsers/incident-io'
+import { describe, it, expect, vi } from 'vitest'
+import { computeIncidentIoUptime, parseIncidentIoAllComponentUptimes, publishesNoComponentUptimes } from '../parsers/incident-io'
 
 const esc = (o: unknown) => JSON.stringify(o).replace(/"/g, '\\"')
 
@@ -59,5 +59,31 @@ describe('parseIncidentIoAllComponentUptimes (#1518 roster audit — the multi-i
 
   it('no component_uptimes marker at all yields no entries', () => {
     expect(parseIncidentIoAllComponentUptimes('<html>no markers here</html>')).toEqual([])
+  })
+})
+
+describe('a page that publishes no component uptimes (#2175)', () => {
+  const listed = pageHtml([{ component_id: 'OTHER', data_available_since: '2026-01-01T00:00:00Z', uptime: '100.00' }])
+  const resolveWarnings = (html: string) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const result = computeIncidentIoUptime(html, ['AAA', 'BBB'], Date.parse('2026-12-11T00:00:00Z'))
+    const warned = warn.mock.calls.some(([m]) => String(m).includes('configured components resolved'))
+    warn.mockRestore()
+    return { result, warned }
+  }
+
+  it('is told apart from a page whose list is missing or populated', () => {
+    expect(publishesNoComponentUptimes(pageHtml([]))).toBe(true)
+    expect(publishesNoComponentUptimes('<html>no markers here</html>')).toBe(false)
+    expect(publishesNoComponentUptimes(listed)).toBe(false)
+    expect(publishesNoComponentUptimes(pageHtml([]) + listed)).toBe(false)
+  })
+
+  it('does not warn about an id rotation', () => {
+    expect(resolveWarnings(pageHtml([]))).toEqual({ result: null, warned: false })
+  })
+
+  it('still warns when the page lists other components and none of the configured ones', () => {
+    expect(resolveWarnings(listed)).toEqual({ result: null, warned: true })
   })
 })

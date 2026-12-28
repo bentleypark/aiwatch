@@ -63,6 +63,12 @@ describe('computeRecoveryStats (#557 — median + worst, not mean)', () => {
     expect(r).toEqual({ medianMin: 5, maxMin: 5, count: 1 }) // the 9-day-old outage dropped
   })
 
+  it('counts a long outage that started before the window but resolved inside it (#2193)', () => {
+    const long = { status: 'resolved', duration: '248h 20m', startedAt: ago(10, 8), resolvedAt: ago(0, 6) }
+    expect(computeRecoveryStats([long], NOW, 7)).toEqual({ medianMin: 14900, maxMin: 14900, count: 1 })
+    expect(computeRecoveryStats([{ ...long, resolvedAt: ago(8) }], NOW, 7)).toBeNull()
+  })
+
   it('ignores non-resolved, 0m, and missing-duration incidents', () => {
     const incidents = [
       inc('5m', ago(1)),

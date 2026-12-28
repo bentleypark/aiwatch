@@ -154,7 +154,7 @@ describe('feed upstream → external status link (#1072)', () => {
 
   it('falls back to a LINKLESS row when the worker predates statusUrl (deploy skew)', () => {
     // The asymmetry `upstream-note.ts` mandates: Vercel ships the Edge on merge while the worker
-    // deploy is manual, so an old worker serves the feed WITHOUT statusUrl. Must degrade to the
+    // deploys separately, so an old worker serves the feed WITHOUT statusUrl. Must degrade to the
     // pre-#1072 linkless row, never to a broken `href="undefined"`.
     const stale = [{ ...ghLinks[0], upstream: [{ ...ghLinks[0].upstream[0], statusUrl: undefined }] }]
     const note = buildUpstreamNote(stale, 'chatgpt')!

@@ -91,16 +91,46 @@ describe('#1959 the banner and the list are one block', () => {
     expect(summaryOf(await rootOf(['claude'], down))).toBe('🔴 Down 1')
   })
 
-  it('holds the incident link, the fallback line and every entry in one container', async () => {
+  it('holds every entry in one container', async () => {
     const root = await rootOf(ALL)
-    expect(root.textContent).toContain('View incident details')
-    expect(root.textContent).toContain('Suggested fallback:')
     expect(root.querySelectorAll('[data-testid="affected-entry"]').length).toBe(3)
   })
 
-  it('keeps the subscribe row and the Investigating and Monitoring lines inside it', async () => {
+  it('#2184 — puts each fallback inside the card of the service it replaces', async () => {
+    const root = await rootOf(ALL)
+    const cards = [...root.querySelectorAll('[data-testid="affected-entry"]')]
+    const fallbackOf = (title) => cards.find((c) => c.textContent.includes(title)).querySelector('[data-testid="affected-fallback"]')
+    expect(fallbackOf('OpenAI latency').textContent.startsWith(en['overview.banner.fallback'])).toBe(true)
+    expect(fallbackOf('OpenAI latency').textContent).toContain('Cohere API')
+    expect(fallbackOf('Anthropic outage').textContent).toContain('Cohere API')
+    expect(fallbackOf('ChatGPT image errors')).toBeNull()
+    const lines = [...root.querySelectorAll('[data-testid="affected-fallback"]')]
+    expect(lines.length).toBe(2)
+    for (const line of lines) expect(line.closest('[data-testid="affected-entry"]')).not.toBeNull()
+  })
+
+  it('#2184 — states the outbound note once, after the cards', async () => {
+    const root = await rootOf(ALL)
+    const text = root.textContent
+    const note = en['overview.banner.outboundNote']
+    expect(text.split(note).length - 1).toBe(1)
+    expect(text.indexOf(note)).toBeGreaterThan(text.lastIndexOf('Cohere API'))
+  })
+
+  it('#2184 — states no outbound note when no card has a fallback', async () => {
+    const root = await rootOf(['chatgpt'], [SERVICES[1]])
+    expect(root.querySelector('[data-testid="affected-fallback"]')).toBeNull()
+    expect(root.textContent).not.toContain(en['overview.banner.outboundNote'])
+  })
+
+  it('#2184 — gives the open-incident section no fallback', async () => {
+    const open = (await rootOf(ALL_WITH_QUIET, WITH_QUIET)).querySelector('[data-testid="affected-open"]')
+    expect(open.querySelector('[data-testid="affected-fallback"]')).toBeNull()
+  })
+
+  it('keeps the subscribe row and the open-incident section inside it', async () => {
     const root = await rootOf(ALL_WITH_QUIET, WITH_QUIET)
-    for (const text of ['Investigating (1):', 'Monitoring (1):', en['slack.install.cta'], en['rss.copy.subscribe']]) {
+    for (const text of [en['overview.affected.open'], 'Groq notice', 'Mistral fix', en['slack.install.cta'], en['rss.copy.subscribe']]) {
       expect(root.textContent, `${text} should be inside the block`).toContain(text)
     }
   })
@@ -108,8 +138,9 @@ describe('#1959 the banner and the list are one block', () => {
   it('runs in the designed order, with the entries last', async () => {
     const root = await rootOf(ALL_WITH_QUIET, WITH_QUIET)
     const text = root.textContent
-    const order = ['Affected now', '🔴 Down 1', 'Investigating (1):', 'Monitoring (1):', 'View incident details',
-      en['slack.install.cta'], en['rss.copy.subscribe'], en['overview.banner.regionSwitch'], 'Suggested fallback:', root.querySelector('[data-testid="affected-entry"]').textContent.slice(0, 20)]
+    const order = ['Affected now', '🔴 Down 1',
+      en['slack.install.cta'], en['rss.copy.subscribe'], en['overview.banner.regionSwitch'], root.querySelector('[data-testid="affected-entry"]').textContent.slice(0, 20),
+      en['overview.affected.open']]
     const at = order.map((needle) => text.indexOf(needle))
     order.forEach((needle, i) => expect(at[i], `${needle} is missing`).toBeGreaterThan(-1))
     for (let i = 1; i < order.length; i++) expect(at[i], `${order[i]} should come after ${order[i - 1]}`).toBeGreaterThan(at[i - 1])
@@ -124,9 +155,10 @@ describe('#1959 the banner and the list are one block', () => {
 })
 
 describe('#1959 with incidents on operational services only', () => {
-  it('keeps the Investigating line and shows no Affected now header or block', async () => {
+  it('shows the open-incident section and no Affected now header or block', async () => {
     const html = await renderOverview(['openai', 'cohere'], quiet)
-    expect(html).toContain('Investigating (1):')
+    expect(html).toContain(en['overview.affected.open'])
+    expect(html).toContain('OpenAI notice')
     expect(html).not.toContain('Affected now')
     expect(html).not.toContain('data-testid="affected-now"')
   })
@@ -148,6 +180,22 @@ describe('#1959 clicking a member', () => {
   })
 })
 
+describe('#2184 clicking a card fallback', () => {
+  it('fires fallback_click and opens the alternative', async () => {
+    const Overview = await setup(ALL, SERVICES, 'en')
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    await act(async () => { root.render(createElement(Overview)) })
+    const name = [...container.querySelectorAll('[data-testid="affected-fallback"] span.cursor-pointer')].find((s) => s.textContent.startsWith('Cohere API'))
+    await act(async () => { name.click() })
+    expect(trackEvent).toHaveBeenCalledWith('fallback_click', { from_service: 'banner', to_service: 'cohere', location: 'action_banner' })
+    expect(setPage).toHaveBeenCalledWith({ name: 'service', serviceId: 'cohere' })
+    await act(async () => { root.unmount() })
+    container.remove()
+  })
+})
+
 describe('#1959 the left stripe', () => {
   it('belongs to the entries, not to the block around them', async () => {
     const root = await rootOf(ALL)
@@ -155,10 +203,11 @@ describe('#1959 the left stripe', () => {
     expect(root.querySelector('[data-testid="affected-entry"]').getAttribute('style')).toContain('border-left')
   })
 
-  it('stays blue on a banner that has only Investigating and Monitoring lines', async () => {
+  it('stays on the cards when the banner holds only open-incident cards', async () => {
     const host = parse(await renderOverview(['openai', 'cohere'], quiet))
-    const banner = [...host.querySelectorAll('span')].find((e) => e.textContent === 'Investigating (1):').closest('.rounded-lg')
-    expect(banner.getAttribute('style')).toContain('border-left:3px solid var(--blue)')
+    const block = host.querySelector('[data-testid="affected-open"]').parentElement
+    expect(block.getAttribute('style')).not.toContain('border-left')
+    expect(block.querySelector('[data-testid="affected-entry"]').getAttribute('style')).toContain('border-left:3px solid var(--blue)')
   })
 })
 
@@ -185,38 +234,22 @@ describe('#1959 the incident header opens the timeline', () => {
   it('toggles the timeline on a header click, and a second click closes it', async () => {
     const { entryOf, cleanup } = await mount()
     const header = entryOf('OpenAI latency').querySelector('[data-testid="affected-incident-header"]')
-    expect(header.getAttribute('aria-expanded')).toBe('false')
+    expect(header.closest('details').open).toBe(false)
     expect(entryOf('OpenAI latency').querySelector('[data-testid="incident-timeline"]')).toBeNull()
     await act(async () => { header.click() })
-    expect(header.getAttribute('aria-expanded')).toBe('true')
+    expect(header.closest('details').open).toBe(true)
     expect(entryOf('OpenAI latency').querySelector('[data-testid="incident-timeline"]').textContent).toContain('Root cause found in the gateway')
     await act(async () => { header.click() })
     expect(entryOf('OpenAI latency').querySelector('[data-testid="incident-timeline"]')).toBeNull()
     await cleanup()
   })
 
-  it('is a focusable button, and Enter and Space open it without scrolling the page', async () => {
+  it('is the summary of a details element, so the browser gives it focus and Enter/Space', async () => {
     const { entryOf, cleanup } = await mount()
     const header = entryOf('OpenAI latency').querySelector('[data-testid="affected-incident-header"]')
-    expect(header.getAttribute('role')).toBe('button')
-    expect(header.getAttribute('tabindex')).toBe('0')
-    const press = (key) => {
-      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
-      header.dispatchEvent(event)
-      return event
-    }
-    for (const key of ['Enter', ' ']) {
-      let event
-      await act(async () => { event = press(key) })
-      expect(event.defaultPrevented).toBe(true)
-      expect(header.getAttribute('aria-expanded')).toBe('true')
-      await act(async () => { press(key) })
-      expect(header.getAttribute('aria-expanded')).toBe('false')
-    }
-    let other
-    await act(async () => { other = press('a') })
-    expect(other.defaultPrevented).toBe(false)
-    expect(header.getAttribute('aria-expanded')).toBe('false')
+    expect(header.tagName).toBe('SUMMARY')
+    expect(header.parentElement.tagName).toBe('DETAILS')
+    expect(header.parentElement.firstElementChild).toBe(header)
     await cleanup()
   })
 
@@ -278,5 +311,71 @@ describe('#1978 a member row shows the service\'s other open incidents', () => {
   it('shows nothing extra for a service with one open incident', async () => {
     const root = await rootOf(ALL)
     expect(root.querySelectorAll('[data-testid="affected-other-incident"]').length).toBe(0)
+  })
+})
+
+describe('#2013 with the Popover API the timeline floats instead of stretching the grid row', () => {
+  const STEP = { stage: 'identified', text: 'Root cause found in the gateway', at: new Date(Date.now() - 1_800_000).toISOString() }
+  const FIXTURE = [
+    svc('openai', 'OpenAI API', 'OpenAI', 'api', 'degraded', [{ ...inc('o-1', 'OpenAI latency'), timeline: [STEP] }]),
+    svc('claude', 'Claude API', 'Anthropic', 'api', 'down', [inc('a-1', 'Anthropic outage')]),
+  ]
+  const fireToggle = (el, newState, type = 'toggle') => {
+    const event = new Event(type)
+    Object.defineProperty(event, 'newState', { value: newState })
+    el.dispatchEvent(event)
+  }
+
+  async function mount() {
+    const proto = HTMLElement.prototype
+    const hidePopover = vi.fn(function () { fireToggle(this, 'closed') })
+    proto.hidePopover = hidePopover
+    const Overview = await setup(['openai', 'claude'], FIXTURE, 'en')
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    await act(async () => { root.render(createElement(Overview)) })
+    const entryOf = (title) => [...container.querySelectorAll('[data-testid="affected-entry"]')].find((e) => e.textContent.includes(title))
+    const cleanup = async () => { await act(async () => { root.unmount() }); container.remove(); delete proto.hidePopover }
+    return { entryOf, hidePopover, cleanup }
+  }
+
+  it('makes the header a popover button for a dialog that holds the timeline, outside the card flow', async () => {
+    const { entryOf, cleanup } = await mount()
+    const entry = entryOf('OpenAI latency')
+    const header = entry.querySelector('[data-testid="affected-incident-header"]')
+    const panel = entry.querySelector('[data-testid="affected-timeline-panel"]')
+    expect(header.tagName).toBe('BUTTON')
+    expect(header.hasAttribute('aria-expanded')).toBe(false)
+    expect(panel.tagName).toBe('DIALOG')
+    expect(panel.getAttribute('popover')).toBe('auto')
+    expect(header.getAttribute('popovertarget')).toBe(panel.id)
+    expect(document.getElementById(panel.getAttribute('aria-labelledby')).textContent).toBe('OpenAI latency')
+    expect(panel.querySelector('[data-testid="incident-timeline"]')).toBeNull()
+    await act(async () => { fireToggle(panel, 'open', 'beforetoggle') })
+    expect(panel.querySelector('[data-testid="incident-timeline"]').textContent).toContain('Root cause found in the gateway')
+    expect([...entry.querySelectorAll('[data-testid="incident-timeline"]')].every((n) => panel.contains(n))).toBe(true)
+    await cleanup()
+  })
+
+  it('follows the panel open state in the arrow, and the close button hides it and returns focus to the header', async () => {
+    const { entryOf, hidePopover, cleanup } = await mount()
+    const entry = entryOf('OpenAI latency')
+    const header = entry.querySelector('[data-testid="affected-incident-header"]')
+    const panel = entry.querySelector('[data-testid="affected-timeline-panel"]')
+    expect(header.textContent).toContain('▸')
+    await act(async () => { fireToggle(panel, 'open') })
+    expect(header.textContent).toContain('▾')
+    await act(async () => { panel.querySelector(`button[aria-label="${en['modal.close']}"]`).click() })
+    expect(hidePopover).toHaveBeenCalledTimes(1)
+    expect(document.activeElement).toBe(header)
+    expect(header.textContent).toContain('▸')
+    await cleanup()
+  })
+
+  it('renders no panel for an incident with no timeline steps', async () => {
+    const { entryOf, cleanup } = await mount()
+    expect(entryOf('Anthropic outage').querySelector('[data-testid="affected-timeline-panel"]')).toBeNull()
+    await cleanup()
   })
 })

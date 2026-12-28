@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { measuredRtt, probeFailureKind, applyProbeLatency, detectConsecutiveSpikes, isProbeFailing, type ProbeSnapshot, type ProbeResult } from '../probe'
 import { aggregateProbeDaily } from '../probe-archival'
 import { computeMonthlyLatencyStats } from '../monthly-archive'
-import { buildDailySummary, formatProbeFailureLine } from '../daily-summary'
+import { buildDailySummary, formatProbeFailureLine, formatResponseTimeSection } from '../daily-summary'
 import type { ServiceStatus } from '../types'
 
 // Shapes taken from prod `probe:24h` (2026-10-03 → 10-08): helicone answered 502 at a normal-looking
@@ -150,6 +150,7 @@ describe('#1644 daily report — a Probe failures line, and Spikes counts slow r
       },
     }))
     const text = buildDailySummary({ services, probeSnapshots, aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 }, redditCount: 0 })
+      + formatResponseTimeSection(aggregateProbeDaily(probeSnapshots), new Map(services.map((s) => [s.id, s.name])), '24h')
     expect(text).toContain('Probe failures (24h)')
     expect(text).toContain('Helicone 5xx 40/40')
     expect(text).toContain('Deepgram timeout 4/40')

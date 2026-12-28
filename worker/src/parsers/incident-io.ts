@@ -2,10 +2,11 @@
 
 import { unescapeJsString, decodeJsonString, JSON_STRING_CHAR } from './js-string'
 import type { TimelineEntry, Incident, DailyImpactLevel } from '../types'
-import { maintenanceDescription, maintenanceInScope, withDescription, type StatuspageResponse } from './statuspage'
+import { type FiledComponentStatus, maintenanceDescription, maintenanceInScope, withDescription, type StatuspageResponse } from './statuspage'
 import { fetchTracked, formatDuration, isTimeOrderImpossible, type FetchTracker } from '../utils'
 import { INCIDENT_IO_STATUS_WEIGHTS } from './impact-weights'
 import { weightedDowntimeSeconds, startOfTodayUTC, type OutageInterval } from './uptime-interval'
+import { INCIDENT_IO_HISTORY_WINDOW_DAYS } from './incident-io-proxy'
 
 // ── Uptime (#1006) ────────────────────────────────────────────────────────────────────────────────
 //
@@ -249,6 +250,10 @@ export function parseIncidentIoAllComponentUptimes(html: string): { id: string; 
   return [...byId.entries()].map(([id, dataAvailableSince]) => ({ id, dataAvailableSince }))
 }
 
+export function publishesNoComponentUptimes(html: string): boolean {
+  return html.includes('\\"component_uptimes\\":[]') && parseIncidentIoAllComponentUptimes(html).length === 0
+}
+
 /** Uptime for ONE component over the service's common trailing window (`coveredDays`), from its impact
  *  records — divided by the whole common window even when the component is younger than it: before a
  *  component existed, it could not take the service down.
@@ -290,8 +295,8 @@ function componentUptime(
 /** #1006 — the trailing-30-day uptime for a service, computed from the provider's impact records.
  *
  *  A LIST of ids is a WORST-OF (the badge convention for a multi-component service, #379/#857 —
- *  turbopuffer's per-region components have no group aggregate, so the honest headline is the worst
- *  region, not an arbitrary one). #1601 — every component is measured over ONE common window, the
+ *  turbopuffer's API components have no group aggregate, so the honest headline is the worst
+ *  component, not an arbitrary one). #1601 — every component is measured over ONE common window, the
  *  OLDEST resolved component's (capped at `windowDays`), so a component created days ago neither
  *  shortens the service's window nor has its outage divided by only its own few days. An all-young
  *  scope (a whole-page migration) still yields the short window, disclosed as `days`.
@@ -342,7 +347,7 @@ export function computeIncidentIoUptime(
   // Total loss is not reported via `missing` (the function returns null, no object to carry it on) —
   // deliberately: it already drives `uptime30d` to null, which #1389's checkUptimeLiveness alerts on.
   if (resolved === 0) {
-    if (ids.length > 1) {
+    if (ids.length > 1 && !publishesNoComponentUptimes(html)) {
       console.warn(
         `[computeIncidentIoUptime] 0/${ids.length} configured components resolved (upstream id rotation / page reorg?) — withholding uptime`,
       )
@@ -376,6 +381,13 @@ export function computeIncidentIoUptime(
 // Component statuses in the RSC use incident.io's vocabulary (operational / degraded_performance /
 // partial_outage / full_outage / under_maintenance). We EMIT the Atlassian vocabulary the rest of the
 // pipeline (normalizeStatus, parseIncidents) expects.
+
+export function incidentIoFiledStatuses(html: string): FiledComponentStatus[] {
+  return (parseIncidentIoImpacts(html) ?? []).flatMap((i) =>
+    i.status_page_incident_id && i.component_id
+      ? [{ incidentId: i.status_page_incident_id, componentId: i.component_id, status: ioComponentStatusToAtlassian(i.status) }]
+      : [])
+}
 
 /** Rank incident.io component statuses so a worst-of can pick the most severe. Higher = worse. */
 const IO_STATUS_RANK: Record<string, number> = {
@@ -425,18 +437,20 @@ interface RscIncident {
 /** One entry of the page's `incident_links` — the FULL incident history (the `incidents` array carries
  *  only the recent/active feed). Lightweight: no affected_components / updates; the timing + component
  *  attribution come from `component_impacts` (joined by `status_page_incident_id`), the text from the
- *  permalink (enrichIncidentIoText scrapes it over cycles). */
-interface RscIncidentLink { id?: string | null; name?: string | null; status?: string | null; published_at?: string | null; permalink?: string | null }
+ *  detail page (enrichIncidentIoText scrapes it over cycles). */
+interface RscIncidentLink { id?: string | null; name?: string | null; status?: string | null; published_at?: string | null }
 interface RscImpact { component_id?: string | null; start_at?: string | null; end_at?: string | null; status?: string | null; status_page_incident_id?: string | null }
 
-/** Depth-scan the JSON array whose opening `[` is at `start`. Skips string contents so a `[`/`]` inside
- *  a value can't unbalance the count. Returns the array text (incl. brackets) or null. */
+/** Depth-scan the JSON array or object whose opening `[`/`{` is at `start`. Skips string contents so a
+ *  bracket inside a value can't unbalance the count. Returns the text (incl. brackets) or null. */
 function sliceArray(s: string, start: number): string | null {
+  const open = s[start]
+  const close = open === '{' ? '}' : ']'
   let depth = 0
   for (let i = start; i < s.length; i++) {
     const ch = s[i]
-    if (ch === '[') depth++
-    else if (ch === ']') { depth--; if (depth === 0) return s.substring(start, i + 1) }
+    if (ch === open) depth++
+    else if (ch === close) { depth--; if (depth === 0) return s.substring(start, i + 1) }
     else if (ch === '"') {
       i++
       while (i < s.length && s[i] !== '"') { if (s[i] === '\\') i++; i++ }
@@ -608,12 +622,13 @@ function isMaintenanceStatus(status: string | null | undefined): boolean {
  * Components: every `{component_id,name,…}` object (standalone or a group member), default `operational`, overridden by the
  * worst live status any ACTIVE (non-resolved) incident reports for it via `affected_components`.
  *
- * Incidents: the UNION of `incident_links` (the FULL ~90-day history — id/name/status/published_at/
- * permalink) and the `incidents` array (the recent/active feed, which alone carries live `current_status`
- * + timeline updates). Each is joined with `component_impacts` (by `status_page_incident_id`) for its
- * start/end + affected components, then mapped to the Atlassian incident shape so parseIncidents consumes
- * it unchanged. Maintenance entries are dropped (announced maintenance is not an outage). The permalink
- * becomes `shortlink` so enrichIncidentIoText can backfill each history incident's timeline text.
+ * Incidents: the UNION of `incident_links` (the FULL ~90-day history — id/name/status/published_at),
+ * `ongoing_incidents` and the `incidents` array (the recent/active feed, which alone drives live
+ * `current_status`). Timeline updates come from `incidents`, else `ongoing_incidents` (#2137). Each is
+ * joined with `component_impacts` (by `status_page_incident_id`) for its start/end + affected components,
+ * then mapped to the Atlassian incident shape so parseIncidents consumes it unchanged. Maintenance entries
+ * are dropped (announced maintenance is not an outage). No `shortlink` is emitted: the
+ * `statuspage.incident.io` permalink carries no update text, so enrichIncidentIoText reads `incidentIoBaseUrl/{id}`.
  */
 export function parseIncidentIoGlobalPage(html: string): StatuspageResponse | null {
   // The RSC is JS-string-escaped inside `self.__next_f.push([1,"…"])`. Unescape once; `"$undefined"` is
@@ -643,6 +658,7 @@ export function parseIncidentIoGlobalPage(html: string): StatuspageResponse | nu
     return null
   }
   const links = parseRscArray<RscIncidentLink>(s, 'incident_links')
+  const ongoing = parseRscArray<RscIncident>(s, 'ongoing_incidents')
   const impactsByIncident = collectImpactsByIncident(s)
   if (!s.includes('"component_uptimes":[')) return null
 
@@ -674,12 +690,12 @@ export function parseIncidentIoGlobalPage(html: string): StatuspageResponse | nu
 
   // 5) Incident list = history links ∪ detailed feed, deduped by id (detailed wins — it's richer), with
   //    maintenance dropped, each joined with its component_impacts.
-  interface Merged { id: string; name?: string | null; status?: string | null; published_at?: string | null; permalink?: string | null; detailed?: RscIncident }
+  interface Merged { id: string; name?: string | null; status?: string | null; published_at?: string | null; detailed?: RscIncident }
   const byId = new Map<string, Merged>()
-  for (const l of links) if (l.id) byId.set(l.id, { id: l.id, name: l.name, status: l.status, published_at: l.published_at, permalink: l.permalink })
-  for (const d of detailed) if (d.id) {
+  for (const l of links) if (l.id) byId.set(l.id, { id: l.id, name: l.name, status: l.status, published_at: l.published_at })
+  for (const d of [...ongoing, ...detailed]) if (d.id) {
     const ex = byId.get(d.id)
-    byId.set(d.id, { id: d.id, name: d.name ?? ex?.name, status: d.status ?? ex?.status, published_at: d.published_at ?? ex?.published_at, permalink: ex?.permalink, detailed: d })
+    byId.set(d.id, { id: d.id, name: d.name ?? ex?.name, status: d.status ?? ex?.status, published_at: d.published_at ?? ex?.published_at, detailed: d })
   }
 
   const worstOf = (statuses: Array<string | null | undefined>): string | undefined =>
@@ -738,8 +754,8 @@ export function parseIncidentIoGlobalPage(html: string): StatuspageResponse | nu
         resolved_at: resolvedAt,
         components: componentNames.map((name) => ({ name })),
         // RSC updates are oldest-first; the Atlassian `incident_updates` parseIncidents reads are
-        // newest-first (it reverses them back to oldest-first), so reverse here to match. Only the recent
-        // detailed feed carries updates; a history-only incident's text is backfilled from its permalink.
+        // newest-first (it reverses them back to oldest-first), so reverse here to match. A history-only
+        // incident has none here; enrichIncidentIoText scrapes its detail page.
         incident_updates: (det?.updates ?? [])
           .filter((u) => u.published_at)
           .map((u) => ({
@@ -748,8 +764,6 @@ export function parseIncidentIoGlobalPage(html: string): StatuspageResponse | nu
             created_at: u.published_at!,
           }))
           .reverse(),
-        // enrichIncidentIoText reads pageUrls from shortlink → scrapes the detail page for timeline text.
-        ...(m.permalink ? { shortlink: m.permalink } : {}),
       }
     })
     .filter((inc): inc is NonNullable<typeof inc> => inc !== null) // drop un-timeable incidents (guard above)
@@ -942,25 +956,7 @@ export function correctIncidentIoImpossibleTimes(incidents: Incident[], html: st
   // `resolved_at` is the START. Repairing half the pair from a trustworthy source and keeping the other
   // half from an untrustworthy one produced a `start === end` comparison, which the strict check below
   // then rejected, discarding a real 9-minute window that was sitting on the page.
-  const windows = new Map<string, { start: string; end: string }>()
-  for (const im of impacts ?? []) {
-    const id = im.status_page_incident_id
-    const start = im.start_at
-    const end = im.end_at
-    if (!id || !start || !end) continue
-    // An announced maintenance window is not outage evidence — the same decision
-    // `parseIncidentIoComponentImpacts` below and `INCIDENT_IO_STATUS_WEIGHTS` already make about these
-    // very rows. `parseIncidentIoImpacts` does not filter by status, so without this the repair could
-    // take a "real start" from a maintenance window and the two halves of one change would disagree.
-    if (isMaintenanceStatus(im.status)) continue
-    const prev = windows.get(id)
-    windows.set(id, prev === undefined
-      ? { start, end }
-      : {
-          start: Date.parse(start) < Date.parse(prev.start) ? start : prev.start,
-          end: Date.parse(end) > Date.parse(prev.end) ? end : prev.end,
-        })
-  }
+  const windows = incidentImpactWindows(impacts)
   return incidents.map((inc) => {
     if (!needsRepair(inc)) return inc
     const w = windows.get(inc.id)
@@ -980,6 +976,62 @@ export function correctIncidentIoImpossibleTimes(incidents: Incident[], html: st
     warnAnchored(inc.id, material, inc.startedAt, inc.duration)
     return { ...inc, startedAt: inc.resolvedAt as string, duration: null, startUnknown: true }
   })
+}
+
+function incidentImpactWindows(impacts: IncidentIoImpact[] | null): Map<string, { start: string; end: string }> {
+  const windows = new Map<string, { start: string; end: string }>()
+  for (const im of impacts ?? []) {
+    const id = im.status_page_incident_id
+    const start = im.start_at
+    const end = im.end_at
+    if (!id || !start || !end) continue
+    // An announced maintenance window is not outage evidence — the same decision
+    // `parseIncidentIoComponentImpacts` below and `INCIDENT_IO_STATUS_WEIGHTS` already make about these
+    // very rows. `parseIncidentIoImpacts` does not filter by status, so without this the repair could
+    // take a "real start" from a maintenance window and the two halves of one change would disagree.
+    if (isMaintenanceStatus(im.status)) continue
+    const prev = windows.get(id)
+    windows.set(id, prev === undefined
+      ? { start, end }
+      : {
+          start: Date.parse(start) < Date.parse(prev.start) ? start : prev.start,
+          end: Date.parse(end) > Date.parse(prev.end) ? end : prev.end,
+        })
+  }
+  return windows
+}
+
+/** #2044 — a resolved incident starts at the earliest record of it the provider published: its first post
+ *  or the start of its own impact window, whichever is earlier. Runs after `correctIncidentIoImpossibleTimes`.
+ *  A window starting in an earlier UTC month than the stored start is not taken: the monthly accumulator
+ *  keeps a row in the month it was first stored under (#2042). */
+export function preferEarlierImpactStart(incidents: Incident[], html: string | undefined): Incident[] {
+  if (!html) return incidents
+  const windows = incidentImpactWindows(parseIncidentIoImpacts(html))
+  return incidents.map((inc) => {
+    if (inc.startUnknown) return inc
+    const w = windows.get(inc.id)
+    if (!w) return inc
+    const winStart = Date.parse(w.start)
+    const start = Date.parse(inc.startedAt)
+    const end = inc.resolvedAt ? Date.parse(inc.resolvedAt) : NaN
+    if (!(start < end) || !(winStart < Date.parse(w.end)) || !(winStart < start)) return inc
+    const startedAt = new Date(winStart).toISOString()
+    if (startedAt.slice(0, 7) !== new Date(start).toISOString().slice(0, 7)) {
+      warnOnce(`month:${inc.id}`, `[preferEarlierImpactStart] ${inc.id}: impact window opens ${w.start}, in an earlier month than the stored start ${inc.startedAt} — start left unchanged`)
+      return inc
+    }
+    warnOnce(`moved:${inc.id}`, `[preferEarlierImpactStart] ${inc.id}: start ${inc.startedAt} -> ${startedAt} from component_impacts, duration ${inc.duration ?? 'null'} -> ${formatDuration(new Date(winStart), new Date(end))}`)
+    return { ...inc, startedAt, duration: formatDuration(new Date(winStart), new Date(end)) }
+  })
+}
+
+const warnedEarlierStart = new Set<string>()
+function warnOnce(key: string, line: string): void {
+  if (warnedEarlierStart.has(key)) return
+  if (warnedEarlierStart.size >= 500) warnedEarlierStart.clear()
+  warnedEarlierStart.add(key)
+  console.log(line)
 }
 
 /** Warn-once per incident. `correctIncidentIoImpossibleTimes` runs on the WHOLE pre-filter incident list
@@ -1025,6 +1077,12 @@ export function attachIncidentIoComponentNames(
   })
 }
 
+export function noIncidentTaggedInWindow(tagged: Incident[], nowMs: number): boolean {
+  const since = nowMs - INCIDENT_IO_HISTORY_WINDOW_DAYS * 86_400_000
+  const inWindow = tagged.filter((i) => i.status !== 'resolved' || Date.parse(i.startedAt) >= since)
+  return inWindow.length > 0 && !tagged.some((i) => (i.componentNames ?? []).length > 0)
+}
+
 /** #1032 — tag each incident with the component IDS it affects, from the page HTML's `component_impacts`
  *  (see `parseIncidentIoIncidentComponentIds`). The id-axis twin of `attachIncidentIoComponentNames`,
  *  and deliberately NOT a variant of it: names collide on this page (status.openai.com has two
@@ -1052,6 +1110,30 @@ interface IncidentIoUpdate {
   at: string
 }
 
+function ioUpdateStage(toStatus: string | null | undefined): TimelineEntry['stage'] {
+  return toStatus === 'resolved' ? 'resolved'
+    : toStatus === 'monitoring' ? 'monitoring'
+    : toStatus === 'identified' ? 'identified'
+    : 'investigating'
+}
+
+/** #2137 — the updates of one incident, read from a detail page's `"incident":{…}` object with that id.
+ *  null when the page carries no incident object with this id. */
+export function parseIncidentIoDetailUpdates(html: string, incidentId: string): TimelineEntry[] | null {
+  const s = unescapeRsc(html)
+  for (const m of s.matchAll(/"incident":\{/g)) {
+    const objText = sliceArray(s, m.index + m[0].length - 1)
+    if (!objText) continue
+    let obj: RscIncident
+    try { obj = JSON.parse(objText) as RscIncident } catch { continue }
+    if (obj.id !== incidentId) continue
+    return (obj.updates ?? [])
+      .filter((u): u is RscUpdate & { published_at: string; message_string: string } => !!u.published_at && !!u.message_string)
+      .map((u) => ({ stage: ioUpdateStage(u.to_status), at: u.published_at, text: u.message_string }))
+  }
+  return null
+}
+
 export function parseIncidentIoUpdates(html: string): IncidentIoUpdate[] {
   const results: IncidentIoUpdate[] = []
   const chunks = html.match(/self\.__next_f\.push\(\[1,([\s\S]*?)\]\)\s*<\/script/g) ?? []
@@ -1062,13 +1144,7 @@ export function parseIncidentIoUpdates(html: string): IncidentIoUpdate[] {
     while ((m = re.exec(json)) !== null) {
       const [, rawText, at, toStatus] = m
       if (!rawText) continue
-      const text = decodeJsonString(rawText)
-      const stage: TimelineEntry['stage'] =
-        toStatus === 'resolved' ? 'resolved'
-        : toStatus === 'monitoring' ? 'monitoring'
-        : toStatus === 'identified' ? 'identified'
-        : 'investigating'
-      results.push({ stage, text, at })
+      results.push({ stage: ioUpdateStage(toStatus), text: decodeJsonString(rawText), at })
     }
   }
   return results
@@ -1107,6 +1183,16 @@ async function readIncidentTextCache(kv: KVNamespace, incidentIds: string[]): Pr
 }
 
 export function applyTextCache(inc: Incident, cache: IncidentTextCache): Incident {
+  if (inc.timeline.length === 0) {
+    const timeline: TimelineEntry[] = []
+    for (const [key, text] of Object.entries(cache.textByKey)) {
+      const sep = key.indexOf(':')
+      if (text === null) continue
+      timeline.push({ stage: key.slice(0, sep) as TimelineEntry['stage'], at: key.slice(sep + 1), text })
+    }
+    timeline.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+    return { ...inc, timeline }
+  }
   return {
     ...inc,
     timeline: inc.timeline.map((entry) => {
@@ -1127,13 +1213,16 @@ export function buildTextCache(inc: Incident): IncidentTextCache {
 // pageUrls: incidentId → direct detail page URL (from Atlassian API shortlink).
 // Constructing URLs from inc.id is unreliable because incident.io Atlassian-compat IDs
 // may differ from the native ULID used in detail page URLs.
-export async function enrichIncidentIoText(incidents: Incident[], baseUrl: string, pageUrls: Map<string, string>, kv: KVNamespace | undefined, tracker: FetchTracker): Promise<Incident[]> {
+export async function enrichIncidentIoText(incidents: Incident[], baseUrl: string, pageUrls: Map<string, string>, kv: KVNamespace | undefined, tracker: FetchTracker, fillEmptyTimelines = false): Promise<Incident[]> {
   // Phase 1: Apply cached text from KV for all incidents that have null-text entries.
   // KV reads do not count against the per-invocation subrequest cap, so we read for all candidates freely.
   let workingIncidents = incidents
-  const needsText = incidents.filter((inc) => inc.timeline.some((t) => !t.text))
+  const needsEntries = (inc: Incident) => fillEmptyTimelines && inc.timeline.length === 0 && inc.status === 'resolved'
+  const needsText = incidents.filter((inc) => inc.timeline.some((t) => !t.text) || needsEntries(inc))
+  const cachedIds = new Set<string>()
   if (kv && needsText.length > 0) {
     const cacheMap = await readIncidentTextCache(kv, needsText.map((i) => i.id))
+    for (const id of cacheMap.keys()) cachedIds.add(id)
     if (cacheMap.size > 0) {
       workingIncidents = incidents.map((inc) => {
         const cached = cacheMap.get(inc.id)
@@ -1148,7 +1237,7 @@ export async function enrichIncidentIoText(incidents: Incident[], baseUrl: strin
   // Workers Paid / Standard).
   // Prioritise: non-resolved first (may get new updates), then most recently started.
   const toEnrich = workingIncidents
-    .filter((inc) => inc.timeline.some((t) => !t.text))
+    .filter((inc) => inc.timeline.some((t) => !t.text) || (needsEntries(inc) && !cachedIds.has(inc.id)))
     .sort((a, b) => {
       const resolvedDiff = (a.status === 'resolved' ? 1 : 0) - (b.status === 'resolved' ? 1 : 0)
       if (resolvedDiff !== 0) return resolvedDiff
@@ -1169,6 +1258,20 @@ export async function enrichIncidentIoText(incidents: Incident[], baseUrl: strin
         return
       }
       const html = await res.text()
+      if (inc.timeline.length === 0) {
+        const own = parseIncidentIoDetailUpdates(html, inc.id)
+        if (own === null) {
+          console.warn(`[enrichIncidentIoText] ${inc.id} — page fetched OK but carries no incident object with this id`)
+          return
+        }
+        const built: Incident = { ...inc, timeline: own }
+        enriched.set(inc.id, built)
+        if (kv) {
+          await kv.put(`inctext:${inc.id}`, JSON.stringify(buildTextCache(built)), { expirationTtl: 90 * 86_400 })
+            .catch((err) => console.error(`[inctext cache] write failed for ${inc.id}:`, err))
+        }
+        return
+      }
       const allUpdates = parseIncidentIoUpdates(html)
       if (allUpdates.length === 0) {
         console.warn(`[enrichIncidentIoText] ${inc.id} — page fetched OK but no updates parsed (HTML structure may have changed)`)

@@ -26,7 +26,7 @@ import { describe, it, expect } from 'vitest'
 import { SERVICES, filterIncidents } from '../services'
 import { API_TIER, EXCLUDE_FALLBACK, capabilityOfComponent, CAPABILITY_TIER } from '../fallback'
 
-// The 13 API components, in the order the config lists them. The page also carries non-API
+// The 14 API components, in the order the config lists them. The page also carries non-API
 // components, which are deliberately absent from this list — see below.
 const API_GROUP: Array<[string, string]> = [
   ['38c479d8-b68b-4259-8361-0f52c7cc5abd', 'Completion API'],
@@ -41,6 +41,7 @@ const API_GROUP: Array<[string, string]> = [
   ['9bee7300-775f-4cb7-b181-d4efa024c4ca', 'Batch API'],
   ['ba78005e-a0b7-498b-8688-dd3529e9780c', 'Workflows API'],
   ['5550b7f7-8d2b-4a86-89d7-d842c94f365a', 'Prompts API'],
+  ['5249fd86-918d-4e0f-8093-5a7cd3613f89', 'Responses API'],
   ['9f221a35-eb8a-411d-8767-3686dbd7881d', 'Skills API'],
 ]
 
@@ -70,12 +71,12 @@ describe('#1381 Mistral (Rootly) service config', () => {
     expect(svc().incidentSourceStale).toBeUndefined()
   })
 
-  it('displays exactly the 13 API components, and not Console', () => {
+  it('displays exactly the 14 API components, and not Console', () => {
     const ids = svc().displayComponentIds!
     expect(ids).toEqual(API_GROUP.map(([id]) => id))
-    expect(new Set(ids).size).toBe(13) // no duplicates
+    expect(new Set(ids).size).toBe(14) // no duplicates
     expect(ids).not.toContain(CONSOLE_ID)
-    // No componentGroups: one shared label would collapse all 13 into a single row in
+    // No componentGroups: one shared label would collapse all 14 into a single row in
     // ServiceDetails, destroying the per-component visibility the card exists for.
     expect(svc().componentGroups).toBeUndefined()
   })
@@ -135,7 +136,7 @@ describe('#1381 Mistral (Rootly) service config', () => {
     expect(byCapability.get('embeddings')).toEqual(['Embedding API'])
     // Everything else must read as the PRIMARY capability, or it would hijack routing: routingTier
     // only routes when exactly ONE distinct non-llm capability is degraded.
-    expect(byCapability.get('llm')).toHaveLength(11)
+    expect(byCapability.get('llm')).toHaveLength(12)
     expect([...byCapability.keys()].sort()).toEqual(['audio', 'embeddings', 'llm'])
     const unroutable = [...byCapability.keys()].filter((c) => c !== 'llm' && !(c in CAPABILITY_TIER))
     expect(unroutable).toEqual([])

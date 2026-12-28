@@ -26,20 +26,21 @@ AIWatch ships a CSP across the Vercel-served surfaces (SPA + Edge SSR). Rolled o
   `'sha256-…'` if the `index.html` inline scripts change (pinned by `api/__tests__/csp-headers.test.ts`,
   which hashes them and asserts the source scoping).
 - Every inline `on*=` handler across all surfaces was refactored to a delegated listener first.
-- `Reporting-Endpoints: csp="/api/csp-report"` still set; all headers report to the same sink.
+- `Reporting-Endpoints: csp="/api/csp-report"` is set by its own `vercel.json` block on `/(.*)`, so the Edge SSR responses carry it too (#2026). Without it a browser that supports `report-to` drops the report.
 - **Sink**: **`api/csp-report.ts`** (Vercel Edge Function) receives violation reports via the policy's
   `report-uri` (legacy `application/csp-report`) + `report-to` (modern `application/reports+json`),
   normalizes both wire formats (`parseCspReports`), and logs one compact line per violation
-  (`summarizeCspReport`) → reviewable in Vercel function logs. Always `204`s; `GET` → `405`.
-  Unauthenticated by design (a report sink takes anonymous browser beacons); it only logs, no KV/fan-out.
+  (`summarizeCspReport`); `forwardCspReports` sends them on to the worker's `POST /api/csp-violation`,
+  which writes a WAE point (#2026, `worker/src/csp-violation.ts`). Always `204`s; `GET` → `405`. Unauthenticated by design (a report sink
+  takes anonymous browser beacons).
 
 ### The policy (Phase 1 target, shipped as Report-Only)
 
 ```
 default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self';
 script-src 'self' https://www.googletagmanager.com https://t1.kakaocdn.net;
-connect-src 'self' https://aiwatch-worker.p2c2kbf.workers.dev https://www.google-analytics.com https://region1.google-analytics.com https://www.googletagmanager.com;
-img-src 'self' data: https://ai-watch.dev https://aiwatch-worker.p2c2kbf.workers.dev;
+connect-src 'self' https://aiwatch-worker.p2c2kbf.workers.dev https://api.ai-watch.dev https://www.google-analytics.com https://region1.google-analytics.com https://www.googletagmanager.com;
+img-src 'self' data: https://ai-watch.dev https://aiwatch-worker.p2c2kbf.workers.dev https://api.ai-watch.dev;
 style-src 'self' https://fonts.googleapis.com 'unsafe-inline';
 font-src 'self' https://fonts.gstatic.com;
 report-uri /api/csp-report; report-to csp
@@ -52,19 +53,23 @@ report-uri /api/csp-report; report-to csp
   must refactor before enforcing. Adding `'unsafe-inline'` would suppress those reports and defeat the phase.
 - **`style-src` KEEPS `'unsafe-inline'`** — inline `style=` attributes are pervasive in the SSR templates
   and are low XSS risk; CSP3 `'unsafe-hashes'` for style attributes is brittle. Kept indefinitely.
+- **Microsoft Clarity (#2024)** — `www.clarity.ms` (tag loader) + `scripts.clarity.ms` (clarity.js) in script, `*.clarity.ms` in connect and img; `c.bing.com` is deliberately left out, so Clarity's Bing `MUID` sync is blocked, on all three policies (`vercel.json`, `csp-hash.ts`, `csp-nonce.ts`). The block above is the historical Phase 1 policy and does not list them.
 - **Allowlisted origins** (browser-loaded only): GA4 `googletagmanager.com` (gtag.js) in script+connect;
-  `google-analytics.com` + `region1.google-analytics.com` (GA4 beacons) in connect; Kakao
-  `t1.kakaocdn.net` (share SDK, injected on is-down) in script, and `*.kakao.com` in **form-action** on the
+  `google-analytics.com` + `region1.google-analytics.com` + `www.google.com` (GA4 beacons, #2026) in connect;
+  `api.github.com` (SPA star count, #2026) in connect on `vercel.json` and `csp-nonce.ts` (the drift pin keeps those two equal); Kakao
+  `t1.kakaocdn.net` (share SDK, injected on is-down) in script and `*.kakao.com` in **form-action**, both on the
   hash-CSP pages only (`csp-hash.ts`) — the SDK form-POSTs to `sharer.kakao.com`, which redirects a
-  logged-out viewer to `accounts.kakao.com`, and form-action is checked on every redirect (#1619); the **Worker origin** in connect (`/api/*`
+  logged-out viewer to `accounts.kakao.com`, and form-action is checked on every redirect (#1619); the **Worker origin** and its custom domain `api.ai-watch.dev` (#439) in connect (`/api/*`
   fetches) AND img (the status/uptime **badges** on ServiceDetails load from `<worker>/badge/<id>` — #482
   review); Google Fonts `fonts.googleapis.com` (stylesheet) in style, `fonts.gstatic.com` (files) in font;
-  `ai-watch.dev` (OG images, icons) + `data:` in img. The many `status.*` provider origins are *server-side
+  `ai-watch.dev` (OG images, icons) + `data:` in img; `www.googletagmanager.com` + `*.google-analytics.com` (gtag.js image pings, #2026) in img. The many `status.*` provider origins are *server-side
   Worker fetches*, not browser loads — correctly excluded.
 
 ### Reviewing violations
-Read the Vercel function logs for `[csp-report]` lines (`directive=… blocked=… doc=… src=file:line`).
-Each is what an enforcing policy would block. Triage: a **legit origin** → add to the policy; an **inline
+The weekly Discord briefing's `🛡️ CSP Violations` line counts the last 7 days by directive and blocked host (#2126; it was a daily 24h line before)
+(#2026). The Vercel function logs carry the full `[csp-report]` line (`directive=… blocked=… doc=…
+src=file:line`) only within their log window. Before merge, the `no CSP violation on load` e2e in
+`tests/edge-pages.spec.js` fails on a violation on any page it loads. Triage: a **legit origin** → add to the policy; an **inline
 script/handler** → refactor in Phase 2.
 
 ### Known expected reports (not bugs to chase)
@@ -85,6 +90,11 @@ script/handler** → refactor in Phase 2.
     keeps its `s-maxage=60` cache (it's the busiest, outage-viral SEO surface). The delegated handlers
     are a single always-rendered dispatcher (`[data-ga]` for GA4 + `[data-action]` for copy/share);
     this retired the `escJsForAttr` JS-string-in-attribute footgun.
+  - **`extraConnectSrc` (#2009)** — `cspForHtml` can append origins to `connect-src` for ONE response. A
+    per-service page adds only its own provider's origin (`deviceCheckConnectSrc` in
+    `api/_shared/device-check.ts`) for the "Check connection" button, and a family page the
+    origin of each testable member (`deviceCheckGroupConnectSrc`), so the shared policy in
+    `vercel.json` / `csp-nonce.ts` stays as it was.
   - The SPA keeps the static `vercel.json` Report-Only header.
 - **Phase 3** — flip each surface's own header to enforcing `Content-Security-Policy`, and **scope the
   `vercel.json` `/(.*)` CSP to exclude the migrated Edge routes** (else its nonce/hash-less policy

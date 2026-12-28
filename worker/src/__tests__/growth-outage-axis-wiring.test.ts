@@ -79,7 +79,7 @@ describe('#1117 growth outage-axis wiring', () => {
     const call = CODE.slice(CODE.indexOf('recordGrowthDaily('))
     expect(call).toContain('fillOutageWindows(')
     expect(call).toContain('nominalWindowEnd(')
-    expect(call).toMatch(/\}\),\s*backfillSources\s*\n/)
+    expect(call).toMatch(/^recordGrowthDaily\(env\.STATUS_CACHE, growthRow, backfillSources\s*\n/)
   })
 
   // A window on the 1st of a month reaches into the previous month's key — and the arithmetic must be

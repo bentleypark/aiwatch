@@ -30,13 +30,23 @@ test.describe('Sidebar navigation', () => {
     await expect(page.locator('main').getByRole('button', { name: /^Claude API / })).toBeVisible()
   })
 
-  test('Monthly Reports link points to consolidated /reports/ path', async ({ page }) => {
-    const sidebar = page.locator('aside').first()
-    const reportsLink = sidebar.getByRole('link', { name: 'Reports' })
-
-    await expect(reportsLink).toBeVisible()
-    await expect(reportsLink).toHaveAttribute('href', '/reports/')
-  })
+  for (const [name, latestReport, label, href] of [
+    ['unknown month: the report index', null, 'Reports', '/reports/'],
+    ['known month: that report, with the NEW badge until opened (#2224)', { month: '2026-11', seenAt: new Date().toISOString() }, 'November report', '/reports/2026-11/'],
+  ]) {
+    test(`Monthly Reports link — ${name}`, async ({ page }) => {
+      const claude = { id: 'claude', category: 'api', name: 'Claude API', provider: 'x', status: 'operational', latency: 150, uptime30d: 99.9, calendarDays: 30, incidents: [] }
+      await page.route('**/api/status**', (route) => route.fulfill({ json: { services: [claude], lastUpdated: new Date().toISOString(), ...(latestReport ? { latestReport } : {}) } }))
+      await page.goto('/')
+      await waitForDataLoad(page)
+      const link = page.locator('aside').first().getByRole('link', { name: label })
+      await expect(link).toHaveAttribute('href', href)
+      await expect(link.getByText('NEW')).toHaveCount(latestReport ? 1 : 0)
+      await link.evaluate((a) => a.addEventListener('click', (e) => e.preventDefault()))
+      await link.click()
+      await expect(link.getByText('NEW')).toHaveCount(0)
+    })
+  }
 
   test('service list is ordered by category — Agents before Apps, Apps last (#676)', async ({ page }) => {
     // Pre-#676 the sidebar rendered raw worker order (api → apps → divider → agents), putting Apps

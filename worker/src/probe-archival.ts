@@ -1,5 +1,5 @@
 // Probe RTT daily archival — aggregates 24h probe snapshots into daily summaries
-// Called by Daily Summary cron (UTC 09:00). Stored with 90d TTL for monthly reports.
+// Archived every cron cycle (once per day). Stored with 90d TTL for monthly reports and the weekly briefing.
 
 import { type ProbeResult, type ProbeSnapshot, type ProbeFailureKind, measuredRtt, probeFailureKind } from './probe'
 import type { ProbeSummary } from './types'
@@ -205,9 +205,17 @@ export async function cacheProbeSummaries(kv: KVNamespace, days = 7): Promise<bo
   return true
 }
 
-/** Archive yesterday's probe data to KV (called by daily summary cron)
- *  Note: cron runs at UTC 09:00, so archived data covers ~UTC 00:00–23:59 of the target date
- *  (early hours may be partially missing depending on probe:24h trim timing) */
+/** One UTC day's snapshots aggregated into the `probe:daily:{date}` value; null when the day has none. */
+export function probeDailyForDate(snapshots: ProbeSnapshot[], date: string): ProbeDailyData | null {
+  const day = snapshots.filter(s => s.t.startsWith(date))
+  if (day.length === 0) return null
+  // TODO(#132): pass per-service incident windows to exclude RTT during outages — capability
+  // exists in aggregateProbeDaily(snapshots, incidentWindows?) but yesterday's incident data
+  // isn't yet collected at this point. Wire when monthly-archive accumulation is extended.
+  return aggregateProbeDaily(day)
+}
+
+/** Archive yesterday's probe data to KV (called every cron cycle; skips once archived). */
 export async function archiveProbeDaily(kv: KVNamespace, now?: Date): Promise<boolean> {
   const yesterday = new Date((now ?? new Date()).getTime() - 86_400_000).toISOString().split('T')[0]
   const destKey = `probe:daily:${yesterday}`
@@ -220,17 +228,8 @@ export async function archiveProbeDaily(kv: KVNamespace, now?: Date): Promise<bo
   if (!raw) return false
 
   try {
-    const parsed = JSON.parse(raw)
-    const snapshots: ProbeSnapshot[] = parsed.snapshots ?? []
-
-    // Filter to yesterday's snapshots only
-    const yesterdaySnapshots = snapshots.filter(s => s.t.startsWith(yesterday))
-    if (yesterdaySnapshots.length === 0) return false
-
-    // TODO(#132): pass per-service incident windows to exclude RTT during outages — capability
-    // exists in aggregateProbeDaily(snapshots, incidentWindows?) but yesterday's incident data
-    // isn't yet collected at this point. Wire when monthly-archive accumulation is extended.
-    const daily = aggregateProbeDaily(yesterdaySnapshots)
+    const daily = probeDailyForDate(JSON.parse(raw).snapshots ?? [], yesterday)
+    if (!daily) return false
     await kv.put(destKey, JSON.stringify(daily), { expirationTtl: 90 * 86400 }) // 90 days
     return true
   } catch (err) {

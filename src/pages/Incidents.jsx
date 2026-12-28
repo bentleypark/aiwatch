@@ -12,7 +12,7 @@ import { groupIncidents } from '../utils/incidentGrouping'
 import { incidentNote } from '../utils/incidentNote'
 import { getResolvedTime, getContextualTime, compareGroupedRows, dominantGroupStatus, sumGroupDuration, groupDurationText, incidentDurationText, incidentDisplayStatus } from '../utils/incidentSort'
 import { archiveMonthsForPeriod, archiveSupplementForService } from '../utils/archiveMerge'
-import { referenceIncidentRows } from '../utils/referenceIncidents'
+import { referenceIncidentRows, toReferenceRow } from '../utils/referenceIncidents'
 import { toLiveRow, unfilteredIncidentRows } from '../utils/liveIncidentRows'
 import { filterIncidentList } from '../utils/incidentFilter'
 import { groupRangeText, groupBadgeText, hidesEntryStatus } from '../utils/groupLabels'
@@ -21,13 +21,8 @@ import IncidentTimeline from '../components/IncidentTimeline'
 import EmptyState from '../components/EmptyState'
 import { trackEvent } from '../utils/analytics'
 import { INCIDENT_PERIODS } from '../utils/hashRoute'
-import { NO_SERVICES } from '../utils/constants'
+import { NO_SERVICES, sortByCategory } from '../utils/constants'
 import { rowHighlight } from '../utils/rowHighlight'
-
-const toReferenceRow = (r) => ({
-  ...r,
-  status: r.status === 'resolved' ? 'resolved' : r.status === 'monitoring' ? 'monitoring' : 'ongoing',
-})
 
 // ── Constants ────────────────────────────────────────────────
 
@@ -76,7 +71,7 @@ function FilterBar({ services, serviceFilter, setServiceFilter, statusFilter, se
         aria-label={t('incidents.filter.service')}
       >
         <option value="all">{t('incidents.filter.service.all')}</option>
-        {services.map((svc) => (
+        {sortByCategory(services).map((svc) => (
           <option key={svc.id} value={svc.id}>{svc.name}</option>
         ))}
       </select>
@@ -348,7 +343,7 @@ export default function Incidents({ filters } = {}) {
   // Archive merge — see src/utils/archiveMerge.js + src/hooks/useMonthlyArchives.js.
   // Live /api/status only carries the upstream's last-N incidents (~5d for high-frequency
   // services like Mistral/Together), so the 90d filter without archive supplement
-  // overpromises by 4-18×. Months: prev 1-3 + the current month (#587 — its partial archive
+  // overpromises by 4-18×. Months include the current one (#587 — its partial archive
   // backfills current-month incidents that rolled out of the live feed before the 1st-of-month build).
   const archiveMonths = useMemo(() => archiveMonthsForPeriod(period), [period])
   const { archives } = useMonthlyArchives(archiveMonths)

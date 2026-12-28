@@ -1,12 +1,15 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { renderEstimateAccuracy, RSS_ICON_SVG, buildMetaDescription, renderIncidents, renderErrors, renderFooter, renderRegionRecommendation, renderComponents, renderShareButtons, renderBadgeEmbed, renderPage, renderScheduledMaintenance, linkifyFaqAnswer, FOOTER_CATEGORY_ORDER, type ServiceData } from '../html-template'
+import { alertCopyClientJs, renderEstimateAccuracy, RSS_ICON_SVG, buildMetaDescription, renderIncidents, renderErrors, renderFooter, renderRegionRecommendation, renderComponents, renderShareButtons, downHashtag, renderBadgeEmbed, renderPage, renderScheduledMaintenance, linkifyFaqAnswer, FOOTER_CATEGORY_ORDER, type ServiceData } from '../html-template'
+import { GROUP_MEMBERS } from '../../../worker/src/service-groups'
 import type { ServiceSEO } from '../seo-content'
 import { SLUG_TO_SERVICE, RELATED_SLUGS, outboundReferralUrl, SERVICE_SITE_URL } from '../slug-map'
 import { getSEOContent } from '../seo-content'
 import type { RegionStatusResult } from '../region-status'
 import { slackLogoSvg } from '../../_shared/slack-install'
+import { SLACK_CTA_BUTTONS } from '../../../worker/src/slack-cta-click'
+import { noJs } from '../../__tests__/local-time-helpers'
 
 // Incidents are filtered to a rolling 30-day window (the `Date.now() - 30 * 86_400_000`
 // cutoff in buildMetaDescription / renderIncidents), so test fixtures MUST use relative
@@ -64,7 +67,7 @@ describe('renderScheduledMaintenance (#1405)', () => {
     const html = upcoming([{ id: 'mw-1', title: 'API maintenance', scheduledFor: new Date(Date.UTC(2026, 10, 4, 4)).toISOString(), scheduledUntil: new Date(Date.UTC(2026, 10, 4, 10)).toISOString(), componentNames: ['API'] }])
     expect(html).toContain('Scheduled maintenance')
     expect(html).toContain('API maintenance')
-    expect(html).toContain('Nov 4, 2026, 4:00 AM–10:00 AM UTC')
+    expect(noJs(html)).toContain('Nov 4, 2026, 4:00 AM–10:00 AM UTC')
     expect(html).toContain('Affected: API')
     expect(html).not.toContain('incident-item')
   })
@@ -72,11 +75,11 @@ describe('renderScheduledMaintenance (#1405)', () => {
   it('names the end date of a window that runs past its start day', () => {
     // BFL's 52-hour window from the issue.
     const html = upcoming([{ id: 'mw-2', title: 'US Compute Maintenance', scheduledFor: new Date(Date.UTC(2026, 8, 14, 0)).toISOString(), scheduledUntil: new Date(Date.UTC(2026, 8, 16, 4)).toISOString(), componentNames: [] }])
-    expect(html).toContain('Sep 14, 2026, 12:00 AM–Sep 16, 2026, 4:00 AM UTC')
+    expect(noJs(html)).toContain('Sep 14, 2026, 12:00 AM–Sep 16, 2026, 4:00 AM UTC')
   })
   it('shows the start alone when no end is published (Better Stack), and skips an unreadable start', () => {
     const startOnly = upcoming([{ id: 'mw-3', title: 'Gateway upgrade', scheduledFor: new Date(Date.UTC(2026, 10, 4, 1)).toISOString(), scheduledUntil: null, componentNames: [] }])
-    expect(startOnly).toContain('>Nov 4, 2026, 1:00 AM UTC<')
+    expect(noJs(startOnly)).toContain('>Nov 4, 2026, 1:00 AM UTC<')
     expect(upcoming([{ id: 'mw-4', title: 'Broken', scheduledFor: 'not a date', scheduledUntil: null, componentNames: [] }])).toBe('')
   })
 
@@ -123,6 +126,14 @@ describe('outboundReferralUrl (#842)', () => {
 })
 
 describe('renderFallbacks — outbound referral wedge (#842)', () => {
+  it('#2197 an alternative with no Score starts at its status, with no separator left in front', () => {
+    const html = renderPage('openrouter', mkService({ status: 'down' }), mkSeo(), [
+      { id: 'kilogateway', name: 'Kilo AI Gateway', score: null, status: 'operational' },
+      { id: 'gemini', name: 'Gemini API', score: 95, status: 'operational' },
+    ])
+    const scores = [...html.matchAll(/class="fallback-score mono">(.*?)<span/g)].map((m) => m[1])
+    expect(scores).toEqual(['', 'Score: 95 &nbsp; '])
+  })
   it('renders a prominent disclosed "Open" outbound button (new tab, rel=nofollow unpaid, GA event) per curated alternative', () => {
     const html = renderPage('claude', mkService({ status: 'down' }), mkSeo(), [
       { id: 'gemini', name: 'Gemini API', score: 95, status: 'operational' },
@@ -826,6 +837,10 @@ describe('renderFooter — Also check category grouping', () => {
     expect(html).toContain('data-ga="click_methodology" data-ga-loc="is_down_page" data-ga-source="footer"')
   })
 
+  it('FOOTER_CATEGORY_ORDER runs in the fine-group order', () => {
+    expect(FOOTER_CATEGORY_ORDER.map((g) => g.key)).toEqual(Object.keys(GROUP_MEMBERS))
+  })
+
   it('emits the group sub-labels in FOOTER_CATEGORY_ORDER order', () => {
     // Use a slug whose RELATED_SLUGS doesn't drain a whole group, so every group
     // is non-empty. `claude` (llm) relates to claude-ai, claude-code, openai,
@@ -870,7 +885,7 @@ describe('renderFooter — Also check category grouping', () => {
 
   it('omits a category sub-label entirely when that category has no remaining services', () => {
     // `claude-code` (agent) relates to claude, cursor, github-copilot, windsurf,
-    // codex, junie. Every other agent is either current or related → the
+    // codex, junie, kimi-code. Every other agent is either current or related → the
     // Coding Agents group is empty and must not render a stray "Coding Agents:"
     // label. LLM APIs + AI Apps groups remain.
     const html = renderFooter('claude-code')
@@ -893,15 +908,15 @@ describe('renderFooter — Also check category grouping', () => {
     for (const c of present) {
       expect(ordered.has(c), `group "${c}" present in SLUG_TO_SERVICE but missing from FOOTER_CATEGORY_ORDER`).toBe(true)
     }
-    expect([...present].sort()).toEqual(['agents', 'apps', 'image', 'inference', 'llm', 'observability', 'video', 'voice'])
+    expect([...present].sort()).toEqual(['agents', 'apps', 'builders', 'image', 'inference', 'llm', 'observability', 'search', 'video', 'voice'])
   })
 
-  it('`category` stays the COARSE worker vocabulary (api/app/agent)', () => {
+  it('`category` stays the COARSE worker vocabulary (api/app/agent/builder)', () => {
     // #658 — `category` and the fine `group` now sit side by side on every entry. `category` stays in
-    // the worker's 3-way vocabulary: api/is-down-group.ts compares it with 'api'. (The fine taxonomy is
+    // the worker's vocabulary: api/is-down-group.ts compares it with 'api'. (The fine taxonomy is
     // asserted on `group` in the test above.)
     const cats = new Set(Object.values(SLUG_TO_SERVICE).map(e => e.category))
-    expect([...cats].sort()).toEqual(['agent', 'api', 'app'])
+    expect([...cats].sort()).toEqual(['agent', 'api', 'app', 'builder'])
   })
 
   it('grouped links are category-pure — no cross-category leakage within a group', () => {
@@ -955,9 +970,7 @@ describe('renderRegionRecommendation', () => {
     expect(renderRegionRecommendation(null, 'mistral')).toBe('')
   })
 
-  it('returns empty string when hasRegionSpecific is false (global incident path)', () => {
-    // Global-incident fallback marks every region as affected but with hasRegionSpecific=false.
-    // Recommending a region in that state would be misleading — the renderer must skip.
+  it('returns empty string when hasRegionSpecific is false', () => {
     const rec = mkRegionRec({ hasRegionSpecific: false })
     expect(renderRegionRecommendation(rec, 'pinecone')).toBe('')
   })
@@ -1281,6 +1294,28 @@ describe('renderShareButtons share GA4 (#482 — data-ga, no inline onclick)', (
     // the old entity-escaped wire format is gone
     expect(html).not.toContain('item_id:&quot;')
   })
+
+  it.each([
+    ['Claude API', '#ClaudeAPIDown'],
+    ['Character.AI', '#CharacterAIDown'],
+    ['Grok Build (Cursor)', '#GrokBuildCursorDown'],
+    ['Windsurf (Devin Desktop)', '#WindsurfDevinDesktopDown'],
+    ['Black Forest Labs (FLUX)', '#BlackForestLabsFLUXDown'],
+  ])('downHashtag(%s) is one X hashtag token: %s', (name, tag) => {
+    expect(downHashtag(name)).toBe(tag)
+    expect(downHashtag(name)).toMatch(/^#[\p{L}\p{N}]+$/u)
+  })
+
+  it('the cursor page share text carries the one-token hashtag, not a parenthesised one', () => {
+    const cursorSeo = getSEOContent('cursor')!
+    const html = renderShareButtons(cursorSeo, mkService({ status: 'down' }), 'https://ai-watch.dev/is-cursor-down', 'https://x.test/og')
+    const container = document.createElement('div')
+    container.innerHTML = html
+    const href = container.querySelector('a.share-x')!.getAttribute('href')!
+    const text = new URL(href.replace(/&amp;/g, '&')).searchParams.get('text')!
+    expect(text).toContain('#GrokBuildCursorDown #AIWatch')
+    expect(text).not.toMatch(/#\S*[()]/)
+  })
 })
 
 // Copy-link share text must carry "AIWatch" on EVERY status — the outage templates dropped it, so a
@@ -1301,6 +1336,48 @@ describe('renderShareButtons — copy text keeps AIWatch branding across statuse
       expect(copyDataText(status)).toContain('AIWatch')
     })
   }
+})
+
+// #2070 — `gtag` does not exist until analytics consent, so a bare call in a success path would throw
+// into that handler's catch: a "Copy this:" prompt after a copy that worked, a Kakao error after a send.
+describe('share buttons work without gtag (#2070)', () => {
+  const shareScript = async () => {
+    const { extractInlineScripts } = await import('../../_shared/csp-hash')
+    const html = renderPage('claude', mkService({ status: 'down' }), mkSeo({ displayName: 'Claude API' }), [])
+    const body = extractInlineScripts(html).find((s) => s.includes('function copyLink('))!
+    return new Function(`${body}\n;return { copyLink: copyLink, shareKakao: shareKakao }`)() as {
+      copyLink: (btn: HTMLButtonElement) => void
+      shareKakao: () => void
+    }
+  }
+  beforeEach(() => { vi.stubGlobal('gtag', undefined) })
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
+
+  it('copy link shows Copied!, restores the button and never falls back to a prompt', async () => {
+    const { copyLink } = await shareScript()
+    const prompt = vi.fn()
+    vi.stubGlobal('prompt', prompt)
+    vi.stubGlobal('navigator', { clipboard: { writeText: () => Promise.resolve() } })
+    vi.useFakeTimers()
+    const btn = document.createElement('button')
+    btn.dataset.url = 'https://ai-watch.dev/is-claude-down'
+    copyLink(btn)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(btn.innerHTML).toContain('Copied!')
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(btn.classList.contains('copied')).toBe(false)
+    expect(prompt).not.toHaveBeenCalled()
+  })
+
+  it('Kakao share sends without logging a failure', async () => {
+    const { shareKakao } = await shareScript()
+    const sendDefault = vi.fn()
+    vi.stubGlobal('Kakao', { isInitialized: () => true, Share: { sendDefault } })
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    shareKakao()
+    expect(sendDefault).toHaveBeenCalledOnce()
+    expect(error).not.toHaveBeenCalled()
+  })
 })
 
 describe('RSS feed surfacing on /is-*-down (#430)', () => {
@@ -1335,18 +1412,53 @@ describe('RSS feed surfacing on /is-*-down (#430)', () => {
     }
   })
 
-  it('renders Add to Slack as the PRIMARY link, scoped to this service (#1581)', () => {
+  it('renders the /feed copy command as the PRIMARY button, scoped to this service (#696 → #2129)', () => {
     const html = renderPage('claude', mkService(), mkSeo(), [])
     expect(html).toContain(
-      `<a class="btn btn-brand btn-slack" href="https://aiwatch-worker.p2c2kbf.workers.dev/api/slack/install?services=claude" data-ga="click_add_to_slack" data-ga-loc="is_down_page" data-ga-svc="claude">${slackLogoSvg()}<span>Add to Slack</span></a>`,
+      `<button type="button" class="btn btn-brand btn-slack" data-slack="/feed subscribe https://ai-watch.dev/feed/claude" data-svc="claude" data-action="copy-slack" data-slack-cta="copy">${slackLogoSvg()}<span class="btn-label">Copy Slack /feed command</span></button>`,
+    )
+    // First in the button row, ahead of RSS — the order is the point of #2129.
+    expect(html.indexOf('data-action="copy-slack"')).toBeLessThan(html.indexOf('data-action="copy-rss"'))
+  })
+
+  it('keeps Add to Slack as a secondary text link, scoped to this service (#1581 → #2129)', () => {
+    const html = renderPage('claude', mkService(), mkSeo(), [])
+    expect(html).toContain(
+      '<p class="cta-alt">Or install the AIWatch app in a Slack channel: <a href="https://aiwatch-worker.p2c2kbf.workers.dev/api/slack/install?services=claude" data-ga="click_add_to_slack" data-ga-loc="is_down_page" data-ga-svc="claude" data-slack-cta="install">Add to Slack</a></p>',
     )
   })
 
-  it('keeps the /feed command as a secondary copy action for workspaces that block app installs (#696 → #1581)', () => {
+  it('marks one element per button the Worker counts, and no value it would reject (#2129)', () => {
     const html = renderPage('claude', mkService(), mkSeo(), [])
-    expect(html).toContain(
-      '<p class="cta-alt">Can\'t install Slack apps? <button type="button" class="link-btn" data-slack="/feed subscribe https://ai-watch.dev/feed/claude" data-svc="claude" data-action="copy-slack">Copy the /feed command</button></p>',
-    )
+    const rendered = [...html.matchAll(/data-slack-cta="([^"]*)"/g)].map((m) => m[1])
+    expect([...rendered].sort()).toEqual([...SLACK_CTA_BUTTONS].sort())
+  })
+
+  it('shows Copied in the label and keeps the Slack icon, then restores the label (#2129)', async () => {
+    vi.useFakeTimers()
+    const gtag = vi.fn()
+    vi.stubGlobal('gtag', gtag)
+    vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } })
+    const html = renderPage('claude', mkService(), mkSeo(), [])
+    const button = html.match(/<button[^>]*data-action="copy-slack"[\s\S]*?<\/button>/)
+    expect(button, 'copy button markup not found — the harness selector needs updating').toBeTruthy()
+    document.body.innerHTML = button![0]
+    const copySlackFeed = new Function(`${alertCopyClientJs('is_down_page')}; return copySlackFeed`)() as (b: Element) => void
+    const el = document.querySelector('[data-action="copy-slack"]') as HTMLElement
+    copySlackFeed(el)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(el.querySelector('svg')).not.toBeNull()
+    expect(el.querySelector('.btn-label')!.textContent).toBe('Copied! Paste into any Slack channel')
+    expect(gtag).toHaveBeenCalledWith('event', 'copy_slack_feed', { location: 'is_down_page', service_id: 'claude' })
+    await vi.advanceTimersByTimeAsync(2200)
+    expect(el.querySelector('svg')).not.toBeNull()
+    expect(el.querySelector('.btn-label')!.textContent).toBe('Copy Slack /feed command')
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it('keeps the shared copy handler wiring and the prompt() fallback (#696 → #2129)', () => {
+    const html = renderPage('claude', mkService(), mkSeo(), [])
     expect(html).toContain('function copySlackFeed(b)')
     expect(html).toContain("gtag('event','copy_slack_feed',{location:'is_down_page',service_id:b.dataset.svc})")
     // prompt() fallback for insecure-context / writeText-rejection paths
@@ -1679,7 +1791,8 @@ describe('renderBadgeEmbed (#805 Problem B — discoverability)', () => {
     const html = renderBadgeEmbed('claude', mkSeo())
     expect(html).toContain('](https://ai-watch.dev/is-claude-down)')
     expect(html).not.toContain('ai-watch.dev/#claude')
-    expect(html).toContain('/badge/claude)') // worker badge image, serviceId == slug here
+    expect(html).toContain('](https://api.ai-watch.dev/badge/claude)') // worker badge image, serviceId == slug here
+    expect(html).toContain('<img src="https://api.ai-watch.dev/badge/claude"')
   })
 
   it('uses the worker service id (not the slug) for the badge image when they differ', () => {
@@ -1979,7 +2092,7 @@ describe('renderIncidents — provider timeline (#1596)', () => {
       timeline: ['investigating', 'identified', 'monitoring', 'resolved'].map((s) => tl(s, null, at)),
     }] }))
     for (const [stage, label] of [['investigating', 'Investigating'], ['identified', 'Identified'], ['monitoring', 'Monitoring'], ['resolved', 'Resolved']]) {
-      expect(html).toContain(`<span class="tl-stage tl-${stage}">${label}</span> &middot; ${shown}, 14:36 UTC`)
+      expect(noJs(html)).toContain(`<span class="tl-stage tl-${stage}">${label}</span> &middot; ${shown}, 14:36 UTC`)
     }
   })
 
@@ -2058,7 +2171,7 @@ describe('renderErrors — #887 error-message section', () => {
 })
 
 // #1614 — the live feed can stop short of 30 days (a capped incidents.json); the 30-day figures read
-// the same window the Score does: the live array plus `incidentsBeyondFeed`.
+// the live array plus `incidentsBeyondFeed`.
 describe('30-day figures include the records past the feed depth (#1614)', () => {
   const svc = mkService({
     incidents: [mkInc({ id: 'live', startedAt: daysAgo(2), status: 'resolved', duration: '30m' })],
@@ -2073,8 +2186,8 @@ describe('30-day figures include the records past the feed depth (#1614)', () =>
   })
 
   it('the AIWatch Data sentence counts them and averages their recovery', () => {
-    const html = renderPage('claude', svc, mkSeo(), [])
-    expect(html).toContain('Based on AIWatch data from the last 30 days, it experienced 3 incidents with an average recovery time of 1h.')
+    const html = renderPage('claude', { ...svc, uptime30d: null }, mkSeo(), [])
+    expect(html).toMatch(/Based on AIWatch data from the last 30 days, [^<]* experienced 3 incidents with an average recovery time of 1h\./)
   })
 })
 
@@ -2115,10 +2228,26 @@ describe('#1993 — meta description and share text on a resolved insight', () =
   it.each([
     ['meta', () => buildMetaDescription(mkSeo(), svc, liveNa)],
     ['share', () => share(liveNa)],
-  ])('%s: live keeps its estimate', (_, render) => {
+  ])('%s: live with no estimate is monitoring, not exceeded', (_, render) => {
     const out = render()
-    expect(out).toContain('Est. recovery: Exceeded typical pattern.')
+    expect(out).toContain('Est. recovery: Monitoring recovery signals.')
+    expect(out).not.toContain('signals..')
     expect(out).not.toContain('Lasted')
+  })
+
+  it.each([
+    ['meta', () => buildMetaDescription(mkSeo(), svc, { ...liveNa, firstEstimatedRecoveryHours: 3 })],
+    ['share', () => share({ ...liveNa, firstEstimatedRecoveryHours: 3 } as typeof liveNa)],
+  ])('%s: live N/A past its first estimate is exceeded', (_, render) => {
+    expect(render()).toContain('Est. recovery: Exceeded typical pattern.')
+  })
+
+  it.each([
+    ['meta', () => buildMetaDescription(mkSeo(), svc, { ...liveNa, firstEstimatedRecoveryHours: 5 })],
+    ['share', () => share({ ...liveNa, firstEstimatedRecoveryHours: 5 } as typeof liveNa)],
+  ])('%s: live N/A within its first estimate is monitoring', (_, render) => {
+    expect(render()).toContain('Est. recovery: Monitoring recovery signals.')
+    expect(render()).not.toContain('signals..')
   })
 
   it('meta: resolved with no start says neither', () => {

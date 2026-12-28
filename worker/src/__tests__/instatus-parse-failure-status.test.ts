@@ -13,7 +13,6 @@ import { fetchService, SERVICES } from '../services'
 // #1381 → #1390 — the fixture service is FAL. This suite has now been re-pointed twice for the same
 // reason: Mistral migrated to Rootly, then Perplexity to incident.io, and a test that keeps driving a
 // service which has left Instatus stops exercising the wiring it exists to guard while still passing.
-// fal is the last service on Instatus, so the next such migration ends this suite rather than moving it.
 // The payload flavour is incidental — `parseInstatusUptime` dispatches on the `__NUXT_DATA__` /
 // `__next_f` marker in the BYTES, not on the service — and what is under test is what fetchService does
 // with the parse RESULT. fal shares the `statusComponent: 'API'` the fixtures below name.

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { fetchService, fetchAllServices, SERVICES, withUnreadFeedFlag, isStatuspageSummary } from '../services'
+import type { ServiceConfig } from '../types'
 import { hasReliableScoreData } from '../../../src/utils/serviceReliability'
 import { mockKV, TEST_TIMEOUT_MS, decayedTracking } from './helpers/unreadable-source'
 
@@ -28,7 +29,12 @@ import { mockKV, TEST_TIMEOUT_MS, decayedTracking } from './helpers/unreadable-s
 // pattern) rather than a hand-assembled imitation: the defect was never in a helper, it was in which
 // branch reached the flag, and a pure-function test cannot see a branch.
 
-const characterai = SERVICES.find((s) => s.id === 'characterai')!
+const characterai: ServiceConfig = {
+  id: 'characterai', name: 'Character.AI', provider: 'Character AI', category: 'app',
+  statusUrl: 'https://status.character.ai', apiUrl: 'https://status.character.ai/api/v2/summary.json',
+  statusComponentId: 'fw8g76r7dqcl', statusSourceDeactivated: true,
+}
+SERVICES.push(characterai)
 const claudeai = SERVICES.find((s) => s.id === 'claudeai')!
 
 /** The tracking blob one strike short of the crossing, so THIS call is the third. Required by every

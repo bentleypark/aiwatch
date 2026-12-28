@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { findGaGuardViolations, stripComments, stripNonCode, readSpecs, TESTS_DIR } from './check-e2e-ga-guard.mjs'
-import { GA_HIT_RE, AUDIENCE_BEACON_RE } from '../tests/ga-hosts.js'
+import { GA_HIT_RE, AUDIENCE_BEACON_RE, CLARITY_RE } from '../tests/ga-hosts.js'
 
 const spec = (source) => [{ file: 'x.spec.js', source }]
 
@@ -15,6 +15,7 @@ test('GA_HIT_RE matches every GA4 collect endpoint the CSP allows', () => {
     'https://region1.google-analytics.com/g/collect?v=2',
     'https://analytics.google.com/g/collect?v=2',
     'https://www.google-analytics.com/mp/collect',
+    'https://www.google.com/g/collect?v=2&tid=G-D4ZWVHQ7JK',
   ]) {
     assert.ok(GA_HIT_RE.test(url), `must block ${url}`)
   }
@@ -22,16 +23,19 @@ test('GA_HIT_RE matches every GA4 collect endpoint the CSP allows', () => {
 
 test('GA_HIT_RE does NOT match gtag.js — consent.spec needs the loader to reach the browser', () => {
   assert.ok(!GA_HIT_RE.test('https://www.googletagmanager.com/gtag/js?id=G-D4ZWVHQ7JK'))
+  assert.ok(!GA_HIT_RE.test('https://www.google.com/search?q=g/collect'))
 })
 
-test('AUDIENCE_BEACON_RE matches the production beacon endpoint (#1436)', () => {
+test('AUDIENCE_BEACON_RE matches the production beacon endpoints (#1436, #2009)', () => {
   assert.ok(AUDIENCE_BEACON_RE.test('https://aiwatch-worker.p2c2kbf.workers.dev/api/pageview'))
+  assert.ok(AUDIENCE_BEACON_RE.test('https://aiwatch-worker.p2c2kbf.workers.dev/api/device-check'))
 })
 
 test('AUDIENCE_BEACON_RE does NOT match other worker or Edge API routes the pages need', () => {
   for (const url of [
     'https://aiwatch-worker.p2c2kbf.workers.dev/api/status',
     'https://aiwatch-worker.p2c2kbf.workers.dev/api/pageviews',
+    'https://aiwatch-worker.p2c2kbf.workers.dev/api/device-checks',
     'https://aiwatch-worker.p2c2kbf.workers.dev/api/referral',
     'http://localhost:3333/api/is-down-group?family=claude',
   ]) {
@@ -183,4 +187,16 @@ test('every spec Playwright runs is covered by the GA4 block', () => {
     [],
     `specs can reach GA4:\n${violations.map((v) => `  tests/${v.file} — ${v.reason}`).join('\n')}`,
   )
+})
+
+test('CLARITY_RE matches the Clarity loader, script and upload hosts, and nothing else (#2024)', () => {
+  for (const url of [
+    'https://www.clarity.ms/tag/abc123xyz',
+    'https://scripts.clarity.ms/0.8.79-beta/clarity.js',
+    'https://i.clarity.ms/collect',
+    'https://f.clarity.ms/collect',
+  ]) assert.ok(CLARITY_RE.test(url), `must block ${url}`)
+  for (const url of ['https://ai-watch.dev/clarity.ms/x', 'https://evilclarity.ms/x']) {
+    assert.ok(!CLARITY_RE.test(url), `must not block ${url}`)
+  }
 })

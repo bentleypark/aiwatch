@@ -3,40 +3,42 @@
 import type { Incident, ServiceStatus, ServiceComponent, ServiceConfig, DailyImpactLevel, FeedDepthGap } from './types'
 export type { ServiceStatus } from './types'
 import { recordParseFailure, type ScrapeLegParseFailure, type StatuspageParseFailure } from './parse-failure-log'
-import { fetchTracked, createFetchTracker, launchOrderOf, type FetchTracker, type FetchRunStats, formatDuration, markZeroLengthResolvedIncidentsUnknown, normalizeIncidentTimes, trackFetchFailure, resetFetchFailure, trackComponentMiss, resetComponentMiss, trackPartialResolve, trackUptimeReading, UPTIME_MISSING_ALERT_MS, kvPut, isNonReliabilityAdvisory, readTrackingState, writeTrackingStateIfChanged, worstUnresolvedImpact, type StatusSourceReadFailure, type TrackingStateBlob } from './utils'
+import { fetchTracked, createFetchTracker, launchOrderOf, type FetchTracker, type FetchRunStats, formatDuration, markZeroLengthResolvedIncidentsUnknown, normalizeIncidentTimes, trackFetchFailure, resetFetchFailure, trackComponentMiss, resetComponentMiss, trackPartialResolve, trackUptimeReading, UPTIME_MISSING_ALERT_MS, kvPut, isNonReliabilityAdvisory, worstBadgeComponentStatus, readTrackingState, writeTrackingStateIfChanged, worstUnresolvedImpact, type StatusSourceReadFailure, type TrackingStateBlob } from './utils'
 import { MISTRAL_ACTIVE_OVERLAY_KV_KEY, isStorableOverlayIncident, readOverlayResolutions } from './mistral-public-api'
 import { isProbeHealthy, isProbeFailing, detectConsecutiveSpikes, applyProbeLatency, type ProbeSnapshot } from './probe'
 import { readSuppressions, applySuppressions } from './suppression'
 import { buildUpstreamFeeds, UPSTREAM_FEEDS, type UpstreamCandidate } from './upstream-feed'
 import { platformStatusKey, type PlatformStatus } from './platform-monitor'
-import { type StatuspageResponse, type UptimeTimelines, type UptimeDataResult, normalizeStatus, parseIncidents, parseScheduledMaintenances, parseUptimeData, computeUptimeData, hasLazyUptimeShowcase } from './parsers/statuspage'
+import { type StatuspageResponse, type UptimeTimelines, type UptimeDataResult, normalizeStatus, parseIncidents, parseScheduledMaintenances, parseUptimeData, computeUptimeData, hasLazyUptimeShowcase, statuspageFiledStatuses } from './parsers/statuspage'
 import { readThroughUptimeShowcase } from './uptime-showcase'
 import {
   MISTRAL_FEED_KV_KEY, isStorableRootlyFeed, normalizeRootlyIncidents,
   rootlyOverallStatus, mapRootlyComponentStatus, computeRootlyUptime, attachRootlyImpact,
-  rootlyDayImpactMap, rootlyTodayWeightedOutageSec, rootlyWindowTruncated, rootlyWindowCutoffDay,
+  rootlyDayImpactMap, rootlyTodayWeightedOutageSec, rootlyWindowTruncated, rootlyWindowCutoffDay, scopeRootlyIncidents,
   type StoredRootlyFeed,
 } from './parsers/rootly'
 import { parseFlashdutyFeed, DEEPSEEK_FEED_KV_KEY, DEEPSEEK_FEED_SOFT_STALE_S, type StoredFlashdutyFeed } from './parsers/flashduty'
 import { fetchIncidentIoProxyHtml } from './parsers/incident-io-proxy'
-import { computeIncidentIoUptime, parseIncidentIoAllComponentUptimes, parseIncidentIoReportedUptime, parseIncidentIoReportedDays, parseIncidentIoComponentImpacts, attachIncidentIoComponentNames, attachIncidentIoComponentIds, enrichIncidentIoText, parseIncidentIoGlobalPage, parseIncidentIoScheduledMaintenances, correctIncidentIoImpossibleTimes, parseIncidentIoPageStructure, applyIncidentIoPageStructure } from './parsers/incident-io'
+import { computeIncidentIoUptime, parseIncidentIoAllComponentUptimes, parseIncidentIoReportedUptime, parseIncidentIoReportedDays, parseIncidentIoComponentImpacts, attachIncidentIoComponentNames, attachIncidentIoComponentIds, noIncidentTaggedInWindow, enrichIncidentIoText, parseIncidentIoGlobalPage, parseIncidentIoScheduledMaintenances, correctIncidentIoImpossibleTimes, preferEarlierImpactStart, parseIncidentIoPageStructure, applyIncidentIoPageStructure, incidentIoFiledStatuses } from './parsers/incident-io'
 import { type GCloudIncident, parseGCloudIncidents } from './parsers/gcloud'
 import {
   AISTUDIO_ENDPOINT,
   AISTUDIO_HEADERS,
   AISTUDIO_BODY,
-  AISTUDIO_COMPONENT,
+  AISTUDIO_SCOPE,
+  AISTUDIO_GEMINI_SCOPE,
   parseAistudioIncidents,
+  type ParseAistudioOptions,
   aistudioHistoryStart,
   computeDailyImpactFromIncidents,
   synthesizeAistudioComponents,
 } from './parsers/aistudio'
 import { parseInstatusIncidentsResult, type InstatusParseFailure, parseInstatusUptime, parseInstatusReportedUptime, parseInstatusUptimeDays, parseInstatusComponents } from './parsers/instatus'
-import { parseRssIncidents, parseXaiRssIncidents, type BetterStackIndex, parseBetterStackStatus, parseBetterStackUptime, parseBetterStackUptimeWindowDays, parseBetterStackReportedUptime, parseBetterStackDailyImpact, parseBetterStackDowntimeIncidents, parseBetterStackResolvedIds, betterStackResourceNames, resolveBetterStackTimeZone, zonedDayOf, parseBetterStackMaintenanceIds, parseBetterStackScheduledMaintenances, parseBetterStackPartialCount, parseBetterStackComponents, withoutDeniedBetterStackResources } from './parsers/betterstack'
-import { parseAwsRssIncidentsResult, parseAwsHealthEventsResult, parseAwsRegionHealth, decodeAwsHealthJson, deriveAwsStatus } from './parsers/aws'
+import { parseRssIncidents, parseXaiRssIncidents, type BetterStackIndex, parseBetterStackStatus, parseBetterStackUptime, parseBetterStackUptimeWindowDays, parseBetterStackReportedUptime, parseBetterStackDailyImpact, parseBetterStackDowntimeIncidents, parseBetterStackResolvedIds, betterStackResourceNames, resolveBetterStackTimeZone, zonedDayOf, parseBetterStackMaintenanceIds, parseBetterStackDeclaredOutages, parseBetterStackScheduledMaintenances, parseBetterStackPartialCount, parseBetterStackComponents, withoutDeniedBetterStackResources } from './parsers/betterstack'
+import { mergeSameIdIncidents, parseAwsRssIncidentsResult, parseAwsHealthEventsResult, parseAwsRegionHealth, decodeAwsHealthJson, deriveAwsStatus } from './parsers/aws'
 import { parseCloudflareStatusSummary } from './parsers/cloudflare-status'
 import { parseDatadogStatusPage, parseDatadogScheduledMaintenances } from './parsers/datadog'
-import { mergeXaiRegionalIncidents, mergeXaiGrokSurfaceIncidents } from './xai-regions'
+import { mergeXaiRegionalIncidents, mergeXaiGrokSurfaceIncidents, stampXaiCrossEventKeys } from './xai-regions'
 import type { MonthlyArchive, MonthlyIncidentEntry, MonthlyIncidents } from './monthly-archive'
 
 // #990 — OpenAI (openai/chatgpt/codex all share status.openai.com) occasionally posts a
@@ -120,7 +122,15 @@ export function servicesByStatusSource(): Record<string, string[]> {
 const KIMI_API_COMPONENTS = ['Open API']
 const KIMI_APP_COMPONENTS = ['Website', 'Sign In / Sign Up', 'File uploads', 'Search', 'API Service', 'Model', 'Vision Model', 'Thinking Model', 'Text Model', 'Research Model', 'K2 Model']
 const KIMI_APP_COMPONENT_IDS = ['sttxgsd2bps7', 'ckrtmmv96r2z', 'x3z9ydzr6ywk', 'smbb3z35s0jl', 'rf64wcbxt3r2', 'x0zsqgy57b75', '8rkd3yj051gl', 'lk7q3z0fcylp', 'p1j9ttb7jwhp', 'wmn9wzv84k1v', 'z2zfp65lvb2z']
-const KIMI_TITLE_MAP: Record<string, string> = { 'Agentic 模型错误报警': 'Agentic model error alert', 'agentic模型错误报警': 'Agentic model error alert', '搜索请求出现大量报错': 'Elevated search request error rate', '短信登录异常': 'SMS login failure', 'deep research workflow错误率异常': 'Deep Research workflow error rate anomaly', '开放平台 API 服务异常': 'Open Platform API service disruption', 'kimi fs服务异常': 'Kimi file service disruption', '二维码登录异常': 'QR code login failure' }
+const KIMICODE_COMPONENT_IDS = ['y33h5v00bk12', 't1ffjsrj7j9d', 'qhrvl9ccfvp6', '1l34rxbvx0gt', 'bs3h7057mc6g', 'qrqn4ss6d252', 'dyw7p8553q3z']
+const KIMI_TITLE_MAP: Record<string, string> = { 'Agentic 模型错误报警': 'Agentic model error alert', 'agentic模型错误报警': 'Agentic model error alert', '搜索请求出现大量报错': 'Elevated search request error rate', '短信登录异常': 'SMS login failure', 'deep research workflow错误率异常': 'Deep Research workflow error rate anomaly', '开放平台 API 服务异常': 'Open Platform API service disruption', 'kimi fs服务异常': 'Kimi file service disruption', '二维码登录异常': 'QR code login failure', 'API 服务可用性低': 'API service availability low', 'google登录异常': 'Google login failure', 'Kimi Code K3 TTFT 响应延迟升高': 'Kimi Code K3: elevated time to first token', 'Kimi Code K2.8 Preview TTFT 响应延迟升高': 'Kimi Code K2.8 Preview: elevated time to first token', 'Kimi Code K2.7 Code Highspeed TTFT 响应延迟严重升高': 'Kimi Code K2.7 Code Highspeed: severely elevated time to first token', 'Kimi Code K3 OTPS 响应生成速度下降': 'Kimi Code K3: reduced output speed', 'Kimi Code K3 OTPS 响应生成速度严重下降': 'Kimi Code K3: severely reduced output speed', 'Kimi Code K3 模型服务出现错误': 'Kimi Code K3: model service errors', 'Kimi Code K3 模型服务持续波动': 'Kimi Code K3: model service unstable', 'Kimi Code K3 请求处理严重异常': 'Kimi Code K3: severe request-processing errors', 'Kimi Code K3.1 Pro 请求处理严重异常': 'Kimi Code K3.1 Pro: severe request-processing errors', 'Kimi Code K3.1 Pro Highspeed 请求处理严重异常': 'Kimi Code K3.1 Pro Highspeed: severe request-processing errors', 'Kimi Code K2.8 Preview 请求处理严重异常': 'Kimi Code K2.8 Preview: severe request-processing errors' }
+
+// #2226 — the official page's order without Credits and billing: Chat, Preview, Publishing, Hosting, Built-in backend,
+// Backend management, AI Gateway, Login, Projects and workspaces, Custom domains, Emails, Connectors, Desktop app,
+// Mobile app, API, MCP server.
+const LOVABLE_COMPONENT_IDS = ['01JQBEWCXMKCZ3CN39AHT6CCMB', '01JQBFBXXERB2YG7A1XT5XC4NA', '01MAJ40QYRMZR6MBR64HYRKT5W', '01JQBEWCXMKPX59YG9EHYW13QW', '01K2KVNKRDJZ1G7TPHRQ8YX01E', '01MAJ40QYRV5D20EAWY0PEEDVF', '01MAJ40QYRESVBX72QD6PAJZ41', '01K4A0QXD8ABAV9VK0KE23N18T', '01JQBEWCXM1Y6NFC4WWRX24Y9E', '01MAJ40QYR919TATWK3AB005HA', '01MAJ40QYR4PMYJ049MXNS28HS', '01MAJ40QYRJ6RQ1VDES6W1A2C8', '01M2866WD7ASFDP7E7ERPXZMM6', '01M2866WD7FJSMBYD7A8TGXQQW', '01KXZXYVW1VK32Q6WWXNC4HF5R', '01KWMEZQXNYSW3MR0PERJRZF4K']
+// Website, Platform API, iOS App.
+const V0_COMPONENT_IDS = ['01J5EED92VTMVYNWYKYS9B1G1F', '01KHYYTCKK0NS8FN857PCJB63W', '01KY2RVQ0BGS74B1YFCPT778YX']
 
 export const SERVICES: ServiceConfig[] = [
   // AI API Services
@@ -152,35 +162,21 @@ export const SERVICES: ServiceConfig[] = [
   { id: 'gemini', name: 'Gemini API', provider: 'Google', category: 'api', statusUrl: 'https://aistudio.google.com/status', apiUrl: null, gcloudProduct: 'Vertex Gemini API', gcloudProductId: 'Z0FZJAMvEB4j3NbCJs6B', aistudioStatus: true, incidentKeywords: ['vertex', 'gemini', 'us-central1', 'europe-west1', 'asia-northeast1'] },
   // #1165/#1586 — renamed 'xAI (Grok)' → 'SpaceXAI API' (#1746: 'SpaceXSI API'): now that Grok's consumer app is its own service
   // ('grok', in the Apps section below), "(Grok)" on this card would misname the API surface.
-  { id: 'xai', name: 'SpaceXSI API', provider: 'SpaceXSI', category: 'api', statusUrl: 'https://status.x.ai', apiUrl: null, rssFeedUrl: 'https://status.x.ai/feed.xml', incidentKeywords: ['api'], incidentExclude: ['[API Console]', 'Test+Incident', '[Grok'] },
-  // #929 — holdShortIncidents: a non-major NEW incident is held ~2 cron cycles before alerting, so a
-  // self-resolving flap never fires while a genuine longer incident still alerts. Same knob Langfuse
-  // uses (#792), and it reads no source-specific field, so it keeps working across the migration.
-  // The behaviour that EARNED it was Instatus's auto-monitor posting very short-lived "○○ API
-  // Degraded" incidents and then pruning them (observed 2026-07-03). Whether Rootly does the same is
-  // not established — the knob is kept because removing it can only re-open phantom alerts, not
-  // because the premise was re-checked.
+  { id: 'xai', name: 'SpaceXSI API', provider: 'SpaceXSI', category: 'api', statusUrl: 'https://status.x.ai', apiUrl: null, rssFeedUrl: 'https://status.x.ai/feed.xml', incidentKeywords: ['api'], incidentExclude: ['[API Console]', 'Test+Incident', '[Grok:', '[Grok (', '[Grok in X', '[Grok Bot', '[Grok Build', '[grok.com'] },
   // #1381 — Rootly. `displayComponentIds` is the API-surface scope, and on this path it is load-
   // bearing three times over: the badge (`rootlyOverallStatus` worst-of), the uptime denominator, and
   // the breakdown card all read it, and a configured id ABSENT from the feed makes the badge
   // `unknown` rather than silently narrowing the scope — which is how the Instatus→Rootly rotation
   // went unnoticed. NO componentGroups: one shared label collapses the whole card into a single row.
   //
-  // KNOWN LIMIT — `incidentExclude` has no bypass here. The exclude is a substring match on the
-  // incident TITLE, and the #359/#1032 escape hatches both need per-incident component attribution;
-  // the Rootly incident pages publish none (checked on a real one: no affected-component list at
-  // all), so `normalizeRootlyIncidents` sets neither `componentNames` nor `componentIds` and the
-  // bypass legs are structurally unreachable. An incident whose title carries an excluded word
-  // alongside a genuine API impact is therefore dropped with no recovery path. Narrowing the exclude
-  // list is the only lever. NO `statusComponent` for the same reason: the #359 leg is the only thing
-  // on this path that would have read it, so carrying it meant a field whose deletion nothing but a
-  // stale test assertion noticed.
+  // #2215 — an incident page's `Impacted:` list scopes it (`scopeRootlyIncidents`): it reaches this
+  // card when an impacted component is in `displayComponentIds`.
   //
-  // The list is SOURCE VOCABULARY, so a vendor rotation silently inverts it. The entry was
+  // The `incidentExclude` list is SOURCE VOCABULARY, so a vendor rotation silently inverts it. The entry was
   // `le console` for the Instatus page, which appended the component to the title; Rootly publishes
   // the raw title and names that component `Console`, so the old entry could not match and
   // "Console Degraded" reached the API card. Pinned by a wiring test against the real title.
-  { id: 'mistral', name: 'Mistral API', provider: 'Mistral AI', category: 'api', statusUrl: 'https://status.mistral.ai', apiUrl: null, rootlyFeed: true, incidentExclude: ['console', 'le chat', 'vibe', 'documentation', 'website'], holdShortIncidents: true, displayComponentIds: ['38c479d8-b68b-4259-8361-0f52c7cc5abd', 'ca6957e1-6702-46d6-a315-c5c2705ea904', '02854346-5ace-4d07-8060-fbce92868dee', '040448d1-a48a-46a2-b902-738630eb3dc0', '54557689-02de-44ef-93a0-b1623fd0e2d8', '1682e120-dca1-4fea-b344-e2f8dd12ebd9', '42f444f1-0899-4c61-8700-4deff117fbb9', 'f1e6b7cd-e1fc-44ab-8b7e-f3cfde127193', 'dd45369c-fe82-4a81-b177-248cecec6fd8', '9bee7300-775f-4cb7-b181-d4efa024c4ca', 'ba78005e-a0b7-498b-8688-dd3529e9780c', '5550b7f7-8d2b-4a86-89d7-d842c94f365a', '9f221a35-eb8a-411d-8767-3686dbd7881d'] },
+  { id: 'mistral', name: 'Mistral API', provider: 'Mistral AI', category: 'api', statusUrl: 'https://status.mistral.ai', apiUrl: null, rootlyFeed: true, incidentExclude: ['console', 'le chat', 'vibe', 'documentation', 'website'], displayComponentIds: ['38c479d8-b68b-4259-8361-0f52c7cc5abd', 'ca6957e1-6702-46d6-a315-c5c2705ea904', '02854346-5ace-4d07-8060-fbce92868dee', '040448d1-a48a-46a2-b902-738630eb3dc0', '54557689-02de-44ef-93a0-b1623fd0e2d8', '1682e120-dca1-4fea-b344-e2f8dd12ebd9', '42f444f1-0899-4c61-8700-4deff117fbb9', 'f1e6b7cd-e1fc-44ab-8b7e-f3cfde127193', 'dd45369c-fe82-4a81-b177-248cecec6fd8', '9bee7300-775f-4cb7-b181-d4efa024c4ca', 'ba78005e-a0b7-498b-8688-dd3529e9780c', '5550b7f7-8d2b-4a86-89d7-d842c94f365a', '5249fd86-918d-4e0f-8093-5a7cd3613f89', '9f221a35-eb8a-411d-8767-3686dbd7881d'] },
   { id: 'bedrock', name: 'Amazon Bedrock', provider: 'AWS', category: 'api', statusUrl: 'https://health.aws.amazon.com/health/status', apiUrl: null,
     // #677 — AWS Health public events JSON (all regions in one fetch, real start+end timestamps)
     // replaces the per-region RSS that floored resolved durations to 1m + double-counted incidents.
@@ -192,7 +188,7 @@ export const SERVICES: ServiceConfig[] = [
   // #1518 — rosterAuditFixedScope: uptime reads the one `embeddings` anchor id forever; the per-model
   // catalog `displayAllComponents` renders is structurally unbounded (32 components live 2026-09-27),
   // so an exclude LIST here would need a new entry every time a model ships.
-  { id: 'cohere', name: 'Cohere API', provider: 'Cohere', category: 'api', statusUrl: 'https://status.cohere.com', apiUrl: 'https://status.cohere.com/api/v2/summary.json', incidentIoBaseUrl: 'https://status.cohere.com/incidents', incidentIoComponentId: '01HQ6CA39NZ5X3PRFPN71Q89TE', componentsUrl: 'https://status.cohere.com/api/v2/components.json', displayAllComponents: true, componentDenylist: ['Docs', 'Website'], componentSurfaces: ['Coral', 'Infrastructure', 'Playground'], componentGroups: { '01M1ETCNNYXYNTJY9J6RMJYKWB': 'Endpoints', '01HQ6CA39NZ5X3PRFPN71Q89TE': 'Endpoints' }, componentGroupsInline: true, rosterAuditFixedScope: true },
+  { id: 'cohere', name: 'Cohere', provider: 'Cohere', category: 'api', statusUrl: 'https://status.cohere.com', apiUrl: 'https://status.cohere.com/api/v2/summary.json', incidentIoBaseUrl: 'https://status.cohere.com/incidents', incidentIoComponentId: '01HQ6CA39NZ5X3PRFPN71Q89TE', componentsUrl: 'https://status.cohere.com/api/v2/components.json', displayAllComponents: true, componentDenylist: ['Docs', 'Website'], componentSurfaces: ['Coral', 'Infrastructure', 'Playground'], componentGroups: { '01M1ETCNNYXYNTJY9J6RMJYKWB': 'Endpoints', '01HQ6CA39NZ5X3PRFPN71Q89TE': 'Endpoints' }, componentGroupsInline: true, rosterAuditFixedScope: true },
   // #1518 — rosterAuditFixedScope: same shape as cohere above — uptime reads the `API` anchor id
   // forever, the per-model catalog is unbounded (20 components live 2026-09-27, all older than 30 days
   // already, including a `Website` id that is not a model at all).
@@ -215,7 +211,7 @@ export const SERVICES: ServiceConfig[] = [
   // our models on Serverless", observed 2026-08-02) carry no "— down/recovered" suffix, so
   // `isFlapNotice`'s title regex never matches on this platform — flapSuppression would be silently
   // inert while real per-model blips (18 incidents/7d, 8-41min each, observed 2026-08-02) fire an unheld
-  // Discord New+Resolved pair apiece. holdShortIncidents (the mistral/langfuse mechanism, #792/#929)
+  // Discord New+Resolved pair apiece. holdShortIncidents (the langfuse mechanism, #792)
   // holds on impact alone — real incident.io `impact` (not BetterStack's hardcoded null) still lets
   // `major`/`critical` through immediately, only non-major short blips get the ~9min hold.
   { id: 'fireworks', name: 'Fireworks AI', provider: 'Fireworks', category: 'api', statusUrl: 'https://status.fireworks.ai', apiUrl: 'https://status.fireworks.ai/api/v2/summary.json', incidentIoBaseUrl: 'https://status.fireworks.ai/incidents', incidentIoComponentId: '01KTM9PHXTQ0YX1ZM3TRVACTK8', uptimeOverPageComponents: true, componentsUrl: 'https://status.fireworks.ai/api/v2/components.json', displayAllComponents: true, holdShortIncidents: true },
@@ -300,6 +296,11 @@ export const SERVICES: ServiceConfig[] = [
   { id: 'openrouter', name: 'OpenRouter', provider: 'OpenRouter', category: 'api', statusUrl: 'https://status.openrouter.ai', apiUrl: null, datadogStatusUrl: 'https://status.openrouter.ai',
     datadogComponentGroupId: '62d944d3-1acb-471b-81a0-099b3da0164f', // API - Gateway
     referenceComponentIds: ['2347916e-1f82-448c-b07d-8cfbbad57322'] }, // #1698 — Web & Application Services
+  // #2197 — Kilo AI Gateway, a hosted router on a page shared with Kilo's other products. The badge and uptime
+  // are its one component. Incidents are title-or-component scoped, because the page has filed a gateway outage
+  // with no component ("Kilo AI Gateway & API Degraded", 2026-09-17). Kilo Cloud Platform (app.kilo.ai) is the
+  // account and usage console, so an incident tagged only to it is a reference incident (#1669).
+  { id: 'kilogateway', name: 'Kilo AI Gateway', provider: 'Kilo', category: 'api', statusUrl: 'https://status.kilo.ai', apiUrl: 'https://status.kilo.ai/api/v2/summary.json', statusComponentId: 'kdk5t7ljzmm1', incidentKeywords: ['gateway'], referenceComponentIds: ['rkvq7kvz2zlh'], addedAt: '2026-12-16' },
   // Voice & Speech AI
   // The curated availability surfaces, as ONE list: the #606 breakdown card, the #379 worst-of badge
   // and the uptime scope all read it.
@@ -327,15 +328,18 @@ export const SERVICES: ServiceConfig[] = [
   // Deepgram degrades only the Downstream component during a provider outage, so omitting it hid a
   // real degradation behind an operational base row — surfacing it makes the breakdown honest.
   { id: 'assemblyai', name: 'AssemblyAI', provider: 'AssemblyAI', category: 'api', statusUrl: 'https://status.assemblyai.com', apiUrl: 'https://status.assemblyai.com/api/v2/summary.json', statusComponentId: '50txf4qfk2kv', displayComponentIds: ['kygwc83t1rfg', '20vm7q71wjcn', 'psxcg5mfhznq', 'wf7qfdqlvv62', '6kk0sgv9xwt0', 'lw1c968zgtg6'], referenceComponentIds: ['rfh9swc12f9h', '12wrfd55ml3r', '74m51w396x54'] },
-  { id: 'deepgram', name: 'Deepgram', provider: 'Deepgram', category: 'api', statusUrl: 'https://status.deepgram.com', apiUrl: 'https://status.deepgram.com/api/v2/summary.json', statusComponentId: 'cv8l6gg3cb9d', statusComponentIds: ['cv8l6gg3cb9d', 'vm1x1v101qtn'], displayComponentIds: ['m49xkwqkc4kh', 's6v5z4lsl658', '6854s60zwxgw', 'r2z04fcdhhzb', '7n3stjcbj4bx', 'vsnk4gb1bb47', 'vm1x1v101qtn'], referenceComponentIds: ['cvbdk3fslx9v', 't80v4qz2jdsf'],
-    rosterAuditExclude: ['vhv1mkf16jjw', 'cvbdk3fslx9v', 't80v4qz2jdsf', 'cv7wd8pvvqh4', 'l2n5q03f22t4', 'jgfq9ffjsfqk', 'y4btfh52r1qh', 'l4ch656gbn1k', 'dspsk5mtjzqt'] },
+  { id: 'deepgram', name: 'Deepgram', provider: 'Deepgram', category: 'api', statusUrl: 'https://status.deepgram.com', apiUrl: 'https://status.deepgram.com/api/v2/summary.json', statusComponentId: 'cv8l6gg3cb9d', statusComponentIds: ['cv8l6gg3cb9d', 'vm1x1v101qtn'], displayComponentIds: ['m49xkwqkc4kh', 's6v5z4lsl658', '6854s60zwxgw', 'n25c7zcftj6w', 'r2z04fcdhhzb', '7n3stjcbj4bx', 'vsnk4gb1bb47', 'vm1x1v101qtn'], referenceComponentIds: ['cvbdk3fslx9v', 't80v4qz2jdsf'],
+    rosterAuditExclude: ['vhv1mkf16jjw', 'cvbdk3fslx9v', 't80v4qz2jdsf', 'cv7wd8pvvqh4', 'l2n5q03f22t4', 'jgfq9ffjsfqk', 'y4btfh52r1qh', 'l4ch656gbn1k', 'dspsk5mtjzqt',
+      // #2002 — the AU / EU / IN regional groups (added 2026-11-13) and their children: out of scope like Langfuse's
+      // non-primary regions, so one region's outage does not turn the global card red.
+      'h9vl9tdztvhy', 'vzywqf1842nh', 'fbk9dbyszcq7', 'zzf5vl6hc18c', 'gcdcfvkrksww', 'pt7xq5nh28cw', 'xzcth3z6ntnr', 'mhm180xwg1yh', 'vgr4wx93xm64', 'rdgmkhrrp8bl', 'yj914v8720kf', '9rr5yjkk8nfg', '9hx742slyr5m', 'mkzqm71d1glf', 'rpbvy9wml5n2', '67ptg896ck3y', 'tx6mbbk051hm', '06yq2x1nttt4', 'smz6tzfqz3f3', 'jzfh8qdcbzsf', 'gxbl4w7n0q3d'] },
   // Fish Audio (#1549) — TTS / voice cloning. Better Stack page (mirror helicone/luma); its per-model
   // resources sit in their own page section, which parseBetterStackComponents already groups.
   { id: 'fishaudio', name: 'Fish Audio', provider: 'Fish Audio', category: 'api', statusUrl: 'https://status.fish.audio', apiUrl: null, rssFeedUrl: 'https://status.fish.audio/feed', betterStackUrl: 'https://status.fish.audio', flapSuppression: true, componentDenylist: ['Website'], addedAt: '2026-09-30' }, // #802
   // Speechmatics (#1973) — speech-to-text. Counted: the Batch SaaS region leaves (EU1, EU2, US1, US2, AU),
-  // Realtime SaaS US/EU, and the Management Platform, which serves the temporary-key API clients call. Reference:
+  // Realtime SaaS US/EU/AU, and the Management Platform, which serves the temporary-key API clients call. Reference:
   // Portal (account screens). Excluded: Docs, and the on-prem Docker/Helm registry, appliance licensing and usage reporting.
-  { id: 'speechmatics', name: 'Speechmatics', provider: 'Speechmatics', category: 'api', statusUrl: 'https://status.speechmatics.com', apiUrl: 'https://status.speechmatics.com/api/v2/summary.json', statusComponentId: '0xl0llrch7gp', statusComponentIds: ['0xl0llrch7gp', '522jbljg5r9x', '0htcxsthlztx', 'w9x6rlqxp72k', 'xm7gcqj0ydlp', '60dg26p5lbgx', 'nw5l21ppzds8', 'gwpxr8wqn4ks'], referenceComponentIds: ['tp2rwd3tfqh5'],
+  { id: 'speechmatics', name: 'Speechmatics', provider: 'Speechmatics', category: 'api', statusUrl: 'https://status.speechmatics.com', apiUrl: 'https://status.speechmatics.com/api/v2/summary.json', statusComponentId: '0xl0llrch7gp', statusComponentIds: ['0xl0llrch7gp', '522jbljg5r9x', '0htcxsthlztx', 'w9x6rlqxp72k', 'xm7gcqj0ydlp', '60dg26p5lbgx', 'nw5l21ppzds8', 'hzgmhwqq5w9m', 'gwpxr8wqn4ks'], referenceComponentIds: ['tp2rwd3tfqh5'],
     rosterAuditExclude: ['97t96hn8yhhh', 'qt6472p3hlz3', 'yj6jx8y7xlkk', 'hdcysbmzk9ys', 'tp2rwd3tfqh5', 'czxs20tbdw2h', 'bn0xvr6wk6ry', 'pcqv82k77r5v'], addedAt: '2026-11-12' }, // #802
   // Inference / Infrastructure
   // #1821/#1829 — Inference Endpoints UI is Reference: the provider's quick start has users "log in the
@@ -375,23 +379,24 @@ export const SERVICES: ServiceConfig[] = [
   // 84/good/high). The page published uptime the whole time (display_uptime_mode 'chart_and_percentage'
   // as of 2026-07). Should it ever flip to 'chart_only' the values become "$undefined" and this degrades
   // to "No official uptime" — the honest state, not a misreading.
-  // Uptime = worst-of across the per-region API components. There is no group aggregate to read
+  // Uptime = worst-of across the API components: the per-region endpoints plus `embeddings` (native
+  // embedding inside the write/query API, #2131). There is no group aggregate to read
   // (every component is ungrouped), so a single region would be an arbitrary pick that reports 100%
   // while another region is down; worst-of matches the statusComponentIds badge convention (#379).
   // `Dashboard` (01K0Q5QSJV9KAZMEMMQ0NCHD9E) is deliberately EXCLUDED because it is not an API surface,
-  // so it cannot drag the worst-of down. A new region must be added here;
+  // so it cannot drag the worst-of down. A new API component must be added here;
   // `computeIncidentIoUptime` warns when a configured id no longer resolves (ULID rotation), and
   // turbopuffer-config.test.ts pins the roster by value.
   // The badge still rides the overall page indicator (status-determination step 4), so no
-  // statusComponentId. #1673 — the breakdown (`displayComponentIds`) lists every region in page order,
-  // Dashboard excluded; display-only, so it moves no badge, Score or uptime. Score keeps its
+  // statusComponentId. #1673 — the breakdown (`displayComponentIds`) lists every API component in page order,
+  // Dashboard excluded; it moves no badge, Score or uptime. Score keeps its
   // probe (api.turbopuffer.com → {"status":"🐡"}) and the #802 coverage gate still holds it out of the
   // ranking until 30d of coverage accrue, independent of this uptime fix.
   // #1518 — `Dashboard` (01K0Q5QSJV9KAZMEMMQ0NCHD9E), excluded from the uptime scope above for not being
   // an API surface (turbopuffer has no badge scope at all — see the paragraph above), needs the matching
   // roster-audit exclusion too — without it the audit reports it as aged-in-out-of-scope, the exact
   // false positive an exclude list exists to prevent.
-  { id: 'turbopuffer', name: 'turbopuffer', provider: 'turbopuffer', category: 'api', statusUrl: 'https://status.turbopuffer.com', apiUrl: 'https://status.turbopuffer.com/api/v2/summary.json', incidentIoComponentId: ['01KMGBMBN2JWWWC92RADN719MQ', '01K0Q28Y8010Y0QES8NQ9TSA0N', '01K0Q28Y8002ZDVXC1HEM8WBRA', '01KMGBMBN2VKMTFD9T6WBBY1DQ', '01KMGBMBN2JJYP251E9JA8WB1H', '01K0Q28Y80F4SGGMEYYG7G9GWZ', '01K0Q28Y80DA6WT9WN08K0N96C', '01K0Q28Y801TPC8YT7PS1CXVMR', '01KMGBMBN21AW19JHKPFJJJFN1', '01K0Q28Y80TDVJ2HYNEJ99W98G', '01K0Q28Y80K7Y1SSEX7Z2NYXNK', '01K0Q28Y80NZ19ARGHR79HTKZJ', '01K0Q1X4P70458SR04MTQ2CA7F', '01K0Q28Y80TXNQD9N86J2EXSRT', '01K0Q28Y80N7CW8FF73CEVK0YD', '01M1EB2MF3HY0FGY4G4XKG6NWD', '01M1ENXV57AJASWNHCRYDGS5N8', '01M1ENXV5779G7VTW967EJHE5H', '01M1ENXV572CR9QK3M3RB2236R', '01M4H3T50F41JZN21BTJ5746QM'], addedAt: '2026-07-01', rosterAuditExclude: ['01K0Q5QSJV9KAZMEMMQ0NCHD9E'], referenceComponentIds: ['01K0Q5QSJV9KAZMEMMQ0NCHD9E'], displayComponentIds: ['01KMGBMBN21AW19JHKPFJJJFN1', '01K0Q28Y80TDVJ2HYNEJ99W98G', '01K0Q28Y80K7Y1SSEX7Z2NYXNK', '01K0Q28Y80NZ19ARGHR79HTKZJ', '01K0Q1X4P70458SR04MTQ2CA7F', '01K0Q28Y80TXNQD9N86J2EXSRT', '01K0Q28Y80N7CW8FF73CEVK0YD', '01M4H3T50F41JZN21BTJ5746QM', '01K0Q28Y8010Y0QES8NQ9TSA0N', '01K0Q28Y8002ZDVXC1HEM8WBRA', '01KMGBMBN2VKMTFD9T6WBBY1DQ', '01K0Q28Y80F4SGGMEYYG7G9GWZ', '01K0Q28Y80DA6WT9WN08K0N96C', '01K0Q28Y801TPC8YT7PS1CXVMR', '01KMGBMBN2JWWWC92RADN719MQ', '01KMGBMBN2JJYP251E9JA8WB1H', '01M1EB2MF3HY0FGY4G4XKG6NWD', '01M1ENXV57AJASWNHCRYDGS5N8', '01M1ENXV5779G7VTW967EJHE5H', '01M1ENXV572CR9QK3M3RB2236R'] }, // #802 / #857
+  { id: 'turbopuffer', name: 'turbopuffer', provider: 'turbopuffer', category: 'api', statusUrl: 'https://status.turbopuffer.com', apiUrl: 'https://status.turbopuffer.com/api/v2/summary.json', incidentIoComponentId: ['01KMGBMBN2JWWWC92RADN719MQ', '01K0Q28Y8010Y0QES8NQ9TSA0N', '01K0Q28Y8002ZDVXC1HEM8WBRA', '01KMGBMBN2VKMTFD9T6WBBY1DQ', '01KMGBMBN2JJYP251E9JA8WB1H', '01K0Q28Y80F4SGGMEYYG7G9GWZ', '01K0Q28Y80DA6WT9WN08K0N96C', '01K0Q28Y801TPC8YT7PS1CXVMR', '01KMGBMBN21AW19JHKPFJJJFN1', '01K0Q28Y80TDVJ2HYNEJ99W98G', '01K0Q28Y80K7Y1SSEX7Z2NYXNK', '01K0Q28Y80NZ19ARGHR79HTKZJ', '01K0Q1X4P70458SR04MTQ2CA7F', '01K0Q28Y80TXNQD9N86J2EXSRT', '01K0Q28Y80N7CW8FF73CEVK0YD', '01M1EB2MF3HY0FGY4G4XKG6NWD', '01M1ENXV57AJASWNHCRYDGS5N8', '01M1ENXV5779G7VTW967EJHE5H', '01M1ENXV572CR9QK3M3RB2236R', '01M4H3T50F41JZN21BTJ5746QM', '01M970Z7HQRJ1V1FHMPGX8AM0F'], addedAt: '2026-07-01', rosterAuditExclude: ['01K0Q5QSJV9KAZMEMMQ0NCHD9E'], referenceComponentIds: ['01K0Q5QSJV9KAZMEMMQ0NCHD9E'], displayComponentIds: ['01KMGBMBN21AW19JHKPFJJJFN1', '01K0Q28Y80TDVJ2HYNEJ99W98G', '01K0Q28Y80K7Y1SSEX7Z2NYXNK', '01K0Q28Y80NZ19ARGHR79HTKZJ', '01K0Q1X4P70458SR04MTQ2CA7F', '01K0Q28Y80TXNQD9N86J2EXSRT', '01K0Q28Y80N7CW8FF73CEVK0YD', '01M4H3T50F41JZN21BTJ5746QM', '01K0Q28Y8010Y0QES8NQ9TSA0N', '01K0Q28Y8002ZDVXC1HEM8WBRA', '01KMGBMBN2VKMTFD9T6WBBY1DQ', '01K0Q28Y80F4SGGMEYYG7G9GWZ', '01K0Q28Y80DA6WT9WN08K0N96C', '01K0Q28Y801TPC8YT7PS1CXVMR', '01KMGBMBN2JWWWC92RADN719MQ', '01KMGBMBN2JJYP251E9JA8WB1H', '01M1EB2MF3HY0FGY4G4XKG6NWD', '01M1ENXV57AJASWNHCRYDGS5N8', '01M1ENXV5779G7VTW967EJHE5H', '01M1ENXV572CR9QK3M3RB2236R', '01M970Z7HQRJ1V1FHMPGX8AM0F'] }, // #802 / #857
   { id: 'stability', name: 'Stability AI', provider: 'Stability AI', category: 'api', statusUrl: 'https://status.stability.ai', apiUrl: 'https://status.stability.ai/api/v2/summary.json', incidentIoBaseUrl: 'https://status.stability.ai/incidents', incidentIoComponentId: '01JW9J39X55NDFZTZT3K5NYR48' },
   // Black Forest Labs / FLUX (#756) — image-generation sibling for Stability AI (un-blocks the image
   // fallback sub-tier, #601). Single-tenant Atlassian Statuspage (no incidentKeywords needed). Badge
@@ -441,15 +446,19 @@ export const SERVICES: ServiceConfig[] = [
   // The provider's REAL, human-written incidents use distinct titles ("Search API failure", "API
   // server failure") and never match this anchored pattern.
   { id: 'twelvelabs', name: 'Twelve Labs', provider: 'Twelve Labs', category: 'api', statusUrl: 'https://status.twelvelabs.io', apiUrl: 'https://status.twelvelabs.io/api/v2/summary.json', statusComponentId: 'mvv53x91b74m', statusComponentIds: ['mvv53x91b74m', '28vf3d4r3tjg'], referenceComponentIds: ['29c68cnyd14l', '20930d4nz774'], rosterAuditExclude: ['blny8xq0yq7p', '29c68cnyd14l', '20930d4nz774'], displayComponentIds: ['mrclkkqtj01j', '2zsl201s8df5', 'jnvb5r3v74q1', '751304vy1s9x', 'hr353rqqmwmk', 'yklrkrhkd1by', '3t1cjx55dyrf', 'j21c5rdfj8kf', '91lzwtn6071h', 'p1hx7t867896', '3ng4ddpvmv3r', '12vp1vm9smc2', 'qkmbnw1n5mgh', 'j86pqszy5w90', '27kd6568skjp', '3pksbw640gn9', 'rgbmm56z696d', 'sjbv0n38bs7n', 'cns848tdzn22', 'jzy4m39608m3'], componentGroups: { 'mrclkkqtj01j': 'APIs', '2zsl201s8df5': 'APIs', 'jnvb5r3v74q1': 'APIs', '751304vy1s9x': 'APIs', 'hr353rqqmwmk': 'APIs', 'yklrkrhkd1by': 'APIs', '3t1cjx55dyrf': 'APIs', 'j21c5rdfj8kf': 'APIs', '91lzwtn6071h': 'APIs', 'p1hx7t867896': 'APIs', '3ng4ddpvmv3r': 'APIs', '12vp1vm9smc2': 'APIs', 'qkmbnw1n5mgh': 'APIs', 'j86pqszy5w90': 'Jockey', '27kd6568skjp': 'Jockey', '3pksbw640gn9': 'Jockey', 'rgbmm56z696d': 'Jockey', 'sjbv0n38bs7n': 'Jockey', 'cns848tdzn22': 'Jockey', 'jzy4m39608m3': 'Jockey' }, autoMonitorTitles: [/^Some (?:Jockey )?API features are experiencing issues\.?$/i], flapSuppression: true, addedAt: '2026-07-02' },
-  // Lyceum (#1979) — inference provider on an Instatus (Next.js) page, `caspar.instatus.com`; its own
-  // `status.lyceum.technology` is a front end that reads that page's summary.json, so `statusUrl` stays
-  // on the page whose HTML carries the components and uptime. The card counts the inference API only:
-  // Model Inference, Serverless Inference API, API Gateway. Dashboard, Website and Docs are not
-  // counted (the Instatus path carries no reference components). `incidentComponents` is an exact-name
-  // allowlist — `incidentKeywords: ['api']` would drop Model Inference incidents — and
-  // `uptimeOverDisplayComponents` makes the uptime the worst of the same three. `statusComponent` is
-  // only the fallback for a cycle where no displayComponentIds resolves.
-  { id: 'lyceum', name: 'Lyceum', provider: 'Lyceum', category: 'api', statusUrl: 'https://caspar.instatus.com', apiUrl: null, instatusUrl: 'https://caspar.instatus.com', incidentComponents: ['Model Inference', 'Serverless Inference API', 'API Gateway'], statusComponent: 'Model Inference', displayComponentIds: ['cmsro18m100690zpmoooevk79', 'cmrjn3yjw02pv1bo2ap0pac7p', 'cmrjfshxl01bv0ko2mmt64j4e'], uptimeOverDisplayComponents: true, addedAt: '2026-11-13' },
+  // Lyceum (#1979) — inference provider on an Instatus (Next.js) page; its own `status.lyceum.technology` is a front
+  // end that reads that page, so `statusUrl` stays on the page whose HTML carries the components and uptime. Counted:
+  // the two API surfaces. Model Inference is not: it is Lyceum's own test requests across tracked models, and
+  // status.lyceum.technology leaves it out of its service list (2026-12-24).
+  // Dashboard, Website and Docs are not either (the Instatus path carries no reference components).
+  // `statusComponent` is only the fallback for a cycle where no displayComponentIds resolves.
+  { id: 'lyceum', name: 'Lyceum', provider: 'Lyceum', category: 'api', statusUrl: 'https://lyceum-status.instatus.com', apiUrl: null, instatusUrl: 'https://lyceum-status.instatus.com', incidentComponents: ['Serverless Inference API', 'API Gateway'], statusComponent: 'Serverless Inference API', displayComponentIds: ['cmrjn3yjw02pv1bo2ap0pac7p', 'cmrjfshxl01bv0ko2mmt64j4e'], uptimeOverDisplayComponents: true, addedAt: '2026-12-28' },
+  // #392 — Tavily (search). incident.io behind a summary.json shim. Counted: API Service + MCP (#1821 Q3:
+  // the hosted MCP server is called by users). Excluded, and so in `rosterAuditExclude`: Tavily Website.
+  { id: 'tavily', name: 'Tavily', provider: 'Tavily', category: 'api', statusUrl: 'https://status.tavily.com', apiUrl: 'https://status.tavily.com/api/v2/summary.json', incidentIoBaseUrl: 'https://status.tavily.com/incidents', incidentIoComponentId: ['01K0PS9C0NX33MC3S68V3G6E6M', '01K4F2RMPZ41ZM1WAQJV9KP4TC'], statusComponentId: '01K0PS9C0NX33MC3S68V3G6E6M', statusComponentIds: ['01K0PS9C0NX33MC3S68V3G6E6M', '01K4F2RMPZ41ZM1WAQJV9KP4TC'], incidentComponents: ['Tavily API Service', 'Tavily MCP'], rosterAuditExclude: ['01K7XTQ5XX8J7G4X4JTCM2RED3'], addedAt: '2026-12-08' },
+  // #2143 — Firecrawl (search). Better Stack; the denylist matches the resource's public_name, and
+  // `firecrawl.dev` is the resource the page labels "Website".
+  { id: 'firecrawl', name: 'Firecrawl', provider: 'Firecrawl', category: 'api', statusUrl: 'https://status.firecrawl.dev', apiUrl: null, rssFeedUrl: 'https://status.firecrawl.dev/feed', betterStackUrl: 'https://status.firecrawl.dev', componentDenylist: ['firecrawl.dev'], addedAt: '2026-12-08' },
   // LangSmith (#561) — LangChain's hosted observability/eval platform on an incident.io page. Since #1066
   // that page is a "global"/multi-region page whose Atlassian v2 compat API returns `components: []`, so
   // it is NO LONGER covered by statuspage.ts directly — `incidentIoGlobalPage` routes it through
@@ -513,10 +522,9 @@ export const SERVICES: ServiceConfig[] = [
   // Badge/uptime worst-of over claude.ai + Claude Cowork (bpp5gb3hpjcl): Cowork is a mode of the Claude
   // desktop app this card already covers via 'claude desktop'. 'cowork' keeps a Cowork-only incident
   // visible on the card whose badge it now moves (the #379 trade-off noted on claudecode).
-  // rosterAuditExclude: API, Code (sibling cards), Console (a `claude` reference component, #1669), Government (out of scope).
-  { id: 'claudeai', name: 'claude.ai', provider: 'Anthropic', category: 'app', statusUrl: 'https://status.claude.com', apiUrl: 'https://status.claude.com/api/v2/summary.json', incidentKeywords: ['claude.ai', 'across surfaces', 'claude desktop', 'cowork'], statusComponent: 'claude.ai', statusComponentId: 'rwppv331jlwc', statusComponentIds: ['rwppv331jlwc', 'bpp5gb3hpjcl'], rosterAuditExclude: ['0qbwn08sd68x', 'k8w3r06qmzrp', 'yyzkbfz2thpt', '0scnb50nvy53'] },
-  // displayComponentIds (#606): all Character.AI surfaces (single-owner page). Display-only.
-  { id: 'characterai', name: 'Character.AI', provider: 'Character AI', category: 'app', statusUrl: 'https://status.character.ai', apiUrl: 'https://status.character.ai/api/v2/summary.json', statusComponentId: 'fw8g76r7dqcl', displayComponentIds: ['fw8g76r7dqcl', 'ngscynkb3c53', 'v58xb4x4tg0l', '8b8kpp2h7w82', 'dtcqb0ffqv21'], statusSourceDeactivated: true }, // #800 — status source dead since ~2026-06-18 (#689), no replacement; suppresses recurring dead-source alerts. ALERT SUPPRESSION ONLY — nothing published to readers may key off this flag (#1268): it is a hand-written claim that goes stale the moment the page comes back, and what we tell readers about a status source has to come from tracking that source. REMOVE when the page comes back. FYI the response shape has already moved once — 401 "page inactive" when #800 shipped, 302 → characteraistatus.statuspage.io/page-deleted → 200 HTML as of 2026-08-20.
+  // rosterAuditExclude: API, Code (sibling cards), Console (a `claude` reference component, #1669), Government and the
+  // Claude on Cloud Platforms group + its AWS/Foundry/Google Cloud channels (out of scope, #2156).
+  { id: 'claudeai', name: 'claude.ai', provider: 'Anthropic', category: 'app', statusUrl: 'https://status.claude.com', apiUrl: 'https://status.claude.com/api/v2/summary.json', incidentKeywords: ['claude.ai', 'across surfaces', 'claude desktop', 'cowork'], statusComponent: 'claude.ai', statusComponentId: 'rwppv331jlwc', statusComponentIds: ['rwppv331jlwc', 'bpp5gb3hpjcl'], rosterAuditExclude: ['0qbwn08sd68x', 'k8w3r06qmzrp', 'yyzkbfz2thpt', '0scnb50nvy53', '60k546tlxqz7', 'w14q5j51spbm', '69zh8pryjjgp', 'csth13wtqbd6'] },
   // #1006 — uptime is now COMPUTED from the impact records of the ChatGPT badge scope (the full
   // `statusComponentIds` worst-of, matching the badge), over a common 30 days, instead of copying the
   // page's published ChatGPT-group aggregate (#367). That aggregate is
@@ -548,7 +556,7 @@ export const SERVICES: ServiceConfig[] = [
   //   FedRAMP component id specifically, never the environment scope; and a component matching no
   //   `COMPONENT_CAPABILITY` regex classifies `llm`, so co-degrading it with a routed capability
   //   widens `degraded` and #1062 returns null (a missed reroute, the fail-safe direction).
-  { id: 'chatgpt', name: 'ChatGPT', provider: 'OpenAI', category: 'app', statusUrl: 'https://status.openai.com', apiUrl: 'https://status.openai.com/api/v2/summary.json', componentsUrl: 'https://status.openai.com/api/v2/components.json', incidentKeywords: ['chatgpt', 'conversation', 'login', 'pinned', 'file', 'download', 'upload', 'us-east-1', 'us-west-2', 'eu-central-1'], incidentExclude: [...ENVIRONMENT_SCOPE_EXCLUDE], incidentIoBaseUrl: 'https://status.openai.com/incidents', incidentIoComponentId: '01JMXBNJXGV1T5GT2M9XA83XNG', incidentIoGroupId: '01K5H8S53SY1KMS4GQMNMZXTR1', statusComponentId: '01JMXBNJXGV1T5GT2M9XA83XNG', statusComponentIds: ['01JMXBNJXGV1T5GT2M9XA83XNG', '01JMXBNJXGKKP51D4DEJ2HZJ8Q', '01JMXBNJXGGT5SR5DB9J7GYY48', '01JSFK5QX36ZRW0TW0ZV0ZYFXQ', '01JSYVYQSWMJ9QG35XHP08BHA7', '01K6TVGGGDCP0PPGCHXAG3AQX8', '01JQ7EKW990MSPSWVXC7VPV2ZJ', '01JMXBNJXG1S2D9V65P1ZZTD94', '01JMXBNJXG1YMQPPCPCQX3MPA2', '01JSG1XMJ9RVJJQ0E85NVSJ2AZ', '01KMKFAMWKQ81YWSE1Z18R6VHR', '01KX45G1SHQQ9DTAX9S4W7FV8G', '01KX45G1SH21AX5DT93D4HMF0P', '01M3Q6NERHVE2WPPAQRHBAC6XB', '01M3Q6NERHS4BG0HQ85VAR1SRH'], displayComponentIds: ['01JMXBNJXGV1T5GT2M9XA83XNG', '01K6TVGGGDCP0PPGCHXAG3AQX8', '01JSYVYQSWMJ9QG35XHP08BHA7', '01JMXBNJXGKKP51D4DEJ2HZJ8Q', '01JSFK5QX36ZRW0TW0ZV0ZYFXQ', '01JQ7EKW990MSPSWVXC7VPV2ZJ', '01JMXBNJXGGT5SR5DB9J7GYY48', '01JMXBNJXG1S2D9V65P1ZZTD94', '01JMXBNJXG1YMQPPCPCQX3MPA2', '01JSG1XMJ9RVJJQ0E85NVSJ2AZ', '01KMKFAMWKQ81YWSE1Z18R6VHR', '01KX45G1SHQQ9DTAX9S4W7FV8G', '01KX45G1SH21AX5DT93D4HMF0P', '01M3Q6NERHVE2WPPAQRHBAC6XB', '01M3Q6NERHS4BG0HQ85VAR1SRH'], rosterAuditExclude: ['01JNKS9D9S72PMP1938PVFFQN4'], referenceComponentIds: ['01JNKS9D9S72PMP1938PVFFQN4'] },
+  { id: 'chatgpt', name: 'ChatGPT', provider: 'OpenAI', category: 'app', statusUrl: 'https://status.openai.com', apiUrl: 'https://status.openai.com/api/v2/summary.json', componentsUrl: 'https://status.openai.com/api/v2/components.json', incidentKeywords: ['chatgpt', 'conversation', 'login', 'pinned', 'file', 'download', 'upload', 'us-east-1', 'us-west-2', 'eu-central-1'], incidentExclude: [...ENVIRONMENT_SCOPE_EXCLUDE], incidentIoBaseUrl: 'https://status.openai.com/incidents', incidentIoComponentId: '01JMXBNJXGV1T5GT2M9XA83XNG', incidentIoGroupId: '01K5H8S53SY1KMS4GQMNMZXTR1', statusComponentId: '01JMXBNJXGV1T5GT2M9XA83XNG', statusComponentIds: ['01JMXBNJXGV1T5GT2M9XA83XNG', '01JMXBNJXGKKP51D4DEJ2HZJ8Q', '01JMXBNJXGGT5SR5DB9J7GYY48', '01JSYVYQSWMJ9QG35XHP08BHA7', '01K6TVGGGDCP0PPGCHXAG3AQX8', '01JQ7EKW990MSPSWVXC7VPV2ZJ', '01JMXBNJXG1S2D9V65P1ZZTD94', '01JMXBNJXG1YMQPPCPCQX3MPA2', '01JSG1XMJ9RVJJQ0E85NVSJ2AZ', '01KMKFAMWKQ81YWSE1Z18R6VHR', '01KX45G1SHQQ9DTAX9S4W7FV8G', '01KX45G1SH21AX5DT93D4HMF0P', '01M3Q6NERHVE2WPPAQRHBAC6XB', '01M3Q6NERHS4BG0HQ85VAR1SRH'], displayComponentIds: ['01JMXBNJXGV1T5GT2M9XA83XNG', '01K6TVGGGDCP0PPGCHXAG3AQX8', '01JSYVYQSWMJ9QG35XHP08BHA7', '01JMXBNJXGKKP51D4DEJ2HZJ8Q', '01JQ7EKW990MSPSWVXC7VPV2ZJ', '01JMXBNJXGGT5SR5DB9J7GYY48', '01JMXBNJXG1S2D9V65P1ZZTD94', '01JMXBNJXG1YMQPPCPCQX3MPA2', '01JSG1XMJ9RVJJQ0E85NVSJ2AZ', '01KMKFAMWKQ81YWSE1Z18R6VHR', '01KX45G1SHQQ9DTAX9S4W7FV8G', '01KX45G1SH21AX5DT93D4HMF0P', '01M3Q6NERHVE2WPPAQRHBAC6XB', '01M3Q6NERHS4BG0HQ85VAR1SRH'], rosterAuditExclude: ['01JNKS9D9S72PMP1938PVFFQN4'], referenceComponentIds: ['01JNKS9D9S72PMP1938PVFFQN4'] },
   // #619 — DeepSeek's consumer app (chat.deepseek.com, "DeepSeek App"). Same Flashduty feed as
   // DeepSeek API (#618), scoped to the Web Chat component — the api-vs-app split mirror of
   // OpenAI API↔ChatGPT. Feed-only (no apiUrl): when the scraper feed is fresh it supersedes +
@@ -576,18 +584,18 @@ export const SERVICES: ServiceConfig[] = [
   // stripped title within a 30-min window, which is the narrower rule #1165's objection actually
   // pointed at. The `incidentKeywords` filter above is why its merged title must keep a `Grok (`
   // marker; see the title note in `mergeSurfaceGroup`.
-  { id: 'grok', name: 'Grok', provider: 'SpaceXSI', category: 'app', statusUrl: 'https://status.x.ai', apiUrl: null, rssFeedUrl: 'https://status.x.ai/feed.xml', incidentKeywords: ['grok (', 'grok in x', '[grok build]', '[grok.com]'], addedAt: '2026-07-26' },
+  { id: 'grok', name: 'Grok', provider: 'SpaceXSI', category: 'app', statusUrl: 'https://status.x.ai', apiUrl: null, rssFeedUrl: 'https://status.x.ai/feed.xml', incidentKeywords: ['grok (', 'grok in x', '[grok build]', '[grok.com]', '[grok:'], addedAt: '2026-07-26' },
   // #1731 — Kimi consumer app (www.kimi.com), the api-vs-app split mirror of `kimi` (same page): the
   // page's `Kimi` group. Badge + uptime = worst-of the group's members; the six model components fold
   // under "Models". `incidentComponentsKeepUntagged`: an incident that names no component lands here
   // rather than on neither card.
   // rosterAuditExclude: Open API + Open Platform Portal (the `kimi` card) and the page's three group
-  // headers. The Kimi Code members are left to age into the audit — their add-or-decline is #1690.
-  { id: 'kimiapp', name: 'Kimi App', provider: 'Moonshot AI', category: 'app', statusUrl: 'https://status.moonshot.cn', apiUrl: 'https://status.moonshot.cn/api/v2/summary.json', statusComponentId: 'sttxgsd2bps7', statusComponentIds: KIMI_APP_COMPONENT_IDS, displayComponentIds: KIMI_APP_COMPONENT_IDS, componentGroups: { 'x0zsqgy57b75': 'Models', 'z2zfp65lvb2z': 'Models', 'lk7q3z0fcylp': 'Models', 'p1j9ttb7jwhp': 'Models', '8rkd3yj051gl': 'Models', 'wmn9wzv84k1v': 'Models' }, incidentComponents: KIMI_APP_COMPONENTS, incidentComponentsKeepUntagged: true, autoMonitorTitles: [/^agentic\s*模型错误报警$/i, /^搜索请求出现大量报错$/, /^kimi\s*fs服务异常$/i], autoMonitorCriticalHoldable: true, titleMap: KIMI_TITLE_MAP, rosterAuditExclude: ['8psr5dfdld0s', 'pjrph68g94yr', '01l1n50g13g6', '87jpctq5cp71', 'cyrtlddz0q8c'], addedAt: '2026-10-19' },
+  // headers. The Kimi Code members are `kimicode`'s (#1690); the page is audited once for both cards.
+  { id: 'kimiapp', name: 'Kimi App', provider: 'Moonshot AI', category: 'app', statusUrl: 'https://status.moonshot.cn', apiUrl: 'https://status.moonshot.cn/api/v2/summary.json', statusComponentId: 'sttxgsd2bps7', statusComponentIds: KIMI_APP_COMPONENT_IDS, displayComponentIds: KIMI_APP_COMPONENT_IDS, componentGroups: { 'x0zsqgy57b75': 'Models', 'z2zfp65lvb2z': 'Models', 'lk7q3z0fcylp': 'Models', 'p1j9ttb7jwhp': 'Models', '8rkd3yj051gl': 'Models', 'wmn9wzv84k1v': 'Models' }, incidentComponents: KIMI_APP_COMPONENTS, incidentComponentsKeepUntagged: true, autoMonitorTitles: [/^agentic\s*模型错误报警$/i, /^搜索请求出现大量报错$/, /^kimi\s*fs服务异常$/i, /^api\s*服务可用性低$/i], autoMonitorCriticalHoldable: true, titleMap: KIMI_TITLE_MAP, rosterAuditExclude: ['8psr5dfdld0s', 'pjrph68g94yr', '01l1n50g13g6', '87jpctq5cp71', 'cyrtlddz0q8c'], addedAt: '2026-10-19' },
   // #1837 — Grok Bot (x.ai/bot), a component on Cursor's status page (`status.cursor.com` → 301 → status.x.ai).
   // Same page as `cursor`, which scopes Grok Bot-only incidents off its card (#1814). No uptime source and no
   // probe, so `scoreConfidence` is `low`: the Score is withheld and the card stays out of the ranking.
-  { id: 'grokbot', name: 'Grok Bot', provider: 'SpaceXSI', category: 'app', statusUrl: 'https://status.cursor.com', apiUrl: 'https://status.cursor.com/api/v2/summary.json', statusComponentId: 'sm5wkcnqkvr9', incidentComponents: ['Grok Bot'], addedAt: '2026-10-28' },
+  { id: 'grokbot', name: 'Grok Bot', provider: 'SpaceXSI', category: 'app', statusUrl: 'https://status.cursor.com', apiUrl: 'https://status.cursor.com/api/v2/summary.json', statusComponentId: 'sm5wkcnqkvr9', incidentComponents: ['Grok Bot'], addedAt: '2026-10-28', sharesXaiEvents: true },
   // Coding Agents
   // claudecode intentionally tracks only the Claude Code component for the badge.
   // Adding Claude API as a multi-component dependency would conflict with the
@@ -618,7 +626,7 @@ export const SERVICES: ServiceConfig[] = [
   //   settings) are Reference; Grok Bot is another product, so its incidents are scoped off this card.
   // #1916 — Third-party models is Counted by the same criterion.
   // #1998 — uptime30d is null by decision (#1814), so the "uptime has stopped publishing" alert is skipped.
-  { id: 'cursor', name: 'Cursor', provider: 'Anysphere', category: 'agent', statusUrl: 'https://status.cursor.com', apiUrl: 'https://status.cursor.com/api/v2/summary.json', statusComponent: 'IDE', statusComponentId: 'rflc60xp5jp2', statusComponentIds: ['rflc60xp5jp2', 'mwv1g9sc7kdh', 'k0trcq273dr6', 'vsny1qv7v86c', 'cursor-ios', '2x2chyqwmkzl', 'xwjpvdf81qh9', 'third-party-models'], scopeIncidentsToComponent: true, rosterAuditExclude: ['sm5wkcnqkvr9', 'jh0714rgjgt4', 'enterprise-dashboard'], referenceComponentIds: ['jh0714rgjgt4', 'enterprise-dashboard'], uptimeKnownAbsent: true },
+  { id: 'cursor', name: 'Grok Build (Cursor)', provider: 'Anysphere', category: 'agent', statusUrl: 'https://status.cursor.com', apiUrl: 'https://status.cursor.com/api/v2/summary.json', statusComponent: 'IDE', statusComponentId: 'rflc60xp5jp2', statusComponentIds: ['rflc60xp5jp2', 'mwv1g9sc7kdh', 'k0trcq273dr6', 'vsny1qv7v86c', 'cursor-ios', '2x2chyqwmkzl', 'xwjpvdf81qh9', 'third-party-models'], scopeIncidentsToComponent: true, rosterAuditExclude: ['sm5wkcnqkvr9', 'jh0714rgjgt4', 'enterprise-dashboard'], referenceComponentIds: ['jh0714rgjgt4', 'enterprise-dashboard'], componentNamePrefix: 'Grok Build: ', uptimeKnownAbsent: true, sharesXaiEvents: true },
   // copilot badge reflects worst-of: Copilot + Copilot AI Model Providers (direct upstream) (#379).
   // #1518 — the other 10 components on this page are GitHub's own platform (Git/Webhooks/API Requests/
   // Issues/PRs/Actions/Packages/Pages/Codespaces/the www redirect notice), not Copilot's — the same
@@ -651,13 +659,22 @@ export const SERVICES: ServiceConfig[] = [
     // out of scope" the first time it ran (verified live 2026-09-27: all nine already clear 30 days).
     rosterAuditExclude: ['01KT3TKKVHP9JNBCP6D63MZC9Z', '01KT3TKKVHB8J2H181X7CXWG2N', '01KT3TKKVH6PHX9PRSVTKWW1J1', '01KT3TKKVHBXFS0ZY0JP5N8JJY', '01KX3EN5354CVBD36GANTX2BC4', '01KXKAD3T0PWTN9V9Y8KZX7PQ4', '01KXKAD3T062J5MV4MJS9AF5WW', '01KXFRGMR34YYVMFEWHW02SMK2', '01KXKAD3T0VVB85VS1E08F9ZEH'],
   },
+  // #1690 — Kimi Code: the "Kimi Code" group on status.moonshot.cn, the coding plan's own API (api.kimi.com/coding/v1), a
+  // separate product from the `kimi` API card and `kimiapp`. Badge + uptime = worst-of the group's members; the group's own timeline
+  // averages them, which dilutes one member's outage. A member the page adds ages into the roster audit shared with
+  // `kimiapp`. Incidents are scoped by the title prefix, which every incident tagged on the group carries.
+  { id: 'kimicode', name: 'Kimi Code', provider: 'Moonshot AI', category: 'agent', statusUrl: 'https://status.moonshot.cn', apiUrl: 'https://status.moonshot.cn/api/v2/summary.json', statusComponentId: KIMICODE_COMPONENT_IDS[0], statusComponentIds: KIMICODE_COMPONENT_IDS, incidentKeywords: ['kimi code'], autoMonitorTitles: [/^kimi\s*code\s+.+?\s+ttft\s*响应延迟(严重)?升高$/i, /^kimi\s*code\s+.+?\s+otps\s*响应生成速度(严重)?下降$/i, /^kimi\s*code\s+.+?\s+模型服务(出现错误|持续波动)$/i, /^kimi\s*code\s+.+?\s+请求处理严重异常$/i], titleMap: KIMI_TITLE_MAP, addedAt: '2026-11-20' },
+  // #2175 — Lovable and v0 are single-owner pages, so no incident is title-scoped. Every component is counted except
+  // Lovable's Credits and billing (#2226, a reference component per #1669). status.v0.dev redirects to v0-status.com.
+  { id: 'lovable', name: 'Lovable', provider: 'Lovable', category: 'builder', statusUrl: 'https://status.lovable.dev', apiUrl: 'https://status.lovable.dev/api/v2/summary.json', incidentIoBaseUrl: 'https://status.lovable.dev/incidents', incidentIoComponentId: LOVABLE_COMPONENT_IDS[0], statusComponentId: LOVABLE_COMPONENT_IDS[0], statusComponentIds: LOVABLE_COMPONENT_IDS, displayComponentIds: LOVABLE_COMPONENT_IDS, rosterAuditExclude: ['01MAJ40QYR9YF3Q9NV5K83YWAR'], referenceComponentIds: ['01MAJ40QYR9YF3Q9NV5K83YWAR'], addedAt: '2026-12-11' },
+  { id: 'v0', name: 'v0', provider: 'Vercel', category: 'builder', statusUrl: 'https://v0-status.com', apiUrl: 'https://v0-status.com/api/v2/summary.json', incidentIoBaseUrl: 'https://v0-status.com/incidents', incidentIoComponentId: '01J5EED92VTMVYNWYKYS9B1G1F', statusComponentId: '01J5EED92VTMVYNWYKYS9B1G1F', statusComponentIds: V0_COMPONENT_IDS, displayComponentIds: V0_COMPONENT_IDS, addedAt: '2026-12-11' },
+  { id: 'aistudio', name: 'AI Studio', provider: 'Google', category: 'builder', statusUrl: 'https://aistudio.google.com/status', apiUrl: null, aistudioStatus: true, aistudioOnly: true, addedAt: '2026-12-14' },
 ]
 
 /**
- * Merge aistudio incidents into the primary (vertex) list for gemini (#310).
- * Never throws: HTTP errors, invalid JSON, and parser exceptions all fall
- * back silently to the primary list and increment `parseErrors` so the
- * fetch-failure counter can degrade the service after repeated failures.
+ * Merge aistudio incidents into the primary list (#310).
+ * Never throws: HTTP errors, invalid JSON, and parser exceptions are returned as `failure` (#2179),
+ * with the primary list and any held incidents.
  * Response body is cancelled on every non-consumed path.
  */
 // #717 — how long a held aistudio incident may be carried over across failed fetches before it's
@@ -821,7 +838,7 @@ export function compareIncidentsOngoingFirst(a: Incident, b: Incident): number {
 
 export async function mergeAistudioIncidents(
   primary: Incident[],
-  // #717 — null when the aistudio fetch THREW upstream (caught → null). All three failure modes
+  // #717 — null when the aistudio fetch THREW upstream (caught → null). These three failure modes
   // (threw / non-OK / unparseable) funnel through the single `holdAndReturn` path so they share
   // one tested code path instead of a duplicated inline hold at the call site.
   aistudioRes: Response | null,
@@ -829,13 +846,14 @@ export async function mergeAistudioIncidents(
   // #717 — invoked ONLY on a failed aistudio read to recover the last-known active aistudio
   // incidents instead of silently returning vertex-only. Lazy so the happy path pays no KV read.
   getCarryOver?: () => Promise<Incident[]>,
-): Promise<{ incidents: Incident[]; merged: number; parseErrors: number; held: number; historyStart?: string }> {
+  scope: ParseAistudioOptions = AISTUDIO_GEMINI_SCOPE,
+): Promise<{ incidents: Incident[]; merged: number; parseErrors: number; held: number; historyStart?: string; failure?: StatusSourceReadFailure }> {
   const cancelBody = () => {
     aistudioRes?.body?.cancel().catch((e) =>
       console.warn(`[fetchService] ${serviceId} aistudio body cancel failed:`, e),
     )
   }
-  const holdAndReturn = async (parseErrors: number, reason: string) => {
+  const holdAndReturn = async (parseErrors: number, reason: string, failure: StatusSourceReadFailure) => {
     // Defense-in-depth: carry-over is resilience code — it must never throw into the primary fetch
     // path it exists to protect. getCarryOver already defends internally; this is a belt-and-braces
     // guard so a future change there can't take down an otherwise-successful service result.
@@ -848,38 +866,42 @@ export async function mergeAistudioIncidents(
     if (held.length > 0) {
       console.info(`[${serviceId}] aistudio read failed (${reason}) — held ${held.length} last-known incident(s)`)
     }
-    return { incidents: [...primary, ...held].sort(compareIncidentsOngoingFirst), merged: 0, parseErrors, held: held.length }
+    return { incidents: [...primary, ...held].sort(compareIncidentsOngoingFirst), merged: 0, parseErrors, held: held.length, failure }
   }
   if (!aistudioRes) {
-    return holdAndReturn(0, 'fetch threw')
+    return holdAndReturn(0, 'fetch threw', { source: 'aistudio', phase: 'transport' })
   }
   if (!aistudioRes.ok) {
     console.warn(`[fetchService] ${serviceId} aistudio HTTP ${aistudioRes.status}`)
     cancelBody()
-    return holdAndReturn(0, `HTTP ${aistudioRes.status}`)
+    return holdAndReturn(0, `HTTP ${aistudioRes.status}`, { source: 'aistudio', phase: 'http', httpStatus: aistudioRes.status })
   }
   try {
     const raw = await aistudioRes.json()
     // #1012 — Multimodal Live API (enum 2) is a Gemini API surface (bidirectional streaming),
     // distinct from the plain API component; widened from [API]-only so a pure Live API outage
     // (tagged [2,3], no 1) is no longer silently dropped. AI Studio (enum 3, the web IDE) stays
-    // excluded — it is not an API surface (see #1012 scope).
-    const extras = parseAistudioIncidents(raw, {
-      componentFilter: [AISTUDIO_COMPONENT.API, AISTUDIO_COMPONENT.MULTIMODAL_LIVE],
-    })
+    // out of Gemini's scope — it is not an API surface (see #1012 scope).
+    const extras = parseAistudioIncidents(raw, scope)
     // Cross-source audit trail (helps diagnose divergence / shape drift in tail logs)
     if (primary.length > 0 || extras.length > 0) {
       console.info(`[${serviceId}] merged vertex=${primary.length} aistudio=${extras.length}`)
     }
     const historyStart = aistudioHistoryStart(raw)
-    return { incidents: [...primary, ...extras].sort(compareIncidentsOngoingFirst), merged: extras.length, parseErrors: 0, held: 0, ...(historyStart ? { historyStart } : {}) }
+    return {
+      incidents: [...primary, ...extras].sort(compareIncidentsOngoingFirst),
+      merged: extras.length,
+      parseErrors: 0,
+      held: 0,
+      ...(historyStart ? { historyStart } : { failure: { source: 'aistudio', phase: 'shape' } as StatusSourceReadFailure }),
+    }
   } catch (err) {
     console.warn(
       `[fetchService] ${serviceId} aistudio parse failed:`,
       err instanceof Error ? err.message : err,
     )
     cancelBody()
-    return holdAndReturn(1, 'parse failed')
+    return holdAndReturn(1, 'parse failed', { source: 'aistudio', phase: 'decode' })
   }
 }
 
@@ -1014,6 +1036,11 @@ export function resolveSvcStatus(
   return comp ? normalizeStatus(comp.status) : overall
 }
 
+export function stripComponentPrefix<T extends { name: string }>(components: T[], prefix: string | undefined): T[] {
+  if (!prefix) return components
+  return components.map((c) => (c.name.startsWith(prefix) && c.name.length > prefix.length ? { ...c, name: c.name.slice(prefix.length) } : c))
+}
+
 /**
  * Resolve the curated per-component snapshot for the #604 breakdown — the *display*
  * counterpart to the worst-of: `resolveSvcStatus` collapses the `statusComponentIds`
@@ -1025,7 +1052,7 @@ export function resolveSvcStatus(
  *      `componentDenylist` names (case-insensitive) and the page's own group headers (#1525). For per-model statuspages where a
  *      hardcoded id list would go stale; the UI collapses the long list. Takes precedence.
  *   2. `displayComponentIds ?? statusComponentIds` (#606/#604) — an explicit curated allowlist
- *      (display-only, decoupled from the badge) or the multi-component badge ids reused.
+ *      (decoupled from the badge) or the multi-component badge ids reused.
  *
  * Self-gates to the display rule: returns the matched subset ONLY when **≥2** components
  * resolve, else `[]`. A single row is redundant with the badge, so the ≥2 gate lives
@@ -1322,12 +1349,41 @@ export function rosterAuditPages(services: ServiceConfig[] = SERVICES): RosterAu
  * #1518 — Atlassian services whose BADGE/uptime scope is a multi-id list (`statusComponentIds.length >
  * 1`), the roster-audit equivalent of `rosterAuditPages` for the incident.io branch. Excludes any
  * service that ALSO sets `incidentIoComponentId` via this function's own `!s.incidentIoComponentId`
- * filter — those go through the incident.io roster (`rosterAuditPages`) instead. Returns configs, not a
- * grouped page type: the cron's seen-key is per `statusUrl`, so two multi-id services sharing one page
- * would collide on it — pinned in this function's test.
+ * filter — those go through the incident.io roster (`rosterAuditPages`) instead. Returns configs;
+ * `atlassianRosterAuditPages` groups them by `statusUrl`, because the cron's seen-key is per page.
  */
 export function atlassianRosterAuditServices(services: ServiceConfig[] = SERVICES): ServiceConfig[] {
   return services.filter((s) => Array.isArray(s.statusComponentIds) && s.statusComponentIds.length > 1 && !s.incidentIoComponentId)
+}
+
+export interface AtlassianRosterAuditPage {
+  statusUrl: string
+  componentsUrl: string
+  serviceNames: string[]
+  scopeIds: string[]
+  exclude: string[]
+  fixedScope: boolean
+}
+
+/** #1690 — one audit per status page: the audited services that share a `statusUrl` are judged against the UNION of their
+ *  scopes and exclusions, so a component one card tracks is never reported as out of scope because its sibling does not. */
+export function atlassianRosterAuditPages(services: ServiceConfig[] = SERVICES): AtlassianRosterAuditPage[] {
+  const byPage = new Map<string, ServiceConfig[]>()
+  for (const s of atlassianRosterAuditServices(services)) byPage.set(s.statusUrl, [...(byPage.get(s.statusUrl) ?? []), s])
+  const pages: AtlassianRosterAuditPage[] = []
+  for (const [statusUrl, configs] of byPage) {
+    const componentsUrl = configs.map((c) => c.componentsUrl ?? c.apiUrl).find((u): u is string => !!u)
+    if (!componentsUrl) continue
+    pages.push({
+      statusUrl,
+      componentsUrl,
+      serviceNames: configs.map((c) => c.name),
+      scopeIds: [...new Set(configs.flatMap((c) => uptimeScopeOf(c)))],
+      exclude: [...new Set(configs.flatMap((c) => c.rosterAuditExclude ?? []))],
+      fixedScope: configs.every((c) => c.rosterAuditFixedScope === true),
+    })
+  }
+  return pages
 }
 
 /**
@@ -1463,6 +1519,9 @@ function recordableComponents(comps: unknown, apiUrl: string): PageComponent[] {
 /** #802 — minimum days of AIWatch coverage before a service is eligible for the Reliability Ranking. */
 export const MIN_COVERAGE_DAYS = 30
 
+export const hasSufficientCoverage = (s: { coverageDays?: number }): boolean =>
+  s.coverageDays == null || s.coverageDays >= MIN_COVERAGE_DAYS
+
 /** #1006 — the uptime window AIWatch presents and scores on, computed by us from the provider's own
  *  records. #1110 — this constant governs the Atlassian + incident.io branch ONLY (the two reads at the
  *  `parseUptimeData` / `computeIncidentIoUptime` call sites): `parseBetterStackUptime`, the Instatus
@@ -1502,6 +1561,16 @@ export function existedInMonth(addedAt: string | undefined, monthEndDate: string
   const date = addedAt.slice(0, 10)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return true // malformed → fail-open (keep, never silently drop a real service)
   return date <= monthEndDate
+}
+
+/** id → ISO date a service was removed from SERVICES. */
+export const SERVICE_REMOVED_AT: Record<string, string> = {
+  characterai: '2026-12-06', // #2127 — no readable official status source
+}
+
+/** Does the archive for `period` (`YYYY-MM`) leave a removed service out? From the removal month on. */
+export function removedByMonth(removedAt: string | undefined, period: string): boolean {
+  return removedAt != null && removedAt.slice(0, 7) <= period
 }
 
 /** #983 — does this incident's title match one of the provider's machine-emitted auto-monitor titles?
@@ -1554,7 +1623,7 @@ export function canIdBypass(config: ServiceConfig): boolean {
  *  source by `attachIncidentIoComponentIds` from the page HTML's `component_impacts`; absent ⇒ false ⇒
  *  the caller's pre-existing behaviour (fail-closed on a missing/shape-changed page). Gated on
  *  `canIdBypass`, so `config.statusComponentIds` is non-empty here. ONE
- *  primitive for every reader on the id axis (`feedback_shared_primitive_over_parallel_copies`): the
+ *  primitive for every incident.io-path reader on the id axis (`feedback_shared_primitive_over_parallel_copies`): the
  *  #1032 exclude-bypass, the #1038 keyword-augment, and the #1104 active-keep all ask this one question. */
 export function incidentTagsOwnBadge(inc: Incident, config: ServiceConfig): boolean {
   if (!canIdBypass(config) || !inc.componentIds?.length) return false
@@ -1640,7 +1709,7 @@ export function filterIncidents(incidents: Incident[], config: ServiceConfig): I
       if (incidentTagsOwnBadge(inc, config)) return true
       return false
     }
-    // aistudio incidents are component-filtered at the parser (components: [API])
+    // aistudio incidents are component-filtered at the parser
     // so the keyword filter — designed to disambiguate the shared gcloud Vertex
     // feed — doesn't apply and would drop legitimate Gemini events whose titles
     // don't mention "gemini" (e.g. "Batch API outage", "File API document
@@ -2016,6 +2085,19 @@ export function withoutReferenceOnlyWindows<W extends { componentNames: string[]
   return windows.filter((w) => !(w.componentNames.length > 0 && w.componentNames.every((n) => names.has(n))))
 }
 
+/** #2105 — file each advisory-titled incident's worst status on this badge group, from the Statuspage
+ *  update history and the incident.io page's `component_impacts`. Reads neither unless a title needs it. */
+function attachBadgeComponentStatus(incidents: Incident[], badgeIds: string[], data: StatuspageResponse, html: string | undefined): Incident[] {
+  if (badgeIds.length === 0 || !incidents.some((i) => isNonReliabilityAdvisory({ title: i.title }))) return incidents
+  const filed = [...statuspageFiledStatuses(data), ...(html ? incidentIoFiledStatuses(html) : [])]
+    .filter((f) => badgeIds.includes(f.componentId))
+  return incidents.map((inc) => {
+    if (!isNonReliabilityAdvisory({ title: inc.title })) return inc
+    const worst = worstBadgeComponentStatus(...filed.filter((f) => f.incidentId === inc.id).map((f) => f.status))
+    return worst ? { ...inc, badgeComponentStatus: worst } : inc
+  })
+}
+
 /** The component ids this service's badge is scoped to (#970 helper) — `statusComponentIds` when set,
  *  else the single `statusComponentId`, else none (a `statusComponent`-name-only service). */
 function badgeGroupIds(config: ServiceConfig): string[] {
@@ -2285,7 +2367,7 @@ export function mistralFeedResolvedIds(raw: string | null, nowMs: number): Set<s
   return new Set(normalizeRootlyIncidents(decoded.stored.feed).incidents.filter((i) => i.status === 'resolved').map((i) => i.id))
 }
 
-// #1381 — read the browser-rendered Rootly feed (pushed to KV by the mistral-feed Action) and
+// #1381 — read the browser-rendered Rootly feed (pushed to KV by mistral-reader) and
 // normalize it into a ServiceStatus.
 //
 // Mistral is feed-ONLY: there is no apiUrl mirror to fall back to, because the Cloudflare managed
@@ -2312,12 +2394,12 @@ async function readRootlyStatus(kv: KVNamespace, config: ServiceConfig, base: Se
   // The uptime chart is read in the SAME scrape as the incidents: each incident takes its impact from
   // the chart day that names it, because the incident titles carry no severity.
   const up = computeRootlyUptime(stored.feed.uptime ?? [], config.displayComponentIds, Date.parse(now))
-  // Filter BEFORE attributing. `incidentExclude` drops the page's non-API incidents,
+  // Filter BEFORE attributing. Scoping drops the page's non-API incidents,
   // and those components are outside `displayComponentIds`, so their chart days never enter
   // `up.days` — attributing them first counted every one of them as a lost read, permanently. The
   // published list is the filtered one either way, so this is also the only order in which the
   // counter describes the incidents we actually ship.
-  const ours = filterIncidents(norm.incidents, config)
+  const ours = scopeRootlyIncidents(norm.incidents, config.displayComponentIds, (untagged) => filterIncidents(untagged, config))
   const attributed = attachRootlyImpact(ours, up, rootlyWindowCutoffDay(Date.parse(now)))
   const todaySec = rootlyTodayWeightedOutageSec(up, Date.parse(now))
   // Whether the incident cap cost us days INSIDE the window — not whether it bit, which it does on
@@ -2337,13 +2419,13 @@ async function readRootlyStatus(kv: KVNamespace, config: ServiceConfig, base: Se
   // What IS reachable is the incident side, which no gate covers: the page publishes timestamps only
   // as English prose, so a format change degrades silently into "fewer incidents".
   if (norm.unparsedTimestamps > 0 || norm.droppedIncidents > 0 || norm.unknownStatuses > 0
-      || attributed.unattributed > 0
+      || norm.unresolvedImpactedNames > 0 || attributed.unattributed > 0
       || stored.feed.coverage.fetched < stored.feed.coverage.listed
       || truncated) {
     console.warn(
       `[fetchService] ${base.id} rootly read: unparsedTimestamps=${norm.unparsedTimestamps} ` +
       `droppedIncidents=${norm.droppedIncidents} unknownStatuses=${norm.unknownStatuses} ` +
-      `unattributedIncidents=${attributed.unattributed} ` +
+      `unresolvedImpactedNames=${norm.unresolvedImpactedNames} unattributedIncidents=${attributed.unattributed} ` +
       `incidents=${stored.feed.coverage.fetched}/${stored.feed.coverage.listed}` +
       (truncated ? ' — WINDOW TRUNCATED by the incident cap' : ''),
     )
@@ -2364,10 +2446,6 @@ async function readRootlyStatus(kv: KVNamespace, config: ServiceConfig, base: Se
     ...base,
     status,
     lastChecked: now,
-    // `filterIncidents` runs on this path as it does on every other branch — above, before
-    // attribution. Without it `incidentExclude` was inert here alone, so a page-wide "Le Chat
-    // Degraded" reached the API-surface card the component scope goes out of its way to keep clean.
-    //
     // No `status === 'unknown'` guard here, and #1233 is not being ignored: the read-time
     // `isStorableRootlyFeed` above refuses every feed `rootlyOverallStatus` could answer `unknown`
     // for, so the guard was unreachable.
@@ -2614,7 +2692,8 @@ export async function fetchService(config: ServiceConfig, prefetched: Prefetched
   const normalize = (list: Incident[]) => {
     const durationUnknown = markZeroLengthResolvedIncidentsUnknown(normalizeIncidentTimes(list))
     const tagged = tagAutoMonitorIncidents(durationUnknown, config)  // matches ORIGINAL (e.g. Chinese) titles
-    return applyTitleMap(tagged, config)                           // THEN rewrite to English
+    const mapped = applyTitleMap(tagged, config)                   // THEN rewrite to English
+    return config.sharesXaiEvents ? stampXaiCrossEventKeys(mapped) : mapped
   }
   const incidents = normalize(svc.incidents)
   if (svc.componentGateDropped) svc.componentGateDropped = normalize(svc.componentGateDropped)
@@ -2656,11 +2735,12 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
   // #1089 — set when the Instatus incident parse failed STRUCTURALLY (payload shape moved), as
   // opposed to a page that genuinely lists no incidents. Only the former may not derive a status.
   let instatusParseFailure: InstatusParseFailure | null = null
-  // #1234 — the same distinction for the generic path's two independent legs: the scrape (ONE fetch,
-  // whose URL is the RSS feed or gcloud's incidents.json) and BetterStack's index.json. Two legs,
-  // three reasons. Unlike the two above, these do NOT early-return — see the accounting block near
+  // #1234 — the same distinction for the generic path's independent legs: the scrape (ONE fetch,
+  // whose URL is the RSS feed or gcloud's incidents.json), BetterStack's index.json, and the AI Studio
+  // read of a service whose only source is the AI Studio feed. Unlike the two above, these do NOT early-return — see the accounting block near
   // the end of that path for why.
   let scrapeLegFailure: ScrapeLegParseFailure | null = null
+  let aistudioReadFailure: StatusSourceReadFailure | undefined
   let betterStackLegFailure: ScrapeLegParseFailure | null = null
   const base: ServiceStatus = {
     id: config.id,
@@ -2686,8 +2766,8 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
     // #618 — DeepSeek: prefer the browser-rendered Flashduty feed cached in KV by the scraper Action.
     // Fresh feed supersedes the frozen Atlassian mirror and clears incidentSourceStale; missing/
     // expired feed falls through to the apiUrl path below (which keeps the stale flag from base).
-    // #1381 — Mistral: the Rootly page is unreadable server-side, so the only source is the feed the
-    // Action pushes. Feed-only (no apiUrl mirror), so this branch resolves the absent case itself
+    // #1381 — Mistral: the Rootly page is unreadable server-side, so the only source is the pushed
+    // feed. Feed-only (no apiUrl mirror), so this branch resolves the absent case itself
     // rather than falling through to the challenged statusUrl below.
     if (config.rootlyFeed && kv) {
       const fed = await readRootlyStatus(kv, config, base, now)
@@ -2699,7 +2779,7 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
       await trackFetchFailure(trackingStore, kv, config.id, undefined, undefined, fed.failure)
       // `base` says `operational`, which for a feed-ONLY service would publish a green pill for a service we
       // have no reading of at all — so expiry against the 3h TTL is a realistic state to handle,
-      // rather than a corner (see `workflow-dispatch.ts` for how this feed is triggered).
+      // rather than a corner.
       // #1510 Slice 2 — before falling back to `unknown`, check whether the public API's cron-written
       // active-incident overlay has something in-scope to say.
       const { overlay, resolved } = await readMistralActiveOverlay(kv, config, base, now)
@@ -2986,10 +3066,12 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
       let incidents: Incident[] = []
       let feedDepthStart: string | undefined
       let feedDepthGap: FeedDepthGap | undefined
+      let feedRowsBeforeDepth: string[] = []
       const pageUrls = new Map<string, string>()
       if (rawIncData) {
         incidents = parseIncidents(rawIncData)
         feedDepthStart = cappedFeedDepthStart(rawIncData.incidents ?? [])
+        feedRowsBeforeDepth = feedRowIdsBeforeDepth(rawIncData.incidents ?? [], feedDepthStart)
         feedDepthGap = cappedFeedDepthGap(rawIncData.incidents ?? [], Date.now())
         // Build shortlink map: incidentId → detail page URL (used by enrichIncidentIoText)
         for (const inc of rawIncData.incidents ?? []) {
@@ -3059,6 +3141,7 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
       // other branches produced zero impossible records — but that is a measurement, not a guarantee,
       // and `buildHistoryRecord`'s own gate is what covers them for the store that cannot be re-derived.
       incidents = correctIncidentIoImpossibleTimes(incidents, uptimeHtml)
+      incidents = preferEarlierImpactStart(incidents, uptimeHtml)
       if (tagsNeedHtml) {
         // Must precede filterIncidents: a transform after the filter can't resurrect what it dropped (#940).
         const tagged = uptimeHtml
@@ -3067,7 +3150,7 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
         // Fail LOUD, not silent — and OUTSIDE the html guard, so the "no HTML at all" case (the one that
         // drops every incident) is the loudest, not the quietest. Covers both: HTML missing, and HTML
         // present but its shape changed upstream.
-        if (incidents.length > 0 && !tagged.some((i) => (i.componentNames ?? []).length > 0)) {
+        if (noIncidentTaggedInWindow(tagged, Date.now())) {
           console.warn(
             `[fetchService] ${config.id}: NO incident could be tagged from component_impacts ` +
             `(uptimeHtml ${uptimeHtml ? 'present — upstream shape change?' : 'MISSING'}) — ` +
@@ -3103,6 +3186,8 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
         }
         incidents = tagged
       }
+
+      incidents = attachBadgeComponentStatus(incidents, badgeGroupIds(config), rawIncData ?? summaryData, uptimeHtml)
 
       let filtered = filterIncidents(incidents, config)
 
@@ -3163,7 +3248,7 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
         filtered = includeUntaggedIncidents(filtered, incidents, config, breakdownComponents ?? [], summaryData.status?.indicator ?? 'none')
       }
       if (config.incidentIoBaseUrl) {
-        filtered = await enrichIncidentIoText(filtered, config.incidentIoBaseUrl, pageUrls, kv, tracker)
+        filtered = await enrichIncidentIoText(filtered, config.incidentIoBaseUrl, pageUrls, kv, tracker, !!config.incidentIoGlobalPage && !config.incidentIoProxy)
       }
 
       // Compute daily impact for calendar from uptimeData HTML (Statuspage services only).
@@ -3374,7 +3459,7 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
           await trackPartialResolve(kv, config.id, missing, Date.now(), viaSummary, 'badge')
         }
       }
-      // #606 — drift signal for the display-only breakdown list. Without this a renamed/removed
+      // #606 — drift signal for the breakdown list. Without this a renamed/removed
       // curated component would silently shrink the breakdown (or drop it under the ≥2 gate) with
       // no operator signal. Checks
       // breakdownComponents (the resolved source), so componentsUrl-backed ids aren't false-flagged.
@@ -3429,8 +3514,9 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
         ...(referenceComponents.length > 0 ? { referenceComponents } : {}),
         ...(liveIncidentsActiveOnly ? { liveIncidentsActiveOnly: true as const } : {}),
         ...(feedDepthStart ? { feedDepthStart } : {}),
+        ...(feedRowsBeforeDepth.length > 0 ? { feedRowsBeforeDepth } : {}),
         ...(feedDepthGap ? { feedDepthGap } : {}),
-        ...(components.length > 0 ? { components } : {}),
+        ...(components.length > 0 ? { components: stripComponentPrefix(components, config.componentNamePrefix) } : {}),
         ...(dailyImpact && Object.keys(dailyImpact).length > 0 ? { dailyImpact, dailyImpactComplete } : {}),
         ...(uptimeValue != null ? { uptime30d: uptimeValue, uptimeSource: uptimeSrc } : {}),
         ...(uptimeWindow != null ? { uptimeWindowDays: uptimeWindow } : {}),
@@ -3575,7 +3661,7 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
         // every other Azure service's entries first: during a broad Azure event — exactly when ours is
         // most likely to be affected — an ONGOING incident was pushed past the cap by newer sibling
         // entries and silently un-published itself mid-outage.
-        const ours = filterIncidents(parsed.incidents, config)
+        const ours = mergeSameIdIncidents(filterIncidents(parsed.incidents, config))
         // The cap is a DISPLAY bound. `deriveAwsStatus` reads the unsliced list, because the feed is
         // newest-first and nothing sorts unresolved entries up: deriving from the slice would
         // reintroduce the same silent un-publish, needing 20 newer incidents of our own instead of 20
@@ -3593,6 +3679,7 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
       const start = Date.now()
       const scrapeUrl = config.instatusUrl || config.rssFeedUrl || (config.gcloudProduct ? 'https://status.cloud.google.com/incidents.json' : null)
       let scrapeTransportError: unknown
+      let aistudioTransportError: unknown
       let betterStackTransportError: unknown
       const [res, scrapeRes, betterStackRes, aistudioRes] = await Promise.all([
         fetchTracked(config.statusUrl, undefined, undefined, tracker),
@@ -3612,8 +3699,8 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
               return null
             })
           : Promise.resolve(null),
-        // aistudio.google.com/status is a secondary source for the gemini service (#310).
-        // Failure is silent — never break the primary gcloud Vertex feed if Google
+        // aistudio.google.com/status is a secondary source for the gemini service (#310) and the only source of aistudio (#2179).
+        // For gemini failure is silent — never break the primary gcloud Vertex feed if Google
         // rotates the public API key or tightens referer enforcement.
         config.aistudioStatus
           ? fetchTracked(AISTUDIO_ENDPOINT, 5000, {
@@ -3621,6 +3708,7 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
               headers: AISTUDIO_HEADERS,
               body: AISTUDIO_BODY,
             }, tracker).catch((err) => {
+              aistudioTransportError = err
               console.warn(`[fetchService] ${config.id} aistudio fetch failed:`, err instanceof Error ? err.message : err)
               return null
             })
@@ -3629,6 +3717,7 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
       const latency = Date.now() - start
 
       let incidents: Incident[] = []
+      let feedXml = ''
       let incidentHistoryStart: string | undefined
       let instatusUptime: number | null = null // #627 — Instatus per-component official uptime%
       // #1017 — MUST stay assigned together with instatusUptime above (both read off the same
@@ -3734,6 +3823,7 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
             // only to keep the #940 call visually intact.
             ? mergeXaiGrokSurfaceIncidents(mergeXaiRegionalIncidents(parseXaiRssIncidents(rssText)))
             : parseRssIncidents(rssText)
+          feedXml = rssText
         } else if (config.gcloudProduct) {
           const data: GCloudIncident[] = await scrapeRes.json()
           const vertexIncidents = parseGCloudIncidents(data, config.gcloudProduct, config.gcloudProductId)
@@ -3786,10 +3876,16 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
         // per refresh). All three failure modes funnel through mergeAistudioIncidents; the KV read is
         // lazy (only on a failed read).
         const getCarryOver = () => readLastKnownAistudioIncidents(kv, config.id, Date.now())
-        const merge = await mergeAistudioIncidents(incidents, aistudioRes, config.id, getCarryOver)
+        const merge = await mergeAistudioIncidents(incidents, aistudioRes, config.id, getCarryOver, config.aistudioOnly ? AISTUDIO_SCOPE : undefined)
         incidents = merge.incidents
         incidentHistoryStart = merge.historyStart
         parseErrors += merge.parseErrors
+        if (config.aistudioOnly && merge.failure) {
+          scrapeLegFailure = 'aistudio-unreadable'
+          aistudioReadFailure = merge.failure.phase === 'transport'
+            ? { ...merge.failure, errorKind: statusSourceTransportErrorKind(aistudioTransportError) }
+            : merge.failure
+        }
       }
 
       // Better Stack uptime + status: parse /index.json for aggregate_state and availability
@@ -3832,6 +3928,10 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
           // Catches custom-titled maintenance events like "Authorization System Restart" (#503)
           // where the title contains no maintenance keyword (signal 1) and pubDate is not future (signal 2).
           const maintenanceIds = parseBetterStackMaintenanceIds(bsData)
+          const declaredOutages = parseBetterStackDeclaredOutages(bsData)
+          if (declaredOutages.size > 0) {
+            incidents = parseRssIncidents(feedXml, Date.now(), new Set(declaredOutages.keys()))
+          }
           betterStackMaintenances = parseBetterStackScheduledMaintenances(bsData)
           if (maintenanceIds.size > 0) {
             const before = incidents.length
@@ -3879,9 +3979,9 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
           // change exists to end.
           //
           // Claiming is keyed by (RESOURCE, page-local day). A monitor-style title names its
-          // resource ("eu.api.helicone.ai — down") and claims only that one; a HAND-WRITTEN title
+          // resource ("eu.api.helicone.ai — down") and claims that one; a HAND-WRITTEN title
           // (modal, huggingface) names none, so it claims the whole day rather than risk duplicating
-          // a declared incident.
+          // a declared incident. Either also claims the resources its report affects (#2228).
           //
           // The day is the PAGE-LOCAL one, because that is the bucket `status_history` is cut on. An
           // earlier version keyed on the UTC date and padded ±1 day to absorb the mismatch — which
@@ -3922,12 +4022,13 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
             // Step in half-days so every local day the incident touches is covered without needing
             // calendar arithmetic, and clamp the walk so a malformed far-future date cannot spin.
             const end = Math.min(Math.max(to, from), from + 366 * 86_400_000)
+            const claimants = new Set([named, ...(declaredOutages.get(inc.id) ?? [])])
             for (let at = from; at < end; at += 43_200_000) {
-              claimedDays.add(`${named}\u0000${zonedDayOf(at, pageTz)}`)
+              for (const c of claimants) claimedDays.add(`${c}\u0000${zonedDayOf(at, pageTz)}`)
             }
             // The loop stops short of `end`, so claim its day explicitly rather than stepping PAST
             // it — an extra half-day of slack silently claims the following day too.
-            claimedDays.add(`${named}\u0000${zonedDayOf(end, pageTz)}`)
+            for (const c of claimants) claimedDays.add(`${c}\u0000${zonedDayOf(end, pageTz)}`)
           }
           // Every item falling through is the schema-drift signature, not the hand-written-incident one.
           if (unmatchedTitles > 0 && unmatchedTitles === incidents.length && bsResourceNames.length > 0) {
@@ -3984,7 +4085,7 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
               // it, which does sort, showed a newer one.
               //
               // ONGOING FIRST, then newest. Sorting by `startedAt` alone is not what those two prefix
-              // consumers need: a feed item's claim walk credits only the ONE resource its title names,
+              // consumers need: a feed item's claim walk credits only the resources it names or affects,
               // so other resources' buckets on later days survive beside a live incident and outrank it
               // by start time. The is-down header would then read "Last incident: <yesterday's bucket>"
               // directly under a "Yes — down" answer, while the incident LIST on the same page — which
@@ -3999,7 +4100,7 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
           }
         } catch (err) {
           console.warn(`[fetchService] ${config.id} BetterStack parse failed:`, err instanceof Error ? err.message : err)
-          parseErrors++
+          betterStackLegFailure = 'betterstack-unreadable'
         }
       }
 
@@ -4056,7 +4157,7 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
         }
       }
 
-      // #1234 — ONE accounting site for this path's two legs. The scrape and `index.json` are
+      // #1234 — ONE accounting site for this path's legs. The scrape and `index.json` are
       // independent fetches, so both can fail in a cycle, and the coalesce picks which reason is
       // ATTRIBUTED. Ordered scrape-first because the scrape is the incident source — the thing whose
       // absence makes an empty list read as health. The losing reason is not booked separately: two
@@ -4064,12 +4165,12 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
       // climb the ramp at a different rate than a one-leg service for the same outage.
       const legFailure = scrapeLegFailure ?? betterStackLegFailure
       const sourceReadFailure: StatusSourceReadFailure | undefined = legFailure === scrapeLegFailure && scrapeLegFailure
-        ? scrapeRes
+        ? aistudioReadFailure ?? (scrapeRes
           ? { source: config.rssFeedUrl ? 'rss' : 'gcloud', phase: 'http', httpStatus: scrapeRes.status }
-          : { source: config.rssFeedUrl ? 'rss' : 'gcloud', phase: 'transport', errorKind: statusSourceTransportErrorKind(scrapeTransportError) }
+          : { source: config.rssFeedUrl ? 'rss' : 'gcloud', phase: 'transport', errorKind: statusSourceTransportErrorKind(scrapeTransportError) })
         : legFailure === betterStackLegFailure && betterStackLegFailure
           ? betterStackRes
-            ? { source: 'betterstack', phase: 'http', httpStatus: betterStackRes.status }
+            ? { source: 'betterstack', phase: betterStackRes.ok ? 'decode' : 'http', httpStatus: betterStackRes.status }
             : { source: 'betterstack', phase: 'transport', errorKind: statusSourceTransportErrorKind(betterStackTransportError) }
           : undefined
       let legShouldDegrade = false
@@ -4112,7 +4213,7 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
       // (`cacheWrite` unconditionally re-caches gemini every cycle regardless of aistudio's own outcome,
       // so "was gemini ever cached" proves nothing here) — out of this issue's scope; tracked as a
       // follow-up rather than layering another heuristic.
-      const aistudioComponents = config.aistudioStatus
+      const aistudioComponents = config.aistudioStatus && !config.aistudioOnly
         ? synthesizeAistudioComponents(filtered)
         : []
 
@@ -4349,7 +4450,7 @@ export async function recordProbeSuppression(kv: KVNamespace, svcId: string, dat
  *     "Advisory", no fallback), so the Discord alert, the Slack/RSS feed, and the #486 user webhooks (which
  *     all inherit the alert object) no longer frame a quota notice as a red "🔴 New Incident" outage;
  *     and the outage-promotion tooling skips it via the shared `isNonOutageAlert` predicate — the #778
- *     operator phone push included, since #1184. That reframing is title-keyed
+ *     operator phone push included, since #1184. That reframing is keyed on `isNonReliabilityAdvisory`
  *     in alerts.ts (not this null impact), so a mis-parsed null-impact REAL incident keeps the outage alert.
  *     Flap/hold (`isFlapNotice`) is unchanged (both `minor` and `null` fall through to the title-shape test,
  *     which a usage-limit title does not match).
@@ -4359,7 +4460,7 @@ export async function recordProbeSuppression(kv: KVNamespace, svcId: string, dat
  * fault is never hidden (the false-positive that would HIDE an outage is the dangerous direction).
  */
 export function downclassifyAdvisoryIncidents(services: ServiceStatus[]): ServiceStatus[] {
-  const isAdvisory = (i: Incident) => i.impact != null && isNonReliabilityAdvisory(i.title ?? '')
+  const isAdvisory = (i: Incident) => i.impact != null && isNonReliabilityAdvisory(i)
   const downclassify = (list: Incident[]) => list.map((i) => (isAdvisory(i) ? { ...i, impact: null } : i))
   return services.map((svc) => {
     const beyond = svc.incidentsBeyondFeed
@@ -4504,6 +4605,7 @@ export function carriedIncidentTags(entry: MonthlyIncidentEntry): Partial<Incide
     ...(entry.zeroLengthRecord ? { zeroLengthRecord: true } : {}),
     ...(entry.crossEventKey ? { crossEventKey: entry.crossEventKey } : {}),
     ...(entry.keptAfterComponentRecovery ? { keptAfterComponentRecovery: true as const } : {}),
+    ...(entry.badgeComponentStatus ? { badgeComponentStatus: entry.badgeComponentStatus } : {}),
   }
 }
 
@@ -4539,11 +4641,24 @@ export function mergeRetainedIncidentHistory(live: Incident[], retained: Monthly
 export const STATUSPAGE_INCIDENTS_MIN_CAP = 25
 
 /** #1614 — how far back a capped `incidents.json` reaches, page-wide (before any per-service filter).
- *  undefined when the list is below the cap, so nothing past it is missing. */
-export function cappedFeedDepthStart(rows: ReadonlyArray<{ created_at?: string }>): string | undefined {
+ *  undefined when the list is below the cap, so nothing past it is missing.
+ *  #1618 — the oldest `updated_at` when the rows are in `updated_at` order and out of `created_at`
+ *  order; otherwise the oldest `created_at`. */
+export function cappedFeedDepthStart(rows: ReadonlyArray<{ created_at?: string; updated_at?: string }>): string | undefined {
   if (rows.length < STATUSPAGE_INCIDENTS_MIN_CAP) return undefined
-  const times = rows.map((r) => Date.parse(r.created_at ?? '')).filter((t) => Number.isFinite(t))
-  return times.length > 0 ? new Date(Math.min(...times)).toISOString() : undefined
+  const created = rows.map((r) => Date.parse(r.created_at ?? ''))
+  const updated = rows.map((r) => Date.parse(r.updated_at ?? ''))
+  const times = created.filter((t) => Number.isFinite(t))
+  if (times.length === 0) return undefined
+  const updatedOrdered = updated.every((t, i) => Number.isFinite(created[i]) && (i === 0 || t <= updated[i - 1]))
+    && created.some((t, i) => i > 0 && t > created[i - 1])
+  return new Date(updatedOrdered ? Math.min(...updated) : Math.min(...times)).toISOString()
+}
+
+/** #1618 — rows still in the feed that were created before its depth. */
+export function feedRowIdsBeforeDepth(rows: ReadonlyArray<{ id?: string; created_at?: string }>, feedDepthStart: string | undefined): string[] {
+  const depthMs = Date.parse(feedDepthStart ?? '')
+  return rows.filter((r) => typeof r.id === 'string' && Date.parse(r.created_at ?? '') < depthMs).map((r) => r.id as string)
 }
 
 const FEED_DEPTH_GAP_WINDOW_MS = 30 * 86_400_000
@@ -4591,15 +4706,15 @@ export async function recordFeedDepthGaps(kv: KVNamespace, services: ReadonlyArr
 
 /** #1614 — AIWatch's own resolved records older than the capped feed reaches, inside the 30-day window.
  *  Within the span the feed covers, the live array stays the authority. */
-export function incidentsBeyondFeedDepth(feedDepthStart: string | undefined, live: Incident[], recorded: MonthlyIncidentEntry[], cutoffISO: string): Incident[] {
+export function incidentsBeyondFeedDepth(feedDepthStart: string | undefined, live: Incident[], recorded: MonthlyIncidentEntry[], cutoffISO: string, feedRowIds: readonly string[] = []): Incident[] {
   if (!feedDepthStart) return []
   const depthMs = Date.parse(feedDepthStart)
   const cutoffMs = Date.parse(cutoffISO)
-  const liveIds = new Set(live.map((i) => i.id))
+  const liveIds = new Set([...live.map((i) => i.id), ...feedRowIds])
   const byId = new Map<string, Incident>()
   for (const entry of normalizeIncidentTimes(recorded)) {
     const startMs = Date.parse(entry.startedAt)
-    if (entry.resolvedAt == null || !(startMs >= cutoffMs && startMs < depthMs)) continue
+    if (entry.resolvedAt == null || !(Date.parse(entry.resolvedAt) >= cutoffMs && startMs < depthMs)) continue
     if (liveIds.has(entry.id)) continue
     byId.set(entry.id, recordedEntryToIncident(entry))
   }
@@ -4614,22 +4729,26 @@ function parseRetainedJson<T>(raw: string | null, key: string): T | null {
   }
 }
 
-/** The previous month's permanent archive and accumulator + the current month's accumulator — AIWatch's
- *  own incident record across the trailing 30 days. The previous accumulator (60d TTL) covers the hours
+/** The permanent archives of the two previous months, the previous month's accumulator and the current
+ *  month's accumulator — AIWatch's own incident record across the trailing 30 days, plus the month before
+ *  it (#2194 — a record sits in its start month). The previous accumulator (60d TTL) covers the hours
  *  after a rollover before that month's archive is built. */
-async function readRecordedIncidents(kv: KVNamespace, now: Date): Promise<{ previous: MonthlyArchive | null; previousAcc: MonthlyIncidents | null; current: MonthlyIncidents | null }> {
+async function readRecordedIncidents(kv: KVNamespace, now: Date): Promise<{ earlier: MonthlyArchive | null; previous: MonthlyArchive | null; previousAcc: MonthlyIncidents | null; current: MonthlyIncidents | null }> {
   const currentMonth = now.toISOString().slice(0, 7)
   const previousMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)).toISOString().slice(0, 7)
+  const earlierMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 2, 1)).toISOString().slice(0, 7)
   const read = (key: string) => kv.get(key).catch((err) => {
     console.warn(`[fetchAllServices] retained incident history read failed for ${key}:`, err instanceof Error ? err.message : err)
     return null
   })
-  const [previousRaw, previousAccRaw, currentRaw] = await Promise.all([
+  const [earlierRaw, previousRaw, previousAccRaw, currentRaw] = await Promise.all([
+    read(`archive:monthly:${earlierMonth}`),
     read(`archive:monthly:${previousMonth}`),
     read(`incidents:monthly:${previousMonth}`),
     read(`incidents:monthly:${currentMonth}`),
   ])
   return {
+    earlier: parseRetainedJson<MonthlyArchive>(earlierRaw, `archive:monthly:${earlierMonth}`),
     previous: parseRetainedJson<MonthlyArchive>(previousRaw, `archive:monthly:${previousMonth}`),
     previousAcc: parseRetainedJson<MonthlyIncidents>(previousAccRaw, `incidents:monthly:${previousMonth}`),
     current: parseRetainedJson<MonthlyIncidents>(currentRaw, `incidents:monthly:${currentMonth}`),
@@ -4638,6 +4757,7 @@ async function readRecordedIncidents(kv: KVNamespace, now: Date): Promise<{ prev
 
 function recordedFor(record: Awaited<ReturnType<typeof readRecordedIncidents>>, id: string): MonthlyIncidentEntry[] {
   return [
+    ...(record.earlier?.services[id]?.incidentList ?? []),
     ...(record.previous?.services[id]?.incidentList ?? []),
     ...(record.previousAcc?.services[id]?.incidents ?? []),
     ...(record.current?.services[id]?.incidents ?? []),
@@ -4683,7 +4803,7 @@ export async function attachRecordedIncidentHistory(services: ServiceStatus[], k
       service.incidents = mergeRetainedIncidentHistory(service.incidents, recorded, cutoffISO)
       continue
     }
-    const beyond = incidentsBeyondFeedDepth(service.feedDepthStart, service.incidents, recorded, cutoffISO)
+    const beyond = incidentsBeyondFeedDepth(service.feedDepthStart, service.incidents, recorded, cutoffISO, service.feedRowsBeforeDepth)
     if (beyond.length > 0) service.incidentsBeyondFeed = beyond
   }
 }

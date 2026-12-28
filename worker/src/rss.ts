@@ -14,7 +14,7 @@ import { formatRecoveryDisplay } from './ai-analysis'
 import { recoveryBaselineText, type RecoveryBaseline } from './recovery-baseline-text'
 import { appendStatusHint, appendUtm, isNonReliabilityAdvisory, isResolvedWithoutEnd, formatDuration, severityEmoji, impactLabel } from './utils'
 import { durationMinOf, predictedVsActualText, resolvedAtOf, scoringBaselineHours } from './incident-history'
-import { withdrawalHold, liveIncidentIds, republishedIncidentIds, type WithdrawnIncident } from './withdrawn'
+import { withdrawalHold, pagePresence, republishedIncidentIds, type WithdrawnIncident } from './withdrawn'
 import { pageIncidents } from './incident-presence'
 
 const SITE = 'https://ai-watch.dev'
@@ -176,11 +176,13 @@ const FEED_DIV = '<p>┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈</p>'
 export const IS_DOWN_SLUG_OVERRIDE: Record<string, string> = {
   claudeai: 'claude-ai',
   claudecode: 'claude-code',
-  characterai: 'character-ai',
   copilot: 'github-copilot',
   langsmith: 'langchain',
   deepseekapp: 'deepseek-app',
   kimiapp: 'kimi-app', // #1731
+  kimicode: 'kimi-code', // #1690
+  aistudio: 'ai-studio', // #2179
+  kilogateway: 'kilo-gateway', // #2197
   grokbot: 'grok-bot', // #1837
   bfl: 'flux', // #756
   fishaudio: 'fish-audio', // #1549
@@ -362,8 +364,7 @@ function buildIncidentServiceMap(services: ServiceStatus[], withdrawn?: Withdraw
 type ItemKind = 'active' | 'resolved' | 'withdrawn'
 
 // Resolution timestamp (explicit resolvedAt → last 'resolved' timeline entry → last entry → start)
-// is shared with the Discord Incident-Resolved embed via incident-history's resolvedAtOf (#846), so
-// both surfaces derive the same actual recovery time.
+// is shared with the Discord Incident-Resolved embed via incident-history's resolvedAtOf (#846).
 
 // Fallback lines for an active item when the service is impaired (#467), names only.
 function fallbackLine(svc: ServiceStatus, inc: Incident, services: ServiceStatus[]): string | undefined {
@@ -530,7 +531,7 @@ function itemXml(
   const lead = mergedAlertName([service.name, ...coAffected], [service.provider || service.name, ...coAffectedEntries.map((e) => e.provider)])
   // The Discord alert's title shapes (alerts.ts). #1106 — "Withdrawn" never "Resolved": the event word
   // is the whole point of the item.
-  const isAdvisory = isNonReliabilityAdvisory(inc.title)
+  const isAdvisory = isNonReliabilityAdvisory(inc)
   const event = isWithdrawn ? (opts.republished ? 'Incident Entry Changed' : 'Incident Withdrawn')
     : isResolved ? (isAdvisory ? 'Advisory cleared' : `Incident Resolved${inc.duration ? ` (${inc.duration})` : ''}`)
     : isAdvisory ? 'Advisory' : 'New Incident'
@@ -564,14 +565,19 @@ function itemXml(
  * Rare and arguably informative ("still active on claude.ai"); the alternative — an incident-scoped guid
  * — would re-post the entire feed on deploy (every guid changes), which is worse churn. Left as-is.
  */
-export function dedupeSharedIncidents<T extends { incident: { id: string }; kind: ItemKind }>(entries: T[]): T[] {
-  const seen = new Set<string>()
+export function dedupeSharedIncidents<T extends { incident: { id: string; title?: string; badgeComponentStatus?: Incident['badgeComponentStatus'] }; kind: ItemKind }>(entries: T[]): T[] {
+  const at = new Map<string, number>()
   const out: T[] = []
   for (const e of entries) {
     const key = `${e.incident.id}:${e.kind}`
-    if (seen.has(key)) continue
-    seen.add(key)
-    out.push(e)
+    const i = at.get(key)
+    if (i === undefined) {
+      at.set(key, out.length)
+      out.push(e)
+    } else if (isNonReliabilityAdvisory(out[i].incident) && !isNonReliabilityAdvisory(e.incident)) {
+      // #2105 — the primary keeps its place (and guid); the verdict follows the copy that is an outage.
+      out[i] = { ...out[i], incident: e.incident }
+    }
   }
   return out
 }
@@ -700,8 +706,8 @@ export function buildFeedWithMeta(
   // mass-deleting announced incidents could push every running outage out of the feed — the same
   // starvation the Discord half avoids by ordering withdrawals last. A retraction is never more
   // urgent than a live outage; the surplus stays in the roster and lands on a later poll.
-  const liveIds = liveIncidentIds(services)
-  const republishedIds = republishedIncidentIds(withdrawn ?? [], liveIds)
+  const presence = pagePresence(services)
+  const republishedIds = republishedIncidentIds(withdrawn ?? [], presence.ids)
   let withdrawalItems = 0
   for (const w of withdrawn ?? []) {
     const svc = sources.find((s) => s.id === w.svcId)
@@ -712,7 +718,7 @@ export function buildFeedWithMeta(
     // source we could not read). Silent here on purpose, unlike the cron: this runs once per POLL
     // per subscriber, so a line would be unbounded in traffic while conveying one bit of state —
     // the cron logs the same hold every 5 minutes, which is where an operator would look.
-    if (withdrawalHold(w.incId, svc, liveIds)) continue
+    if (withdrawalHold(w.incId, svc, presence)) continue
     if (withdrawalItems >= MAX_WITHDRAWAL_ITEMS) continue
     withdrawalItems++
     items.push({

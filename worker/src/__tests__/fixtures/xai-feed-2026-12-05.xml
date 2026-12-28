@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>SpaceXAI System Status</title>
+    <link>https://status.x.ai</link>
+    <atom:link href="https://status.x.ai/feed.xml" rel="self" type="application/rss+xml" />
+    <description>Incident history for xAI services.</description>
+    <item>
+      <title>[Grok API: Chat] API model outage</title>
+      <link>https://status.x.ai/api-chat/ps_28040341f6ffcd7c</link>
+      <guid isPermaLink="false">ps_28040341f6ffcd7c</guid>
+      <description><![CDATA[<h3>Status: RESOLVED</h3><p>Severity: outage</p><p>Resolved: Fri, 04 Dec 2026 23:13:48 GMT</p><hr /><h4>Updates:</h4><div><p><strong>Fri, 04 Dec 2026 23:13:48 GMT</strong></p><h3>Resolved</h3><p>This incident has been resolved.</p></div><div><p><strong>Fri, 04 Dec 2026 22:57:58 GMT</strong></p><h3>Monitoring</h3><p>A fix has been implemented and we are monitoring for service restoration.</p></div><div><p><strong>Fri, 04 Dec 2026 22:45:07 GMT</strong></p><h3>Investigating</h3><p>Most services are recovering and error rates are dropping. We're continuing to work toward full recovery and will share another update soon.</p></div><div><p><strong>Fri, 04 Dec 2026 22:26:10 GMT</strong></p><h3>Investigating</h3><p>We are seeing signs of recovery and are continuing to work on a full fix. We will share another update soon.</p></div><div><p><strong>Fri, 04 Dec 2026 21:59:09 GMT</strong></p><h3>Investigating</h3><p>Errors with Grok models</p></div><div><p><strong>Fri, 04 Dec 2026 21:52:22 GMT</strong></p><h3>Investigating</h3><p>We are investigating a service degradation affecting our first party models.</p></div>]]></description>
+      <pubDate>Fri, 04 Dec 2026 21:52:22 GMT</pubDate>
+      <category>outage</category>
+      <category>resolved</category>
+    </item>
+<item>
+      <title>[Grok API: Chat (Global, api.x.ai)] API model outage</title>
+      <link>https://status.x.ai/api-global/ps_28040341f6ffcd7c</link>
+      <guid isPermaLink="false">ps_28040341f6ffcd7c</guid>
+      <description><![CDATA[<h3>Status: RESOLVED</h3><p>Severity: outage</p><p>Resolved: Fri, 04 Dec 2026 23:13:48 GMT</p><hr /><h4>Updates:</h4><div><p><strong>Fri, 04 Dec 2026 23:13:48 GMT</strong></p><h3>Resolved</h3><p>This incident has been resolved.</p></div><div><p><strong>Fri, 04 Dec 2026 22:57:58 GMT</strong></p><h3>Monitoring</h3><p>A fix has been implemented and we are monitoring for service restoration.</p></div><div><p><strong>Fri, 04 Dec 2026 22:45:07 GMT</strong></p><h3>Investigating</h3><p>Most services are recovering and error rates are dropping. We're continuing to work toward full recovery and will share another update soon.</p></div><div><p><strong>Fri, 04 Dec 2026 22:26:10 GMT</strong></p><h3>Investigating</h3><p>We are seeing signs of recovery and are continuing to work on a full fix. We will share another update soon.</p></div><div><p><strong>Fri, 04 Dec 2026 21:59:09 GMT</strong></p><h3>Investigating</h3><p>Errors with Grok models</p></div><div><p><strong>Fri, 04 Dec 2026 21:52:22 GMT</strong></p><h3>Investigating</h3><p>We are investigating a service degradation affecting our first party models.</p></div>]]></description>
+      <pubDate>Fri, 04 Dec 2026 21:52:22 GMT</pubDate>
+      <category>outage</category>
+      <category>resolved</category>
+    </item>
+<item>
+      <title>[Grok API: Imagine] API model outage</title>
+      <link>https://status.x.ai/api-imagine/ps_28040341f6ffcd7c</link>
+      <guid isPermaLink="false">ps_28040341f6ffcd7c</guid>
+      <description><![CDATA[<h3>Status: RESOLVED</h3><p>Severity: outage</p><p>Resolved: Fri, 04 Dec 2026 23:13:48 GMT</p><hr /><h4>Updates:</h4><div><p><strong>Fri, 04 Dec 2026 23:13:48 GMT</strong></p><h3>Resolved</h3><p>This incident has been resolved.</p></div><div><p><strong>Fri, 04 Dec 2026 22:57:58 GMT</strong></p><h3>Monitoring</h3><p>A fix has been implemented and we are monitoring for service restoration.</p></div><div><p><strong>Fri, 04 Dec 2026 22:45:07 GMT</strong></p><h3>Investigating</h3><p>Most services are recovering and error rates are dropping. We're continuing to work toward full recovery and will share another update soon.</p></div><div><p><strong>Fri, 04 Dec 2026 22:26:10 GMT</strong></p><h3>Investigating</h3><p>We are seeing signs of recovery and are continuing to work on a full fix. We will share another update soon.</p></div><div><p><strong>Fri, 04 Dec 2026 21:59:09 GMT</strong></p><h3>Investigating</h3><p>Errors with Grok models</p></div><div><p><strong>Fri, 04 Dec 2026 21:52:22 GMT</strong></p><h3>Investigating</h3><p>We are investigating a service degradation affecting our first party models.</p></div>]]></description>
+      <pubDate>Fri, 04 Dec 2026 21:52:22 GMT</pubDate>
+      <category>outage</category>
+      <category>resolved</category>
+    </item>
+<item>
+      <title>[Grok API: Chat (US, us.api.x.ai)] API model outage</title>
+      <link>https://status.x.ai/api-us/ps_28040341f6ffcd7c</link>
+      <guid isPermaLink="false">ps_28040341f6ffcd7c</guid>
+      <description><![CDATA[<h3>Status: RESOLVED</h3><p>Severity: outage</p><p>Resolved: Fri, 04 Dec 2026 23:13:48 GMT</p><hr /><h4>Updates:</h4><div><p><strong>Fri, 04 Dec 2026 23:13:48 GMT</strong></p><h3>Resolved</h3><p>This incident has been resolved.</p></div><div><p><strong>Fri, 04 Dec 2026 22:57:58 GMT</strong></p><h3>Monitoring</h3><p>A fix has been implemented and we are monitoring for service restoration.</p></div><div><p><strong>Fri, 04 Dec 2026 22:45:07 GMT</strong></p><h3>Investigating</h3><p>Most services are recovering and error rates are dropping. We're continuing to work toward full recovery and will share another update soon.</p></div><div><p><strong>Fri, 04 Dec 2026 22:26:10 GMT</strong></p><h3>Investigating</h3><p>We are seeing signs of recovery and are continuing to work on a full fix. We will share another update soon.</p></div><div><p><strong>Fri, 04 Dec 2026 21:59:09 GMT</strong></p><h3>Investigating</h3><p>Errors with Grok models</p></div><div><p><strong>Fri, 04 Dec 2026 21:52:22 GMT</strong></p><h3>Investigating</h3><p>We are investigating a service degradation affecting our first party models.</p></div>]]></description>
+      <pubDate>Fri, 04 Dec 2026 21:52:22 GMT</pubDate>
+      <category>outage</category>
+      <category>resolved</category>
+    </item>
+<item>
+      <title>[Grok Bot] API model outage</title>
+      <link>https://status.x.ai/grok-bot/ps_28040341f6ffcd7c</link>
+      <guid isPermaLink="false">ps_28040341f6ffcd7c</guid>
+      <description><![CDATA[<h3>Status: RESOLVED</h3><p>Severity: outage</p><p>Resolved: Fri, 04 Dec 2026 23:13:48 GMT</p><hr /><h4>Updates:</h4><div><p><strong>Fri, 04 Dec 2026 23:13:48 GMT</strong></p><h3>Resolved</h3><p>This incident has been resolved.</p></div><div><p><strong>Fri, 04 Dec 2026 22:57:58 GMT</strong></p><h3>Monitoring</h3><p>A fix has been implemented and we are monitoring for service restoration.</p></div><div><p><strong>Fri, 04 Dec 2026 22:45:07 GMT</strong></p><h3>Investigating</h3><p>Most services are recovering and error rates are dropping. We're continuing to work toward full recovery and will share another update soon.</p></div><div><p><strong>Fri, 04 Dec 2026 22:26:10 GMT</strong></p><h3>Investigating</h3><p>We are seeing signs of recovery and are continuing to work on a full fix. We will share another update soon.</p></div><div><p><strong>Fri, 04 Dec 2026 21:59:09 GMT</strong></p><h3>Investigating</h3><p>Errors with Grok models</p></div><div><p><strong>Fri, 04 Dec 2026 21:52:22 GMT</strong></p><h3>Investigating</h3><p>We are investigating a service degradation affecting our first party models.</p></div>]]></description>
+      <pubDate>Fri, 04 Dec 2026 21:52:22 GMT</pubDate>
+      <category>outage</category>
+      <category>resolved</category>
+    </item>
+<item>
+      <title>[Grok: grok.com] API model outage</title>
+      <link>https://status.x.ai/grok-com/ps_28040341f6ffcd7c</link>
+      <guid isPermaLink="false">ps_28040341f6ffcd7c</guid>
+      <description><![CDATA[<h3>Status: RESOLVED</h3><p>Severity: outage</p><p>Resolved: Fri, 04 Dec 2026 23:13:48 GMT</p><hr /><h4>Updates:</h4><div><p><strong>Fri, 04 Dec 2026 23:13:48 GMT</strong></p><h3>Resolved</h3><p>This incident has been resolved.</p></div><div><p><strong>Fri, 04 Dec 2026 22:57:58 GMT</strong></p><h3>Monitoring</h3><p>A fix has been implemented and we are monitoring for service restoration.</p></div><div><p><strong>Fri, 04 Dec 2026 22:45:07 GMT</strong></p><h3>Investigating</h3><p>Most services are recovering and error rates are dropping. We're continuing to work toward full recovery and will share another update soon.</p></div><div><p><strong>Fri, 04 Dec 2026 22:26:10 GMT</strong></p><h3>Investigating</h3><p>We are seeing signs of recovery and are continuing to work on a full fix. We will share another update soon.</p></div><div><p><strong>Fri, 04 Dec 2026 21:59:09 GMT</strong></p><h3>Investigating</h3><p>Errors with Grok models</p></div><div><p><strong>Fri, 04 Dec 2026 21:52:22 GMT</strong></p><h3>Investigating</h3><p>We are investigating a service degradation affecting our first party models.</p></div>]]></description>
+      <pubDate>Fri, 04 Dec 2026 21:52:22 GMT</pubDate>
+      <category>outage</category>
+      <category>resolved</category>
+    </item>
+<item>
+      <title>[Grok API: Chat (Global, api.x.ai)] API Document Search Outage</title>
+      <link>https://status.x.ai/api-global/ps_665a368941fa8b5a</link>
+      <guid isPermaLink="false">ps_665a368941fa8b5a</guid>
+      <description><![CDATA[<h3>Status: RESOLVED</h3><p>Severity: disruption</p><p>Resolved: Fri, 27 Nov 2026 18:21:22 GMT</p><hr /><h4>Updates:</h4><div><p><strong>Fri, 27 Nov 2026 18:21:22 GMT</strong></p><h3>Resolved</h3><p>This incident has been resolved.</p></div><div><p><strong>Fri, 27 Nov 2026 17:19:00 GMT</strong></p><h3>Monitoring</h3><p>A fix has been implemented and we are monitoring for service restoration.</p></div><div><p><strong>Fri, 27 Nov 2026 16:31:07 GMT</strong></p><h3>Investigating</h3><p>Working closely with our providers for this service.
+Aiming to resolve within the hour.</p></div><div><p><strong>Fri, 27 Nov 2026 05:47:13 GMT</strong></p><h3>Investigating</h3><p>Document search (files search and collections search) on the API is currently unavailable due to an upstream provider outage. Service is expected to be restored around 14:00 UTC today. Other API functionality is not affected, and we'll share an update as soon as recovery begins.</p></div><div><p><strong>Fri, 27 Nov 2026 04:26:05 GMT</strong></p><h3>Investigating</h3><p>API document search (/v1/documents/search) is currently down and returning errors. We are actively investigating and will share an update as soon as we have more information.</p></div>]]></description>
+      <pubDate>Fri, 27 Nov 2026 04:26:05 GMT</pubDate>
+      <category>disruption</category>
+      <category>resolved</category>
+    </item>
+<item>
+      <title>[Grok: grok.com] Usage data slow or unavailable for some users.</title>
+      <link>https://status.x.ai/grok-com/ps_bf5495b2ac4634a8</link>
+      <guid isPermaLink="false">ps_bf5495b2ac4634a8</guid>
+      <description><![CDATA[<h3>Status: RESOLVED</h3><p>Severity: disruption</p><p>Resolved: Tue, 10 Nov 2026 19:35:48 GMT</p><hr /><h4>Updates:</h4><div><p><strong>Tue, 10 Nov 2026 19:35:48 GMT</strong></p><h3>Resolved</h3><p>This issue has been resolved, and usage data on the dashboard and usage APIs is loading normally again.</p></div><div><p><strong>Tue, 10 Nov 2026 18:32:45 GMT</strong></p><h3>Investigating</h3><p>We are investigating an issue where usage data on the dashboard and the usage APIs may be slow or show no usage for some users.</p></div>]]></description>
+      <pubDate>Tue, 10 Nov 2026 18:32:45 GMT</pubDate>
+      <category>disruption</category>
+      <category>resolved</category>
+    </item>
+<item>
+      <title>[Grok: Android] Grok Degradation</title>
+      <link>https://status.x.ai/android-app/ps_d1d05831fabe8abf</link>
+      <guid isPermaLink="false">ps_d1d05831fabe8abf</guid>
+      <description><![CDATA[<h3>Status: RESOLVED</h3><p>Severity: disruption</p><p>Resolved: Fri, 30 Oct 2026 02:48:38 GMT</p><hr /><h4>Updates:</h4><div><p><strong>Fri, 30 Oct 2026 02:48:38 GMT</strong></p><h3>Resolved</h3><p>This incident has been resolved. Grok.com, Grok Imagine, Grok Voice, Grok (iOS), and Grok (Android) have returned to normal performance.</p></div><div><p><strong>Fri, 30 Oct 2026 02:29:13 GMT</strong></p><h3>Investigating</h3><p>We have seen recovery on most services. Projects and Imagine remain degraded for some users.</p></div><div><p><strong>Fri, 30 Oct 2026 02:03:12 GMT</strong></p><h3>Investigating</h3><p>We are investigating degradation to Grok.com, Grok Imagine, Grok Voice, Grok (iOS), and Grok (Android), affecting some users.</p></div><div><p><strong>Fri, 30 Oct 2026 01:52:05 GMT</strong></p><h3>Investigating</h3><p>We are investigating degradation to Grok.com and Grok Imagine, affecting some users.</p></div><div><p><strong>Fri, 30 Oct 2026 01:45:19 GMT</strong></p><h3>Investigating</h3><p>We are investigating degradation to Grok, affecting some users.</p></div>]]></description>
+      <pubDate>Fri, 30 Oct 2026 01:45:19 GMT</pubDate>
+      <category>disruption</category>
+      <category>resolved</category>
+    </item>
+<item>
+      <title>[Grok: grok.com] Grok Degradation</title>
+      <link>https://status.x.ai/grok-com/ps_d1d05831fabe8abf</link>
+      <guid isPermaLink="false">ps_d1d05831fabe8abf</guid>
+      <description><![CDATA[<h3>Status: RESOLVED</h3><p>Severity: disruption</p><p>Resolved: Fri, 30 Oct 2026 02:48:38 GMT</p><hr /><h4>Updates:</h4><div><p><strong>Fri, 30 Oct 2026 02:48:38 GMT</strong></p><h3>Resolved</h3><p>This incident has been resolved. Grok.com, Grok Imagine, Grok Voice, Grok (iOS), and Grok (Android) have returned to normal performance.</p></div><div><p><strong>Fri, 30 Oct 2026 02:29:13 GMT</strong></p><h3>Investigating</h3><p>We have seen recovery on most services. Projects and Imagine remain degraded for some users.</p></div><div><p><strong>Fri, 30 Oct 2026 02:03:12 GMT</strong></p><h3>Investigating</h3><p>We are investigating degradation to Grok.com, Grok Imagine, Grok Voice, Grok (iOS), and Grok (Android), affecting some users.</p></div><div><p><strong>Fri, 30 Oct 2026 01:52:05 GMT</strong></p><h3>Investigating</h3><p>We are investigating degradation to Grok.com and Grok Imagine, affecting some users.</p></div><div><p><strong>Fri, 30 Oct 2026 01:45:19 GMT</strong></p><h3>Investigating</h3><p>We are investigating degradation to Grok, affecting some users.</p></div>]]></description>
+      <pubDate>Fri, 30 Oct 2026 01:45:19 GMT</pubDate>
+      <category>disruption</category>
+      <category>resolved</category>
+    </item>
+<item>
+      <title>[Grok: Imagine] Grok Degradation</title>
+      <link>https://status.x.ai/imagine/ps_d1d05831fabe8abf</link>
+      <guid isPermaLink="false">ps_d1d05831fabe8abf</guid>
+      <description><![CDATA[<h3>Status: RESOLVED</h3><p>Severity: disruption</p><p>Resolved: Fri, 30 Oct 2026 02:48:38 GMT</p><hr /><h4>Updates:</h4><div><p><strong>Fri, 30 Oct 2026 02:48:38 GMT</strong></p><h3>Resolved</h3><p>This incident has been resolved. Grok.com, Grok Imagine, Grok Voice, Grok (iOS), and Grok (Android) have returned to normal performance.</p></div><div><p><strong>Fri, 30 Oct 2026 02:29:13 GMT</strong></p><h3>Investigating</h3><p>We have seen recovery on most services. Projects and Imagine remain degraded for some users.</p></div><div><p><strong>Fri, 30 Oct 2026 02:03:12 GMT</strong></p><h3>Investigating</h3><p>We are investigating degradation to Grok.com, Grok Imagine, Grok Voice, Grok (iOS), and Grok (Android), affecting some users.</p></div><div><p><strong>Fri, 30 Oct 2026 01:52:05 GMT</strong></p><h3>Investigating</h3><p>We are investigating degradation to Grok.com and Grok Imagine, affecting some users.</p></div><div><p><strong>Fri, 30 Oct 2026 01:45:19 GMT</strong></p><h3>Investigating</h3><p>We are investigating degradation to Grok, affecting some users.</p></div>]]></description>
+      <pubDate>Fri, 30 Oct 2026 01:45:19 GMT</pubDate>
+      <category>disruption</category>
+      <category>resolved</category>
+    </item>
+<item>
+      <title>[Grok: iOS] Grok Degradation</title>
+      <link>https://status.x.ai/ios-app/ps_d1d05831fabe8abf</link>
+      <guid isPermaLink="false">ps_d1d05831fabe8abf</guid>
+      <description><![CDATA[<h3>Status: RESOLVED</h3><p>Severity: disruption</p><p>Resolved: Fri, 30 Oct 2026 02:48:38 GMT</p><hr /><h4>Updates:</h4><div><p><strong>Fri, 30 Oct 2026 02:48:38 GMT</strong></p><h3>Resolved</h3><p>This incident has been resolved. Grok.com, Grok Imagine, Grok Voice, Grok (iOS), and Grok (Android) have returned to normal performance.</p></div><div><p><strong>Fri, 30 Oct 2026 02:29:13 GMT</strong></p><h3>Investigating</h3><p>We have seen recovery on most services. Projects and Imagine remain degraded for some users.</p></div><div><p><strong>Fri, 30 Oct 2026 02:03:12 GMT</strong></p><h3>Investigating</h3><p>We are investigating degradation to Grok.com, Grok Imagine, Grok Voice, Grok (iOS), and Grok (Android), affecting some users.</p></div><div><p><strong>Fri, 30 Oct 2026 01:52:05 GMT</strong></p><h3>Investigating</h3><p>We are investigating degradation to Grok.com and Grok Imagine, affecting some users.</p></div><div><p><strong>Fri, 30 Oct 2026 01:45:19 GMT</strong></p><h3>Investigating</h3><p>We are investigating degradation to Grok, affecting some users.</p></div>]]></description>
+      <pubDate>Fri, 30 Oct 2026 01:45:19 GMT</pubDate>
+      <category>disruption</category>
+      <category>resolved</category>
+    </item>
+<item>
+      <title>[Grok: Voice] Grok Degradation</title>
+      <link>https://status.x.ai/voice/ps_d1d05831fabe8abf</link>
+      <guid isPermaLink="false">ps_d1d05831fabe8abf</guid>
+      <description><![CDATA[<h3>Status: RESOLVED</h3><p>Severity: disruption</p><p>Resolved: Fri, 30 Oct 2026 02:48:38 GMT</p><hr /><h4>Updates:</h4><div><p><strong>Fri, 30 Oct 2026 02:48:38 GMT</strong></p><h3>Resolved</h3><p>This incident has been resolved. Grok.com, Grok Imagine, Grok Voice, Grok (iOS), and Grok (Android) have returned to normal performance.</p></div><div><p><strong>Fri, 30 Oct 2026 02:29:13 GMT</strong></p><h3>Investigating</h3><p>We have seen recovery on most services. Projects and Imagine remain degraded for some users.</p></div><div><p><strong>Fri, 30 Oct 2026 02:03:12 GMT</strong></p><h3>Investigating</h3><p>We are investigating degradation to Grok.com, Grok Imagine, Grok Voice, Grok (iOS), and Grok (Android), affecting some users.</p></div><div><p><strong>Fri, 30 Oct 2026 01:52:05 GMT</strong></p><h3>Investigating</h3><p>We are investigating degradation to Grok.com and Grok Imagine, affecting some users.</p></div><div><p><strong>Fri, 30 Oct 2026 01:45:19 GMT</strong></p><h3>Investigating</h3><p>We are investigating degradation to Grok, affecting some users.</p></div>]]></description>
+      <pubDate>Fri, 30 Oct 2026 01:45:19 GMT</pubDate>
+      <category>disruption</category>
+      <category>resolved</category>
+    </item>
+<item>
+      <title>[Grok API: Chat (Global, api.x.ai)] Outages across API, Grok.com, and Grok Build</title>
+      <link>https://status.x.ai/api-global/INC578e0bc8</link>
+      <guid isPermaLink="false">INC578e0bc8</guid>
+      <description><![CDATA[<h3>Status: RESOLVED</h3><p>Severity: outage</p><p>Resolved: Tue, 22 Sep 2026 01:28:30 GMT</p><hr /><h4>Updates:</h4><div><p><strong>Tue, 22 Sep 2026 01:28:43 GMT</strong></p><h3>Resolved</h3><p>This incident has been resolved. All services are operating normally.</p></div><div><p><strong>Tue, 22 Sep 2026 01:20:08 GMT</strong></p><h3>Investigating</h3><p>Traffic has almost fully recovered, seeing slight hiccups</p></div><div><p><strong>Tue, 22 Sep 2026 01:03:07 GMT</strong></p><h3>Investigating</h3><p>We are investigating a datacenter issue</p></div>]]></description>
+      <pubDate>Tue, 22 Sep 2026 01:02:42 GMT</pubDate>
+      <category>outage</category>
+      <category>resolved</category>
+    </item>
+<item>
+      <title>[Grok API: Chat (US, us.api.x.ai)] Outages across API, Grok.com, and Grok Build</title>
+      <link>https://status.x.ai/api-us/INC578e0bc8</link>
+      <guid isPermaLink="false">INC578e0bc8</guid>
+      <description><![CDATA[<h3>Status: RESOLVED</h3><p>Severity: outage</p><p>Resolved: Tue, 22 Sep 2026 01:28:30 GMT</p><hr /><h4>Updates:</h4><div><p><strong>Tue, 22 Sep 2026 01:28:43 GMT</strong></p><h3>Resolved</h3><p>This incident has been resolved. All services are operating normally.</p></div><div><p><strong>Tue, 22 Sep 2026 01:20:08 GMT</strong></p><h3>Investigating</h3><p>Traffic has almost fully recovered, seeing slight hiccups</p></div><div><p><strong>Tue, 22 Sep 2026 01:03:07 GMT</strong></p><h3>Investigating</h3><p>We are investigating a datacenter issue</p></div>]]></description>
+      <pubDate>Tue, 22 Sep 2026 01:02:42 GMT</pubDate>
+      <category>outage</category>
+      <category>resolved</category>
+    </item>
+<item>
+      <title>[Grok (Build)] Outages across API, Grok.com, and Grok Build</title>
+      <link>https://status.x.ai/grok-build/INC578e0bc8</link>
+      <guid isPermaLink="false">INC578e0bc8</guid>
+      <description><![CDATA[<h3>Status: RESOLVED</h3><p>Severity: outage</p><p>Resolved: Tue, 22 Sep 2026 01:28:30 GMT</p><hr /><h4>Updates:</h4><div><p><strong>Tue, 22 Sep 2026 01:28:43 GMT</strong></p><h3>Resolved</h3><p>This incident has been resolved. All services are operating normally.</p></div><div><p><strong>Tue, 22 Sep 2026 01:20:08 GMT</strong></p><h3>Investigating</h3><p>Traffic has almost fully recovered, seeing slight hiccups</p></div><div><p><strong>Tue, 22 Sep 2026 01:03:07 GMT</strong></p><h3>Investigating</h3><p>We are investigating a datacenter issue</p></div>]]></description>
+      <pubDate>Tue, 22 Sep 2026 01:02:42 GMT</pubDate>
+      <category>outage</category>
+      <category>resolved</category>
+    </item>
+<item>
+      <title>[Grok: grok.com] Outages across API, Grok.com, and Grok Build</title>
+      <link>https://status.x.ai/grok-com/INC578e0bc8</link>
+      <guid isPermaLink="false">INC578e0bc8</guid>
+      <description><![CDATA[<h3>Status: RESOLVED</h3><p>Severity: outage</p><p>Resolved: Tue, 22 Sep 2026 01:28:30 GMT</p><hr /><h4>Updates:</h4><div><p><strong>Tue, 22 Sep 2026 01:28:43 GMT</strong></p><h3>Resolved</h3><p>This incident has been resolved. All services are operating normally.</p></div><div><p><strong>Tue, 22 Sep 2026 01:20:08 GMT</strong></p><h3>Investigating</h3><p>Traffic has almost fully recovered, seeing slight hiccups</p></div><div><p><strong>Tue, 22 Sep 2026 01:03:07 GMT</strong></p><h3>Investigating</h3><p>We are investigating a datacenter issue</p></div>]]></description>
+      <pubDate>Tue, 22 Sep 2026 01:02:42 GMT</pubDate>
+      <category>outage</category>
+      <category>resolved</category>
+    </item>
+<item>
+      <title>[Grok API: Voice] Enterprise Voice Degraded</title>
+      <link>https://status.x.ai/api-voice/INC698e276c</link>
+      <guid isPermaLink="false">INC698e276c</guid>
+      <description><![CDATA[<h3>Status: RESOLVED</h3><p>Severity: disruption</p><p>Resolved: Thu, 10 Sep 2026 07:15:52 GMT</p><hr /><h4>Updates:</h4><div><p><strong>Thu, 10 Sep 2026 07:15:52 GMT</strong></p><h3>Resolved</h3><p>The incident has been fully resolved. All services are now operating normally.</p></div><div><p><strong>Thu, 10 Sep 2026 07:10:41 GMT</strong></p><h3>Investigating</h3><p>We have identified the root cause and deployed a fix. Services are gradually recovering and we are monitoring stability.</p></div><div><p><strong>Thu, 10 Sep 2026 07:03:52 GMT</strong></p><h3>Investigating</h3><p>We are investigating an issue with Enterprise Voice that is affecting some users.</p></div>]]></description>
+      <pubDate>Thu, 10 Sep 2026 07:03:52 GMT</pubDate>
+      <category>disruption</category>
+      <category>resolved</category>
+    </item>
+<item>
+      <title>[Grok: Voice] Enterprise Voice Degraded</title>
+      <link>https://status.x.ai/voice/INC698e276c</link>
+      <guid isPermaLink="false">INC698e276c</guid>
+      <description><![CDATA[<h3>Status: RESOLVED</h3><p>Severity: disruption</p><p>Resolved: Thu, 10 Sep 2026 07:15:52 GMT</p><hr /><h4>Updates:</h4><div><p><strong>Thu, 10 Sep 2026 07:15:52 GMT</strong></p><h3>Resolved</h3><p>The incident has been fully resolved. All services are now operating normally.</p></div><div><p><strong>Thu, 10 Sep 2026 07:10:41 GMT</strong></p><h3>Investigating</h3><p>We have identified the root cause and deployed a fix. Services are gradually recovering and we are monitoring stability.</p></div><div><p><strong>Thu, 10 Sep 2026 07:03:52 GMT</strong></p><h3>Investigating</h3><p>We are investigating an issue with Enterprise Voice that is affecting some users.</p></div>]]></description>
+      <pubDate>Thu, 10 Sep 2026 07:03:52 GMT</pubDate>
+      <category>disruption</category>
+      <category>resolved</category>
+    </item>
+<item>
+      <title>[Grok Build: Cloud Agents] Elevated errors affecting chat and agent requests</title>
+      <link>https://status.x.ai/cloud-agents/ps_502521fc26eb22b9</link>
+      <guid isPermaLink="false">ps_502521fc26eb22b9</guid>
+      <description><![CDATA[<h3>Status: RESOLVED</h3><p>Severity: outage</p><p>Resolved: Fri, 27 Nov 2026 16:30:54 GMT</p><hr /><h4>Updates:</h4><div><p><strong>Fri, 27 Nov 2026 16:30:54 GMT</strong></p><h3>Resolved</h3><p>This incident has been resolved. Error rates affecting chat and agent requests have returned to normal operation.</p></div><div><p><strong>Fri, 27 Nov 2026 16:25:23 GMT</strong></p><h3>Monitoring</h3><p>We have implemented a fix and are seeing recovery across chat and agent requests. We are closely monitoring the service to ensure full stability.</p></div><div><p><strong>Fri, 27 Nov 2026 15:57:55 GMT</strong></p><h3>Investigating</h3><p>We are investigating a service degradation causing elevated error rates affecting chat and agent requests across all models. Some users may experience failed or slow responses.</p></div>]]></description>
+      <pubDate>Fri, 27 Nov 2026 15:57:55 GMT</pubDate>
+      <category>outage</category>
+      <category>resolved</category>
+    </item>
+  </channel>
+</rss>

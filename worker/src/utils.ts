@@ -1,9 +1,13 @@
 // Shared utility functions for AIWatch Worker
 
-import type { Incident, PlacementSource, ServiceConfig, ServiceStatus } from './types'
+import type { BadgeComponentStatus, Incident, PlacementSource, ServiceConfig, ServiceStatus } from './types'
 import { isUnreadableStatus } from './status-verdict'
 
 const IMPACT_RANK: Record<string, number> = { critical: 3, major: 2, minor: 1 }
+
+export function worseImpact(a: Incident['impact'], b: Incident['impact']): Incident['impact'] {
+  return (IMPACT_RANK[b ?? ''] ?? 0) > (IMPACT_RANK[a ?? ''] ?? 0) ? b : a
+}
 
 /** Worst impact among a service's UNRESOLVED incidents, or null if none. */
 export function worstUnresolvedImpact(
@@ -90,11 +94,16 @@ export function isEntryWithoutEnd(e: { finalStatus: string; resolvedAt: string |
   return isResolvedWithoutEnd({ status: e.finalStatus, resolvedAt: e.resolvedAt, duration: e.durationMin > 0 ? String(e.durationMin) : null })
 }
 
-function isZeroLengthResolvedInterval(startedAt: string | undefined, resolvedAt: string | null | undefined): boolean {
-  if (!startedAt || !resolvedAt) return false
-  const start = Date.parse(startedAt)
-  const end = Date.parse(resolvedAt)
-  return start === end
+/** #2219 — the widest span of a record posted already resolved. */
+const POSTED_RESOLVED_MAX_SPAN_MS = 1000
+
+export function isZeroLengthResolvedInterval(inc: { startedAt?: string; resolvedAt?: string | null; timeline?: { stage: string }[] }): boolean {
+  if (!inc.startedAt || !inc.resolvedAt) return false
+  const start = Date.parse(inc.startedAt)
+  const end = Date.parse(inc.resolvedAt)
+  if (start === end) return true
+  return inc.timeline?.[0]?.stage === 'resolved'
+    && end > start && end - start < POSTED_RESOLVED_MAX_SPAN_MS
 }
 
 /**
@@ -107,7 +116,7 @@ function isZeroLengthResolvedInterval(startedAt: string | undefined, resolvedAt:
 export function markZeroLengthResolvedIncidentsUnknown(incidents: Incident[]): Incident[] {
   let changed = false
   const marked = incidents.map((inc) => {
-    if (inc.status !== 'resolved' || inc.startUnknown || !isZeroLengthResolvedInterval(inc.startedAt, inc.resolvedAt)) return inc
+    if (inc.status !== 'resolved' || inc.startUnknown || !isZeroLengthResolvedInterval(inc)) return inc
     changed = true
     return { ...inc, startUnknown: true, zeroLengthRecord: true, duration: null }
   })
@@ -290,7 +299,7 @@ export interface ServiceTrackingState {
 }
 export type TrackingStateBlob = Record<string, ServiceTrackingState>
 
-export const STATUS_SOURCE_READ_FAILURE_SOURCES = ['aws-health', 'datadog-config', 'instatus-scrape', 'rss', 'gcloud', 'betterstack', 'rootly-feed'] as const
+export const STATUS_SOURCE_READ_FAILURE_SOURCES = ['aws-health', 'datadog-config', 'instatus-scrape', 'rss', 'gcloud', 'betterstack', 'rootly-feed', 'aistudio'] as const
 const STATUS_SOURCE_READ_FAILURE_PHASES = ['transport', 'http', 'decode', 'shape', 'absent'] as const
 type StatusSourceReadFailureSource = typeof STATUS_SOURCE_READ_FAILURE_SOURCES[number]
 
@@ -637,7 +646,8 @@ function formatSourceReadFailure(failure: StatusSourceReadFailure): string {
     rss: 'RSS feed',
     gcloud: 'Google Cloud incidents.json',
     betterstack: 'Better Stack index.json',
-    'rootly-feed': 'Rootly scrape feed (KV, pushed by its GitHub Action)',
+    'rootly-feed': 'Rootly scrape feed (KV, pushed by the mistral-reader Worker)',
+    aistudio: 'AI Studio status feed (aistudio.google.com/status)',
   }[failure.source]
   if (failure.phase === 'absent') return `${source} absent`
   if (failure.phase === 'transport') return `${source} transport ${failure.errorKind ?? 'unknown'}`
@@ -1305,8 +1315,27 @@ export const NON_RELIABILITY_RE =
   /export control|compliance|regulatory|revoke|revoked|revoking|suspend(?:ed|ing|s)?|deprecat|end[ -]of[ -]life|retir(?:e|ed|ing|ement)|sunset|discontinu|scheduled (?:maintenance|change)|usage limit|quota|deplet|billing|invoice/i
 export const OUTAGE_SIGNAL_RE =
   /error rate|elevated error|errors?|5xx|disruption|outage|partial outage|degraded|unable to|throttl|increased latency|timeouts?|failure|not responding|impair/i
-export function isNonReliabilityAdvisory(text: string): boolean {
-  return !!text && NON_RELIABILITY_RE.test(text) && !OUTAGE_SIGNAL_RE.test(text)
+// #2105 — the provider's filed component status overrides the title: `partial_outage` or worse always,
+// `degraded_performance` only when the title says a quota was exceeded. No status → title only.
+const QUOTA_EXCEEDED_RE = /quota exceeded/i
+export function isNonReliabilityAdvisory(inc: { title?: string; badgeComponentStatus?: BadgeComponentStatus }): boolean {
+  const { title, badgeComponentStatus: filed } = inc
+  if (!title || !NON_RELIABILITY_RE.test(title) || OUTAGE_SIGNAL_RE.test(title)) return false
+  if (filed === 'partial_outage' || filed === 'major_outage') return false
+  return !(filed === 'degraded_performance' && QUOTA_EXCEEDED_RE.test(title))
+}
+
+const BADGE_STATUS_RANK: Record<BadgeComponentStatus, number> = { degraded_performance: 1, partial_outage: 2, major_outage: 3 }
+
+/** #2105 — the worst impact among component statuses; anything that is not an impact is ignored. */
+export function worstBadgeComponentStatus(...statuses: Array<string | undefined>): BadgeComponentStatus | undefined {
+  let worst: BadgeComponentStatus | undefined
+  for (const s of statuses) {
+    if (!s || !Object.hasOwn(BADGE_STATUS_RANK, s)) continue
+    const status = s as BadgeComponentStatus
+    if (!worst || BADGE_STATUS_RANK[status] > BADGE_STATUS_RANK[worst]) worst = status
+  }
+  return worst
 }
 
 /** #1489 — Workers let one invocation hold 6 connections waiting for response headers and queue the
@@ -1559,7 +1588,7 @@ export function omitsTimeSeries(searchParams: URLSearchParams): boolean {
 export type SeverityKind = 'active' | 'resolved' | 'withdrawn'
 
 // Severity dot for the title + meta line (#467).
-export function severityEmoji(svc: Pick<ServiceStatus, 'status'>, inc: Pick<Incident, 'title' | 'impact'>, kind: SeverityKind): string {
+export function severityEmoji(svc: Pick<ServiceStatus, 'status'>, inc: Pick<Incident, 'title' | 'impact' | 'badgeComponentStatus'>, kind: SeverityKind): string {
   // #1106 — a withdrawal is neither an outage (🔴/🟡) nor a recovery (🟢): the record was retracted,
   // and we learned nothing about whether the service recovered. Neutral, ahead of every other branch
   // so no impact/status value can colour it into a claim we can't support.
@@ -1567,8 +1596,8 @@ export function severityEmoji(svc: Pick<ServiceStatus, 'status'>, inc: Pick<Inci
   const isResolved = kind === 'resolved'
   // #1021 — a non-reliability advisory (usage-limits/quota/…) is informational, not an outage severity, so
   // the public feed shows ℹ️ (matching the Discord/webhook "ℹ️ Advisory" reframe) instead of 🟡/🟢. Keyed
-  // on the title (OUTAGE_SIGNAL guard inside), so a real outage that reuses a quota word stays red/amber.
-  if (isNonReliabilityAdvisory(inc.title)) return 'ℹ️'
+  // on that classifier (OUTAGE_SIGNAL guard inside), so a real outage that reuses a quota word stays red/amber.
+  if (isNonReliabilityAdvisory(inc)) return 'ℹ️'
   if (isResolved) return '🟢'
   if (inc.impact === 'critical' || inc.impact === 'major' || svc.status === 'down') return '🔴'
   // #1233 — an unreadable source falls to ⚪, not to the 🟡 degradation claim. The feed is a PUSH
@@ -1584,6 +1613,7 @@ function capitalize(s: string): string {
 
 // The impact word for an active incident, or null when there is nothing true to say.
 export function impactLabel(svc: Pick<ServiceStatus, 'status'>, inc: Pick<Incident, 'impact'>): string | null {
+  if (inc.impact === 'minor' && svc.status === 'down') return 'Minor · Service down'
   return inc.impact ? capitalize(inc.impact)
     : svc.status === 'down' ? 'Down'
     : isUnreadableStatus(svc.status) ? 'Status unknown'

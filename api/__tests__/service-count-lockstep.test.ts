@@ -1,4 +1,4 @@
-// #1074 — the monitored-service COUNT and its 8-bucket category BREAKDOWN are hardcoded prose on
+// #1074 — the monitored-service COUNT and its 9-bucket category BREAKDOWN are hardcoded prose on
 // public surfaces (two Edge SSR templates and the SPA's static index.html; the READMEs state no count). Nothing
 // pinned them, so adding a service meant hand-editing ~29 occurrences off a checklist: miss one and a
 // wrong number ships to an indexed page — including JSON-LD structured data — with CI green.
@@ -36,8 +36,8 @@ const TOTAL = Object.values(BUCKETS).reduce((a, b) => a + b, 0)
  * count of zero fails — otherwise deleting the sentence would silently pass.
  *
  * `matchAll`, NOT `match`, and this is load-bearing rather than stylistic: both Edge templates carry
- * each KO string TWICE — once as the inline `data-i18n` default, once in the `ko` map inside the
- * inline <script> (adding-a-service.md: "each count appears ~4×"). `String.match` with a non-global
+ * each EN string TWICE — once as the inline `data-i18n` default, once in the `en` map inside the
+ * inline <script>. `String.match` with a non-global
  * regex returns only the FIRST, so the original version of this helper read the inline default and
  * never looked at the map copy — which is the string that actually renders after a language toggle.
  * Two review passes each caught 8 mutations that stayed green that way.
@@ -65,7 +65,7 @@ describe('service-count lockstep across public surfaces (#1074)', () => {
     // Guard the guard: if the source collapsed to empty, every `toBe(TOTAL)` below would still pass
     // against a bogus 0 and the whole suite would go quietly green.
     expect(TOTAL).toBeGreaterThan(30)
-    expect(Object.keys(BUCKETS).length).toBe(8)
+    expect(Object.keys(BUCKETS).length).toBe(10)
     for (const [g, n] of Object.entries(BUCKETS)) {
       expect(n, `bucket ${g} must be non-empty`).toBeGreaterThan(0)
     }
@@ -81,31 +81,31 @@ describe('service-count lockstep across public surfaces (#1074)', () => {
     const html = renderMethodologyPage()
     expectCount(html, '/methodology', TOTAL, [
       ['meta description', /content="[^"]*?(\d+) services, polled every 5 min/],
-      ['hero.meta KO', /(\d+)개 서비스 · 5분 간격 폴링/, 2],
-      ['hero.meta EN', /(\d+) services · polled every 5 min/],
-      ['s1.lead KO', /총 (\d+)개 AI 서비스를 최대 5분 간격으로/, 2],
-      ['s1.lead EN', /AIWatch polls (\d+) AI services/],
+      ['hero.meta KO', /(\d+)개 서비스 · 5분 간격 폴링/],
+      ['hero.meta EN', /(\d+) services · polled every 5 min/, 2],
+      ['s1.lead KO', /총 (\d+)개 AI 서비스를 최대 5분 간격으로/],
+      ['s1.lead EN', /AIWatch polls (\d+) AI services/, 2],
     ])
   })
 
   it('/methodology §1 breakdown matches GROUP_MEMBERS bucket-for-bucket, in BOTH locales', () => {
-    // The one place the 8-bucket split is spelled out. A KO-only edit (the likely half-fix) fails here.
+    // The one place the 10-bucket split is spelled out. A KO-only edit (the likely half-fix) fails here.
     const html = renderMethodologyPage()
     const ko: [keyof typeof BUCKETS, RegExp][] = [
       ['llm', /LLM API (\d+)개/], ['agents', /코딩 에이전트 (\d+)개/], ['voice', /음성 (\d+)개/],
-      ['inference', /추론·인프라 (\d+)개/], ['observability', /관측 (\d+)개/], ['video', /영상 (\d+)개/],
-      ['image', /이미지 (\d+)개/], ['apps', /AI 앱 (\d+)개/],
+      ['inference', /추론·인프라 (\d+)개/], ['search', /검색 (\d+)개/], ['observability', /관측 (\d+)개/], ['video', /영상 (\d+)개/],
+      ['image', /이미지 (\d+)개/], ['builders', /앱 빌더 (\d+)개/], ['apps', /AI 앱 (\d+)개/],
     ]
     const en: [keyof typeof BUCKETS, RegExp][] = [
       ['llm', /(\d+) LLM APIs/], ['agents', /(\d+) coding agents/], ['voice', /(\d+) voice\b/],
-      ['inference', /(\d+) inference & infra/], ['observability', /(\d+) observability/],
-      ['video', /(\d+) video\b/], ['image', /(\d+) image\b/], ['apps', /(\d+) AI apps/],
+      ['inference', /(\d+) inference & infra/], ['search', /(\d+) search\b/], ['observability', /(\d+) observability/],
+      ['video', /(\d+) video\b/], ['image', /(\d+) image\b/], ['builders', /(\d+) app builders/], ['apps', /(\d+) AI apps/],
     ]
     // Route through expectCount rather than re-implementing the matchAll idiom: a second copy drifts
     // (this loop had no minOccurrences, so stripping the breakdown prefix from the INLINE s1.lead —
-    // deleting the only reader-facing statement of the 8-bucket split — passed silently, while the
+    // deleting the only reader-facing statement of the 10-bucket split — passed silently, while the
     // `s1.lead KO` anchor kept matching the surviving tail in both copies).
-    for (const [locale, anchors, min] of [['KO', ko, 2], ['EN', en, 1]] as const) {
+    for (const [locale, anchors, min] of [['KO', ko, 1], ['EN', en, 2]] as const) {
       for (const [bucket, re] of anchors) {
         expectCount(html, `/methodology s1.lead ${locale} [${bucket}]`, BUCKETS[bucket], [[bucket, re, min]])
       }
@@ -119,16 +119,15 @@ describe('service-count lockstep across public surfaces (#1074)', () => {
     const html = renderLandingPage()
     expectCount(html, '/intro', TOTAL, [
       ['JSON-LD description', /Real-time status monitoring for (\d+) AI services/],
-      ['hero.sub KO', /(\d+)개 AI 서비스 상태를 한 화면에서/, 2],
-      ['hero.sub EN', /Real-time status for (\d+) AI services in one view/],
+      ['hero.sub KO', /(\d+)개 AI 서비스 상태를 한 화면에서/],
+      ['hero.sub EN', /Real-time status for (\d+) AI services in one view/, 2],
       ['stat-pill', /stat-pill-num">(\d+)<\/span> <span data-i18n="hero.pill1"/],
-      // dict-only (no inline KO default on this row), so the default min of 1 is right
       ['compare.sub KO', /공식 페이지 데이터를 기반으로, (\d+)개를 한 화면에서/],
-      ['compare.sub EN', /aggregated across (\d+) services in one place/],
-      ['compare.r2b KO', /(\d+)개를 한 곳에서 — Discord/, 2],
-      ['compare.r2b EN', /All (\d+) in one — Discord/],
-      ['report.sub KO', /매월 (\d+)개 서비스의 AIWatch Score/, 2],
-      ['report.sub EN', /provider recommendations — all in one monthly report for (\d+) services/],
+      ['compare.sub EN', /aggregated across (\d+) services in one place/, 2],
+      ['compare.r2b KO', /(\d+)개를 한 곳에서 — Discord/],
+      ['compare.r2b EN', /All (\d+) in one — Discord/, 2],
+      ['report.sub KO', /매월 (\d+)개 서비스의 AIWatch Score/],
+      ['report.sub EN', /provider recommendations — all in one monthly report for (\d+) services/, 2],
       ['dashboard-mock filter tab', /mock-filter-tab active">All (\d+)</],
     ])
   })
@@ -150,8 +149,8 @@ describe('service-count lockstep across public surfaces (#1074)', () => {
   it('both READMEs list each category\'s services, and only those, under its heading', () => {
     const nameOf = new Map(SERVICES.map((svc) => [svc.id, svc.name]))
     const headings: Record<string, Record<keyof typeof GROUP_MEMBERS, string>> = {
-      'README.md': { llm: 'LLM APIs', agents: 'Coding Agents', voice: 'Voice', inference: 'Inference & Infra', observability: 'Observability', video: 'Video', image: 'Image', apps: 'AI Apps' },
-      'README.ko.md': { llm: 'LLM API', agents: '코딩 에이전트', voice: '음성', inference: '추론 & 인프라', observability: '관측', video: '영상', image: '이미지', apps: 'AI 앱' },
+      'README.md': { llm: 'LLM APIs', agents: 'Coding Agents', voice: 'Voice', inference: 'Inference & Infra', search: 'Search', observability: 'Observability', video: 'Video', image: 'Image', builders: 'App Builders', apps: 'AI Apps' },
+      'README.ko.md': { llm: 'LLM API', agents: '코딩 에이전트', voice: '음성', inference: '추론 & 인프라', search: '검색', observability: '관측', video: '영상', image: '이미지', builders: '앱 빌더', apps: 'AI 앱' },
     }
     for (const [file, byBucket] of Object.entries(headings)) {
       const tables = new Map(read(file).split(/^### /m).slice(1).map((sec) => [sec.slice(0, sec.indexOf('\n')).trim(), sec.split(/^## /m)[0]]))
@@ -168,16 +167,17 @@ describe('service-count lockstep across public surfaces (#1074)', () => {
     }
   })
 
-  it('CLAUDE.md states the total + its COARSE 3-bucket split', () => {
+  it('CLAUDE.md states the total + its COARSE 4-bucket split', () => {
     // Beyond #1074's five public surfaces, added because this file was found carrying live drift
     // during that work (it claimed 32 probe targets against PROBE_TARGETS' 33 — fixed in the same PR).
-    // It states the COARSE taxonomy (api / agent / app), which is what /api/v1/status `category`
-    // exposes, so derive those three from the same GROUP_MEMBERS: everything that is neither an agent
-    // nor an app is an API service.
+    // It states the COARSE taxonomy (api / agent / app / builder), which is what /api/v1/status `category`
+    // exposes, so derive those from the same GROUP_MEMBERS: everything that is not an agent, an app
+    // or a builder is an API service.
     const coarse = {
-      api: TOTAL - BUCKETS.agents - BUCKETS.apps,
+      api: TOTAL - BUCKETS.agents - BUCKETS.apps - BUCKETS.builders,
       apps: BUCKETS.apps,
       agents: BUCKETS.agents,
+      builders: BUCKETS.builders,
     }
     const md = read('CLAUDE.md')
     expectCount(md, 'CLAUDE.md', TOTAL, [
@@ -188,7 +188,8 @@ describe('service-count lockstep across public surfaces (#1074)', () => {
     expectCount(md, 'CLAUDE.md', coarse.api, [['API services', /\*\*(\d+) API services\*\*/]])
     expectCount(md, 'CLAUDE.md', coarse.apps, [['AI apps', /\*\*(\d+) AI apps\*\*/]])
     expectCount(md, 'CLAUDE.md', coarse.agents, [['coding agents', /\*\*(\d+) coding agents\*\*/]])
-    expect(coarse.api + coarse.apps + coarse.agents, 'the coarse split must still sum to the total').toBe(TOTAL)
+    expectCount(md, 'CLAUDE.md', coarse.builders, [['app builders', /\*\*(\d+) AI app builders\*\*/]])
+    expect(coarse.api + coarse.apps + coarse.agents + coarse.builders, 'the coarse split must still sum to the total').toBe(TOTAL)
   })
 
   it('every surface states the PROBE count, pinned to PROBE_TARGETS', () => {
@@ -210,14 +211,14 @@ describe('service-count lockstep across public surfaces (#1074)', () => {
     // set` below sat at 32 through two review rounds while a "all 11 mentions covered" comment claimed
     // otherwise. Enumerate by PHRASING, and let the anchors below be the count.
     expectCount(renderMethodologyPage(), '/methodology probe', n, [
-      ['s1.src.probe KO', /(\d+)개 AI 서비스의 엔드포인트 직접 측정/, 2],
-      ['s1.src.probe EN', /direct measurement of (\d+) AI service endpoints/],
-      ['s5.lead KO', /(\d+)개 AI 서비스의 엔드포인트를/, 2],
-      ['s5.lead EN', /We measure the endpoints of (\d+) AI services/],
-      ['s4.resp.desc KO', /(\d+)개 AI 서비스\)/, 2],
-      ['s4.resp.desc EN', /health-check probes \((\d+) AI services\)/],
-      ['probe-set KO', /probe 세트\((\d+)개\)/, 2],
-      ['probe-set EN', /outside the (\d+)-service probe set/],
+      ['s1.src.probe KO', /(\d+)개 AI 서비스의 엔드포인트 직접 측정/],
+      ['s1.src.probe EN', /direct measurement of (\d+) AI service endpoints/, 2],
+      ['s5.lead KO', /(\d+)개 AI 서비스의 엔드포인트를/],
+      ['s5.lead EN', /We measure the endpoints of (\d+) AI services/, 2],
+      ['s4.resp.desc KO', /(\d+)개 AI 서비스\)/],
+      ['s4.resp.desc EN', /health-check probes \((\d+) AI services\)/, 2],
+      ['probe-set KO', /probe 세트\((\d+)개\)/],
+      ['probe-set EN', /outside the (\d+)-service probe set/, 2],
     ])
     expect(n).not.toBe(TOTAL) // if these ever coincide the anchors still hold; this documents that they differ today
   })
@@ -235,8 +236,6 @@ describe('service-count lockstep across public surfaces (#1074)', () => {
       .match(/\['[^']+ (KO|EN)'/g)!.map(l => l.slice(2, -1))
     const ko = labels.filter(l => l.endsWith(' KO')).map(l => l.slice(0, -3))
     const en = labels.filter(l => l.endsWith(' EN')).map(l => l.slice(0, -3))
-    // compare.sub is the one legitimate exception: /intro renders no inline KO default for that row,
-    // but both locales ARE anchored, so it appears in both lists. Every other name must too.
     for (const name of ko) expect(en, `KO anchor "${name}" has no EN sibling — the EN copy is unguarded`).toContain(name)
     for (const name of en) expect(ko, `EN anchor "${name}" has no KO sibling — the KO copy is unguarded`).toContain(name)
   })
@@ -257,8 +256,8 @@ describe('service-count lockstep across public surfaces (#1074)', () => {
     const cards = [...html.matchAll(/mock-card-name">/g)].length
     expect(cards, 'the mock must render at least one card for this to mean anything').toBeGreaterThan(0)
     expectCount(html, '/intro mock', TOTAL - cards, [
-      ['demo.more KO', /\+ (\d+)개 서비스 더 보기/, 2],
-      ['demo.more EN', /\+ (\d+) more services/],
+      ['demo.more KO', /\+ (\d+)개 서비스 더 보기/],
+      ['demo.more EN', /\+ (\d+) more services/, 2],
     ])
 
     // The stat card and the filter tab state the SAME quantity and had drifted apart (34 vs
@@ -299,11 +298,9 @@ describe('service-count lockstep across public surfaces (#1074)', () => {
 
   it('the Component-breakdown bullet states NO count — it is a parse outcome, not a constant', () => {
     // It read 24 while live was 31. The set is NOT config-determined: `resolveSvcComponents` is gated on
-    // displayAllComponents / displayComponentIds / statusComponentIds (26 services), but
+    // displayAllComponents / displayComponentIds / statusComponentIds, but
     // `parseBetterStackComponents` attaches components with no COMPONENT-LIST config gate (only a
-    // denylist + a >= 2 self-gate; reaching it needs just `betterStackUrl`), which is why 6 unconfigured
-    // BetterStack services render one while characterai — configured, dead status page (#689/#800) —
-    // does not. 26 − 1 + 6 = 31 was the coincidence of the day, not a fact to publish.
+    // denylist + a >= 2 self-gate; reaching it needs just `betterStackUrl`).
     //
     // Assert NO DIGIT in the bullet rather than banning the literal phrase: matching `N multi-component`
     // let a paraphrase ("24 services with multiple components") ship green, and rephrasing is the exact
@@ -390,7 +387,7 @@ describe('#1384 /methodology per-source service counts are derived, not stated',
   // i18n maps also contain: deleting a whole `<li>` from the list left the suite green, because the
   // map entry alone answered for it. The map values are checked separately below.
   const renderedRows = () => new Map(
-    [...html.matchAll(/<li><strong>([^<]+)<\/strong> <span data-i18n="(s1\.src\.[a-z]+)">— (\d+)개 서비스/g)]
+    [...html.matchAll(/<li><strong>([^<]+)<\/strong> <span data-i18n="(s1\.src\.[a-z]+)">— (\d+) services?/g)]
       .map((m) => [m[2], { label: m[1], count: Number(m[3]) }]),
   )
 
@@ -429,11 +426,22 @@ describe('#1384 /methodology per-source service counts are derived, not stated',
       .toEqual(ROWS.map(([k]) => k).sort())
   })
 
+  it('the Instatus row names every service on it, in the render and both locale maps', () => {
+    const copies = [
+      html.match(/<span data-i18n="s1\.src\.instatus">([^<]+)</)?.[1],
+      html.match(/'s1\.src\.instatus': '([^']*개 서비스[^']*)'/)?.[1],
+      html.match(/'s1\.src\.instatus': '([^']*services[^']*)'/)?.[1],
+    ]
+    for (const copy of copies) {
+      for (const id of BY_SOURCE['Instatus']) expect(copy).toContain(SERVICES.find((s) => s.id === id)!.name)
+    }
+  })
+
   it('the list is ordered by service count, which the page claims in its own lead', () => {
     // The lead says the sources are listed most-served first. Correcting RSS from 2 to 3 broke that
     // silently — it sat below Instatus's 2 — so the claim is pinned rather than trusted. Without
     // this the sentence is prose describing data, which is what drifted in the first place.
-    const rendered = [...html.matchAll(/<li><strong>[^<]+<\/strong> <span data-i18n="s1\.src\.[a-z]+">— (\d+)개 서비스/g)]
+    const rendered = [...html.matchAll(/<li><strong>[^<]+<\/strong> <span data-i18n="s1\.src\.[a-z]+">— (\d+) services?/g)]
       .map((m) => Number(m[1]))
     expect(rendered.length, 'no counted source rows matched — the markup shape changed').toBeGreaterThan(5)
     expect(rendered).toEqual([...rendered].sort((a, b) => b - a))

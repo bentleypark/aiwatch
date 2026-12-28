@@ -1,7 +1,7 @@
 // #375 — pin the network contract for the 90d archive merge.
 // The unit suite covers merge/dedup logic; this E2E verifies the live wiring:
 // the Incidents page actually issues the /api/report fetch when 90d/30d is selected
-// (incl. the current month, #587), and only the current month for 7d.
+// (incl. the current month, #587).
 //
 // #650 — made deterministic + production-independent:
 //   1. `/api/report` is MOCKED (was hitting the real worker via VITE_API_URL||prod, so the result
@@ -69,10 +69,7 @@ test.describe('Incidents — 90d archive merge (#375)', () => {
     const reportUrls = await openIncidents(page)
 
     await expect.poll(() => reportUrls.length, { timeout: 5000 }).toBeGreaterThan(0)
-    // Assert the CURRENT month is fetched (the #587 backfill), not that it's the ONLY month: near the
-    // start of a month the 7d window (now−7d … now) spans the PRIOR month too, so the prior-month
-    // archive is legitimately fetched as well. The old `.every(current)` false-failed on the 1st–6th
-    // (e.g. Jul 1 → window includes late June). Matches the 90d/30d tests' `.has(currentMonth())`.
+    // Assert the CURRENT month is fetched (the #587 backfill), not that it's the ONLY month.
     for (const url of reportUrls) expect(url).toMatch(/month=\d{4}-\d{2}/)
     expect(monthsOf(reportUrls).has(currentMonth())).toBe(true)
   })
@@ -83,11 +80,6 @@ test.describe('Incidents — 90d archive merge (#375)', () => {
     const periodSelect = page.locator('main select').nth(2)
     await periodSelect.selectOption('30')
 
-    // 30d fetches the months its window spans (current + usually the prior month). We assert only the
-    // current month here: whether the prior month is included is calendar-edge-dependent (on, e.g., a
-    // 31st, `now-30d` lands in the same month → current only), so asserting a 2-month span would
-    // reintroduce a date-dependent flake — exactly what #650 removed. The robust multi-month-fetch
-    // contract is pinned by the 90d test above.
     await expect.poll(() => reportUrls.length, { timeout: 5000 }).toBeGreaterThan(0)
     expect(monthsOf(reportUrls).has(currentMonth())).toBe(true)
   })

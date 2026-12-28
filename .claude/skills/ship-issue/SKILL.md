@@ -95,7 +95,7 @@ is the *procedure* — follow it top to bottom.
 3.5. **Local verify** — gate #1 above. Hand off and **wait** for the user's in-browser confirmation.
 4. **Build + test** by scope:
    - Frontend (`src/`): `npm run build` + `npm run test:src` + `npm test` (Playwright).
-   - Worker (`worker/`): `npx wrangler deploy --config worker/wrangler.toml --dry-run` + `npm run test:worker`.
+   - Worker (`worker/`): `npx wrangler deploy --config worker/wrangler.toml --dry-run` + `npm run test:worker` + `npm run typecheck:worker`.
    - New worker logic → extract to an exported fn + unit-test it. New `src/utils/` → Vitest test.
    - **Every bug fix ships a test that would have caught the bug.**
 4.5. **Audit new prose** — `npm run audit:prose -- --all` before the first review spawn. Each listed
@@ -124,11 +124,20 @@ is the *procedure* — follow it top to bottom.
    - A defect that predates the branch and is not what the issue is about becomes a new issue, not a
      fix in this diff. A finding filed as an issue — here or below — stops counting toward 0
      Critical/Important; list it with its issue number in the next round's prompt.
+   - **Run `node scripts/run-review-repros.mjs --transcript <this session's transcript>` when a report
+     arrives, before touching any finding (#2102).** It re-runs every `repro` block's `cmd` and
+     `control_cmd` here and prints one line per finding. A soft hook reminds before each edit until it
+     has run, and prints the command with the path filled in. A finding whose block it does not print
+     `repro=ok control=ok` is not worked; show it to the user.
    - **Ask one question of fact about each finding before acting on it: did it arrive with a reproduction,
-     a failing check, or a mutation that goes red? (#1245)** Per finding, not per round.
+     as item 3 of `review-findings-only` defines it? (#1245)** Per finding, not per round.
      - **Yes → work it.** A behavioural reproduction becomes a failing test before the fix.
-     - **No → do not carry it into another round.** Build the thing that would adjudicate it first, or —
-       when nothing could — drop the claim instead of rewording it.
+     - **No → it is a judgement call, not Critical or Important, and is not carried into another round.**
+       Build the thing that would adjudicate it first, or — when nothing could — show it to the user
+       instead of acting on it.
+     - **A finding that becomes a follow-up issue (#2102):** cite its `F<round>.<n>` id in the issue, after you ran
+       its `cmd` and `control_cmd` yourself with Bash, as written.
+       A finding with no block is not cited; show it to the user instead.
    - **A fix adds no prose, from round 1 (#1412).** No new docblock, doc paragraph, `KNOWN LIMIT` note
      or explanatory comment to justify a fix — the test name and the commit message carry the why. A
      mechanical correction (escaping, a typo, a renamed identifier) is not an addition; deleting is always
@@ -155,14 +164,17 @@ is the *procedure* — follow it top to bottom.
    keep it **lean, ~40k-char guideline** — check `python3 -c "print(len(open('CLAUDE.md').read()))"`,
    move detail to `docs/reference/` if near), the relevant **`docs/reference/`** file (see the
    directory — kv-schema, ga4-events, fallback-tiers, status-determination, discord-alert-paths, etc.),
-   README(.ko), `CONTRIBUTING.md`, `index.html` SEO meta, `aiwatch-reports/`. Adding a service → the
-   full `adding-a-service.md` checklist.
+   README(.ko), `CONTRIBUTING.md`, `index.html` SEO meta, `aiwatch-reports/`, and the landing page
+   `api/_intro/html-template.ts` (its dashboard preview, feature cards, alert list, and any rule it restates
+   from `/methodology`) — a user-visible change gets its PR-template box ticked or marked N/A. Adding a
+   service → the full `adding-a-service.md` checklist.
 8. **Commit + PR** (gate #3 — only after the user confirms):
    - Commit message + PR body end with the required Co-Authored-By / 🤖 footer.
    - `closes #N` **only when ALL checklist items are done AND verified** — this includes
      time/production-gated verification (e.g. "queryable after deploy", "shows after next cron"):
      if such an item can't be verified yet, it's a **remaining** item → use **`refs #N`** and close
-     manually after verifying (do NOT let `closes` auto-close it prematurely).
+     manually after verifying, or per the undated-event rule in step 12 (do NOT let `closes`
+     auto-close it prematurely).
    - **Production-gated → add a `verify-after` line (#541)** so the check isn't forgotten: when an
      item needs a production-data check after a delay, add a line to the issue body
      `- [ ] **verify-after YYYY-MM-DD** — what to check + where` (pick a realistic date). The daily
@@ -223,13 +235,15 @@ is the *procedure* — follow it top to bottom.
 10. **Merge** (gate #3): `gh pr merge --squash --delete-branch`.
     - **Fill this issue's line in `project_egm_design_review_trial` (#1963)**: the count of design-class
       findings (a rule's semantics, or a missed consumer) in review rounds R3 and later.
-    - Deploy: Vercel auto-deploys on main merge; **Worker is manual** — `npm run deploy:worker` (confirm
-      output says `Uploaded aiwatch-worker`), once, after user approval. If several worker PRs are open,
-      merge + resolve all THEN deploy once (no half-deploys).
+    - Deploy: Vercel and the Workers both deploy on main merge — the Workers from CI
+      (`.github/workflows/deploy-workers.yml`, #2107), each only when its bundle changed. Check that run
+      went green. A manual `npm run deploy:worker` is the fallback when it failed, run from merged main,
+      never from a feature branch or worktree.
     - **Sync the issue body NOW — do NOT defer to close.** When the PR used `refs #N` (the issue stays
       open for a `verify-after`), immediately reconcile the body: **tick every shipped `- [ ]` box**, add
-      a dated `> **Status (YYYY-MM-DD):**` line summarizing what shipped + what remains, and apply the
-      **`verify-blocked`** label. Why here and not step 11: step 11's checklist-sync fires at CLOSE, but a
+      a dated `> **Status (YYYY-MM-DD):**` line summarizing what shipped + what remains, then apply the
+      **`verify-blocked`** label only if `node scripts/check-verify-blocked.mjs N` exits 0 (#2011) — an
+      issue with a later phase or a decision still open does not get it. Why here and not step 11: step 11's checklist-sync fires at CLOSE, but a
       verify-blocked issue never reaches close for weeks — so its body silently drifts (shipped code still
       showing `- [ ]`) until a triage sweep finds it. This is the single most-missed sync (it's a late,
       no-gate step in GitHub, a different system than the git diff the hooks watch). The daily
@@ -242,6 +256,11 @@ is the *procedure* — follow it top to bottom.
 12. **Close** — only after verification: `gh issue close N`. Unverified/not-yet-done items remain → keep the
     issue open with a label (`U3-someday`) whose **exit condition is written in the body** (e.g. "close when secrets set
     & data confirmed"). Never close immediately after merge.
+    - **Undated-event rule — the exception to the keep-open rule above.** When every box is ticked and
+      what is left is "when X next happens, read Y", with no way to date X, close the issue by hand
+      (use `refs #N` at merge, not `closes`) and put the reopen trigger in the closing comment as
+      prose, not as an unchecked `- [ ]` box. It does not apply to a remainder the operator can
+      trigger today (a rebuild, a manual run): do that, or give it a dated `verify-after`.
     - **Flip the initiative edge (#969).** If this issue advanced an Initiative, move its `advances:: #N`
       to `delivered:: #N` on the `initiative_*` memory page — the one moment that fact becomes true.
       `advances` means *pending*; a closed issue left on it is a lint finding. Add `(pin — why)` when the

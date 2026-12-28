@@ -127,6 +127,16 @@ describe('shouldSkipInitialAnalysis (#387)', () => {
   // tests lock the contract AND the discriminated return value so the call
   // site's observability log carries the right reason.
 
+  it('analyses a merged alert whose members are one event (#2209)', () => {
+    expect(
+      shouldSkipInitialAnalysis(
+        { _mergedKeys: ['alerted:new:a', 'alerted:new:b'], _eventRosters: { 'alerted:new:a': ['xai'], 'alerted:new:b': ['cursor'] } },
+        { title: 'Real outage', timeline: [{ text: 'Upstream provider returning 500' }] },
+        true,
+      ),
+    ).toBeNull()
+  })
+
   it('returns "merged" for Together-AI flap-merged alerts', () => {
     expect(
       shouldSkipInitialAnalysis(
@@ -1366,6 +1376,75 @@ describe('refreshOrReanalyze', () => {
     expect(result.reanalyzed).toEqual([])
   })
 
+  describe('#2188 — a monitoring incident keeps its analysis until it resolves', () => {
+    it('refreshes instead of re-analyzing or letting it lapse once the analysis is 2h+ old', async () => {
+      const oldAnalysis = { ...mockAnalysis, analyzedAt: '2026-03-27T02:00:00Z', timelineHash: '2026-03-27T01:00:00Z' }
+      const svc = mockService('chatgpt', [{
+        id: 'inc-1', status: 'monitoring',
+        timeline: [{ stage: 'monitoring', text: 'A fix was deployed to the database cluster and error rates are recovering.', at: '2026-03-27T05:00:00Z' }],
+      }])
+      const analyzeFn = vi.fn()
+
+      for (const cap of [2, 0]) {
+        const kv = mockKV({ [analysisKey('chatgpt', 'inc-1')]: JSON.stringify(oldAnalysis) })
+        const result = await refreshOrReanalyze([svc], kv, 'key', analyzeFn, cap, new Date('2026-03-27T06:00:00Z').getTime())
+        expect(result.refreshed).toEqual(['chatgpt'])
+        expect(result.reanalyzed).toEqual([])
+      }
+      expect(analyzeFn).not.toHaveBeenCalled()
+    })
+
+    it('leaves an analysis already stamped resolvedAt at its resolved TTL', async () => {
+      const stamped = { ...mockAnalysis, analyzedAt: '2026-03-27T05:10:00Z', resolvedAt: '2026-03-27T05:20:00Z' }
+      const kv = mockKV({ [analysisKey('chatgpt', 'inc-1')]: JSON.stringify(stamped) })
+      const svc = mockService('chatgpt', [{ id: 'inc-1', status: 'monitoring' }])
+
+      await refreshOrReanalyze([svc], kv, 'key', vi.fn(), 2, new Date('2026-03-27T05:50:00Z').getTime())
+
+      expect(kv.put).not.toHaveBeenCalled()
+    })
+
+    it('copies a sibling service\'s analysis of the same incident without a model call', async () => {
+      const kv = mockKV({ [analysisKey('chatgpt', 'inc-1')]: JSON.stringify({ ...mockAnalysis, analyzedAt: '2026-03-27T05:40:00Z' }) })
+      const analyzeFn = vi.fn()
+
+      const result = await refreshOrReanalyze(
+        [mockService('chatgpt', [{ id: 'inc-1', status: 'monitoring' }]), mockService('codex', [{ id: 'inc-1', status: 'monitoring' }])],
+        kv, 'key', analyzeFn, 2, new Date('2026-03-27T05:50:00Z').getTime(),
+      )
+
+      expect(analyzeFn).not.toHaveBeenCalled()
+      expect(result.reanalyzed).toEqual(['codex'])
+      expect(parseAnalysis(await kv.get(analysisKey('codex', 'inc-1')))?.summary).toBe(mockAnalysis.summary)
+    })
+
+    it('never runs a first analysis for a monitoring incident with no analysis', async () => {
+      const kv = mockKV({})
+      const svc = mockService('chatgpt', [{ id: 'inc-1', status: 'monitoring', title: 'Elevated error rates in ChatGPT, Codex' }])
+      const analyzeFn = vi.fn()
+
+      const result = await refreshOrReanalyze([svc], kv, 'key', analyzeFn, 2, new Date('2026-03-27T06:00:00Z').getTime())
+
+      expect(analyzeFn).not.toHaveBeenCalled()
+      expect(result.skipped).toEqual(['chatgpt'])
+      expect(kv.put).not.toHaveBeenCalled()
+    })
+
+    it('an investigating incident on the same service is still analyzed', async () => {
+      const kv = mockKV({})
+      const svc = mockService('chatgpt', [
+        { id: 'inc-m', status: 'monitoring', title: 'Elevated error rates in ChatGPT, Codex' },
+        { id: 'inc-1', status: 'investigating', title: 'Elevated error rates in ChatGPT, Codex' },
+      ])
+      const analyzeFn = vi.fn(async () => okAttempt(mockAnalysis))
+
+      await refreshOrReanalyze([svc], kv, 'key', analyzeFn, 2, new Date('2026-03-27T06:00:00Z').getTime())
+
+      expect(analyzeFn).toHaveBeenCalledTimes(1)
+      expect((analyzeFn.mock.calls[0] as unknown[])[2]).toMatchObject({ id: 'inc-1' })
+    })
+  })
+
   it('skips TTL refresh when analysis is recent (< 30min)', async () => {
     const recentAnalysis = { ...mockAnalysis, analyzedAt: '2026-03-27T05:50:00Z' }
     const kv = mockKV({ [analysisKey('claude', 'inc-1')]: JSON.stringify(recentAnalysis) })
@@ -1863,10 +1942,10 @@ describe('refreshOrReanalyze', () => {
     const kv = mockKV(store)
     const svc = mockService('claude', [{
       id: 'inc-1',
-      status: 'monitoring',
+      status: 'identified',
       timeline: [
         { stage: 'investigating', text: 'We are investigating this issue', at: '2026-03-27T03:00:00Z' },
-        { stage: 'monitoring', text: 'A fix has been implemented and we are monitoring the results.', at: '2026-03-27T04:00:00Z' },
+        { stage: 'identified', text: 'A fix has been implemented and we are monitoring the results.', at: '2026-03-27T04:00:00Z' },
       ],
     }])
     const analyzeFn = vi.fn()
@@ -2185,11 +2264,11 @@ describe('refreshOrReanalyze', () => {
     const kv = mockKV(store)
     const svc = mockService('deepgram', [{
       id: 'inc-1',
-      status: 'monitoring',
+      status: 'identified',
       startedAt: '2026-03-27T02:00:00Z',
       timeline: [
         { stage: 'investigating', text: 'We are investigating this issue', at: '2026-03-27T03:00:00Z' },
-        { stage: 'monitoring', text: 'We are continuing to monitor', at: '2026-03-27T04:00:00Z' },
+        { stage: 'identified', text: 'We are continuing to monitor', at: '2026-03-27T04:00:00Z' },
       ],
     }])
     const analyzeFn = vi.fn().mockResolvedValue(okAttempt({ ...mockAnalysis, incidentId: 'inc-1' }))
@@ -2235,12 +2314,12 @@ describe('parseRecoveryHours', () => {
 })
 
 describe('formatRecoveryDisplay', () => {
-  it('replaces N/A with user-friendly text', () => {
-    expect(formatRecoveryDisplay('N/A')).toBe('Exceeded typical pattern')
+  it('#1993 — N/A is no estimate, not an exceeded one', () => {
+    expect(formatRecoveryDisplay('N/A')).toBe('Monitoring recovery signals')
   })
 
   it('replaces no-historical-data text', () => {
-    expect(formatRecoveryDisplay('No historical data for estimation')).toBe('Monitoring recovery signals...')
+    expect(formatRecoveryDisplay('No historical data for estimation')).toBe('Monitoring recovery signals')
   })
 
   it('passes through normal recovery times', () => {
@@ -2300,6 +2379,20 @@ describe('parseAnalysisResponse', () => {
 
   it('returns null for invalid JSON', () => {
     expect(parseAnalysisResponse('{ summary: bad json }', incId, 'gemma', timelineAt)).toBeNull()
+  })
+
+  it('records whether the model wrote the estimate or the parser filled it, before normalisation rewrites the text', () => {
+    const parse = (fields: Record<string, unknown>) =>
+      parseAnalysisResponse(JSON.stringify({ summary: 'Degraded.', affectedScope: [], needsFallback: false, ...fields }), incId, 'gemma', timelineAt)!
+    expect(parse({ estimatedRecovery: '1–2h' }).estimateWrittenBy).toBe('model')
+    expect(parse({ estimatedRecovery: 'N/A' }).estimateWrittenBy).toBe('model')
+    const prose = parse({ estimatedRecovery: 'No historical data for estimation' })
+    expect(prose.estimatedRecovery).not.toBe('No historical data for estimation')
+    expect(prose.estimateWrittenBy).toBe('model')
+    const missing = parse({})
+    expect(missing.estimatedRecovery).toBe('N/A')
+    expect(missing.estimateWrittenBy).toBe('parser')
+    expect(parse({ estimatedRecovery: null }).estimateWrittenBy).toBe('parser')
   })
 
   it('handles needsFallback as string "true"', () => {
@@ -2605,7 +2698,7 @@ describe('formatAnalysisEmbedSection (#882)', () => {
 
   it('maps N/A recovery to the friendly phrase (shared formatRecoveryDisplay)', () => {
     const out = formatAnalysisEmbedSection({ ...base, estimatedRecovery: 'N/A' }, DIV, undefined)
-    expect(out).toContain('⏱ Est. recovery: Exceeded typical pattern')
+    expect(out).toContain('⏱ Est. recovery: Monitoring recovery signals')
   })
 
   it('is byte-identical to the legacy inline template (KV path == inline-success path)', () => {

@@ -710,12 +710,22 @@ export function isVendorMismatch(cve: NvdCve, service: string): boolean {
   return !vendors.some(v => expected.some(e => v.includes(e)))
 }
 
+const NVD_PRODUCT_BLURB_RE = /^[^.]{1,120}? is an? /
+const NVD_VULN_WORD_RE = /vulnerab|allow|attack|exploit|bypass|inject|flaw|malicious/i
+
+// The sentence an NVD alert is titled with: the first, unless it is only a product blurb (#2092).
+export function nvdTitleSentence(desc: string): string {
+  const [first, second] = desc.split(/(?<=\.)\s/)
+  if (second && NVD_PRODUCT_BLURB_RE.test(first) && !NVD_VULN_WORD_RE.test(first)) return second
+  return first ?? desc
+}
+
 export function nvdCveToAlert(cve: NvdCve, service: string): SecurityAlert {
   const desc = extractNvdDescription(cve)
-  // Title = CVE id + first sentence, capped — the long NVD description is unwieldy in a
+  // Title = CVE id + one sentence, capped — the long NVD description is unwieldy in a
   // Discord digest / card row, and the full text stays one click away at the NVD URL.
-  const firstSentence = desc.split(/(?<=\.)\s/)[0] ?? desc
-  const summary = firstSentence.length > 140 ? `${firstSentence.slice(0, 137)}...` : firstSentence
+  const sentence = nvdTitleSentence(desc)
+  const summary = sentence.length > 140 ? `${sentence.slice(0, 137)}...` : sentence
   return {
     source: 'nvd',
     id: cve.id,

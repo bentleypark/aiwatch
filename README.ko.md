@@ -4,12 +4,12 @@
 [![Deploy](https://img.shields.io/badge/Deploy-ai--watch.dev-blue)](https://ai-watch.dev)
 [![GitHub stars](https://img.shields.io/github/stars/bentleypark/aiwatch)](https://github.com/bentleypark/aiwatch/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/bentleypark/aiwatch)](https://github.com/bentleypark/aiwatch/commits/main)
-[![Services monitored](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Faiwatch-worker.p2c2kbf.workers.dev%2Fapi%2Fstatus%2Fcached%3Fseries%3D0&query=%24.services.length&label=services%20monitored&color=3fb950&cacheSeconds=3600)](https://ai-watch.dev)
+[![Services monitored](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.ai-watch.dev%2Fapi%2Fstatus%2Fcached%3Fseries%3D0&query=%24.services.length&label=services%20monitored&color=3fb950&cacheSeconds=3600)](https://ai-watch.dev)
 
-[![Claude API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/claude)](https://ai-watch.dev/is-claude-down)
-[![OpenAI API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/openai)](https://ai-watch.dev/is-openai-down)
-[![Gemini API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/gemini)](https://ai-watch.dev/is-gemini-down)
-[![GitHub Copilot](https://aiwatch-worker.p2c2kbf.workers.dev/badge/copilot)](https://ai-watch.dev/is-github-copilot-down)
+[![Claude API](https://api.ai-watch.dev/badge/claude)](https://ai-watch.dev/is-claude-down)
+[![OpenAI API](https://api.ai-watch.dev/badge/openai)](https://ai-watch.dev/is-openai-down)
+[![Gemini API](https://api.ai-watch.dev/badge/gemini)](https://ai-watch.dev/is-gemini-down)
+[![GitHub Copilot](https://api.ai-watch.dev/badge/copilot)](https://ai-watch.dev/is-github-copilot-down)
 
 [English](README.md) | **한국어**
 
@@ -19,7 +19,7 @@
 
 | 데스크탑 | 모바일 |
 |---------|--------|
-| ![AIWatch 대시보드](docs/screenshot.png?v=3) | ![AIWatch 모바일](docs/screenshot-mobile.png?v=1) |
+| ![AIWatch 대시보드](docs/screenshot.png?v=9) | ![AIWatch 모바일](docs/screenshot-mobile.png?v=7) |
 
 **공유**
 [![X에 공유](https://img.shields.io/badge/Share-X-000000?logo=x&logoColor=white)](https://twitter.com/intent/tweet?text=AIWatch%20%E2%80%94%20AI%20%EC%84%9C%EB%B9%84%EC%8A%A4%20%EC%8B%A4%EC%8B%9C%EA%B0%84%20%EC%9E%A5%EC%95%A0%20%EB%AA%A8%EB%8B%88%ED%84%B0%EB%A7%81%20%28Claude%2C%20ChatGPT%2C%20Gemini%20%EC%99%B8%29&url=https%3A%2F%2Fgithub.com%2Fbentleypark%2Faiwatch)
@@ -48,8 +48,8 @@
 - **한국어/영어** — 이중 언어 지원
 - **모바일 반응형** — 사이드바 오버레이, 모바일 액션 바
 - **AIWatch Score** — uptime, 인시던트, 복구 시간, probe 기반 응답성을 결합한 종합 신뢰도 점수 ([계산 방식](https://ai-watch.dev/methodology#score))
-- **RTT 저하 감지** — AIWatch의 직접 API probe로 집계하고, 그중 당시 상태 페이지에 없던 건수를 함께 표시 (Discord 일일 요약 + 월간 리포트; 무엇을 세는지는 [/methodology](https://ai-watch.dev/methodology#detection)). 감지는 신호일 뿐 확인된 장애가 아님
-- **리전별 가용성** — SpaceXSI, Gemini, OpenAI의 리전별 인시던트 상태 및 전환 추천
+- **RTT 저하 감지** — AIWatch의 직접 API probe로 집계하고, 그중 당시 상태 페이지에 없던 건수를 함께 표시 (Discord 주간 브리핑 + 월간 리포트; 무엇을 세는지는 [/methodology](https://ai-watch.dev/methodology#detection)). 감지는 신호일 뿐 확인된 장애가 아님
+- **리전별 가용성** — 리전별 인시던트 상태, 리전을 고를 수 있는 서비스는 전환 추천
 - **스마트 알림** — degraded/down 상태 Discord 알림 (anti-flapping + 인시던트 억제 + 복구 지속 시간)
 - **오프라인 UI** — API 연결 불가 시 안내 화면 (프로덕션 전용)
 - **Is X Down SEO 페이지** — Bedrock/Azure OpenAI를 제외한 모든 모니터링 대상, 동적 OG 이미지(PNG), 공유 버튼, AIWatch 순위 (대시보드와 동일한 동률 표기), 대체 서비스 추천
@@ -59,7 +59,7 @@
 - **랜딩 페이지** — 랜딩 페이지(`/intro`), 대시보드 프리뷰 mock, KO/EN 이중 언어, Flow 애니메이션, `?banner=` 캠페인 슬롯(선택), GA4 트래킹
 - **브라우저 확장 프로그램 (Chrome + Firefox)** — Claude 전용 툴바 배지 + 팝업으로 Claude API / claude.ai / Claude Code 실시간 상태, AIWatch Score, 진행 중 인시던트(AI 요약 포함), gated 커뮤니티 리포트, 원클릭 이슈 리포트 제공. lite `?src=ext-claude` API만 폴링하며 페이지 내용은 읽지 않음(데이터 수집 없음) — [Chrome 웹 스토어](https://chromewebstore.google.com/detail/aiwatch-%E2%80%94-claude-status-d/mmngmhijlancegmfgcbegiackjkalocc) · [Firefox 부가 기능](https://addons.mozilla.org/firefox/addon/aiwatch-claude-status/)에서 설치
 - **Claude Code 플러그인 (Beta)** — 업스트림 AI 서비스가 다운되거나 복구되는 순간 알려주는 백그라운드 아웃티지 모니터 + 현재 인시던트(제목, 영향도, AI 요약, 대체 서비스)를 브리핑하는 `/aiwatch` 명령. 코드를 읽지 않고 데이터도 수집하지 않음. `/plugin marketplace add bentleypark/aiwatch` — [자세히](https://ai-watch.dev/plugin)
-- **Web Vitals 모니터링** — 실사용자 LCP, FCP, TTFB, CLS, INP 수집, p75 집계 및 Discord Daily Report 임계값 알림
+- **Web Vitals 모니터링** — 실사용자 LCP, FCP, TTFB, CLS, INP 수집, p75 집계 및 Discord 주간 브리핑의 등급 표시
 - **주간 브리핑** — 매주 일요일 Discord 다이제스트: AI 서비스 변경 감지(OpenAI, Google, Anthropic), 인시던트 요약, 안정성 트렌드
 - **보안 모니터링** — Hacker News, Reddit(r/netsec, r/cybersecurity), OSV.dev를 통한 AI 서비스 보안 사고 감지 및 24개 AI SDK 패키지(PyPI + npm, Langchain 에코시스템 어댑터 포함) 취약점 스캔, 대시보드 알림 + Discord 다이제스트
 - **상태 페이지 교차 검증** — Probe RTT + 플랫폼 쿼럼 + metastatuspage 모니터링으로 상태 페이지 인프라 장애 시 오탐 방지
@@ -76,7 +76,7 @@
 | OpenAI API | OpenAI | incident.io (Atlassian 호환) |
 | Gemini API | Google | Google Cloud incidents.json |
 | Mistral API | Mistral AI | Rootly (브라우저 렌더링) |
-| Cohere API | Cohere | incident.io (Atlassian 호환) |
+| Cohere | Cohere | incident.io (Atlassian 호환) |
 | GroqCloud | Groq | incident.io (Atlassian 호환) |
 | Together AI | Together | Better Stack RSS + 가동률 API |
 | Fireworks AI | Fireworks | incident.io (Atlassian 호환) |
@@ -86,6 +86,7 @@
 | DeepSeek API | DeepSeek | Flashduty (브라우저 렌더 피드) |
 | Kimi API | Moonshot AI | Atlassian Statuspage (중국어 제목 → 영어) |
 | OpenRouter | OpenRouter | Datadog Status Page (`config.json`) |
+| Kilo AI Gateway | Kilo | Atlassian Statuspage |
 | Amazon Bedrock | AWS | AWS Health Dashboard |
 | Azure OpenAI | Microsoft | Azure Status RSS |
 
@@ -95,10 +96,11 @@
 |--------|----------|
 | Claude Code | Anthropic |
 | Codex | OpenAI |
-| Cursor | Anysphere |
+| Grok Build (Cursor) | Anysphere |
 | GitHub Copilot | GitHub |
 | Windsurf (Devin Desktop) | Cognition |
 | Junie | JetBrains |
+| Kimi Code | Moonshot AI |
 
 ### 음성
 
@@ -125,6 +127,13 @@
 | Twelve Labs | Twelve Labs | Atlassian Statuspage |
 | Lyceum | Lyceum | Instatus (Next.js) |
 
+### 검색
+
+| 서비스 | 제공업체 | 상태 소스 |
+|--------|----------|-----------|
+| Tavily | Tavily | incident.io (Atlassian 호환) |
+| Firecrawl | Firecrawl | Better Stack RSS + 가동률 API |
+
 ### 관측
 
 | 서비스 | 제공업체 | 상태 소스 |
@@ -147,13 +156,20 @@
 | Stability AI | Stability AI | incident.io (Atlassian 호환) |
 | Black Forest Labs (FLUX) | Black Forest Labs | Atlassian Statuspage |
 
+### 앱 빌더
+
+| 서비스 | 제공업체 |
+|--------|----------|
+| Lovable | Lovable |
+| v0 | Vercel |
+| AI Studio | Google |
+
 ### AI 앱
 
 | 서비스 | 제공업체 |
 |--------|----------|
 | claude.ai | Anthropic |
 | ChatGPT | OpenAI |
-| Character.AI | Character AI |
 | DeepSeek App | DeepSeek |
 | Grok | SpaceXSI |
 | Kimi App | Moonshot AI |
@@ -205,7 +221,6 @@ Cloudflare KV
   ├── ai:usage:{date}      (일별 AI 사용량 카운터, TTL 30일)
   ├── alerted:*            (알림 중복 방지 키, TTL 2시간-7일)
   ├── detected:{svcId}     (최초 감지 타임스탬프, TTL 7일)
-  ├── probe-degradation:daily:{svcId}:{date} (RTT 저하 카운터, TTL 48시간, #464)
   ├── reddit:seen:{postId} (Reddit 게시글 중복 방지, TTL 24시간)
   └── vitals:{YYYY-MM-DD}  (Web Vitals 일별 집계, TTL 3일)
 ```
@@ -265,6 +280,7 @@ npm run lint         # ESLint
 npm test             # Playwright E2E 테스트
 npm run test:src     # 프론트엔드 단위 테스트 (vitest — CSP 해시 핀 포함)
 npm run test:worker  # Worker 단위 테스트 (vitest)
+npm run typecheck:worker  # Worker 타입 검사 (tsc)
 
 # Worker 배포
 npm run deploy:worker  # Cloudflare 배포 (npm 스크립트만 사용)
@@ -292,12 +308,12 @@ npm run deploy:worker  # Cloudflare 배포 (npm 스크립트만 사용)
 
 **전체 서비스:**
 ```bash
-curl https://aiwatch-worker.p2c2kbf.workers.dev/api/v1/status
+curl https://api.ai-watch.dev/api/v1/status
 ```
 
 **개별 서비스:**
 ```bash
-curl https://aiwatch-worker.p2c2kbf.workers.dev/api/v1/status/claude
+curl https://api.ai-watch.dev/api/v1/status/claude
 ```
 
 응답 항목: `id`, `name`, `provider`, `category`, `group` (세분류 — llm / voice / inference / …), `status`, `latency` (최신 직접 probe RTT, ms; probe 대상이 아니면 `null` — 상태 페이지 응답 시간은 쓰지 않음, #1633), `uptime30d`, `uptimeSource`, `lastChecked`, 최근 인시던트 5건 (개별 조회 시).
@@ -307,10 +323,10 @@ curl https://aiwatch-worker.p2c2kbf.workers.dev/api/v1/status/claude
 README, 문서, 블로그에 실시간 상태 배지를 임베드할 수 있습니다.
 
 ```markdown
-[![Claude API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/claude)](https://ai-watch.dev/is-claude-down)
+[![Claude API](https://api.ai-watch.dev/badge/claude)](https://ai-watch.dev/is-claude-down)
 ```
 
-[![Claude API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/claude)](https://ai-watch.dev/is-claude-down)
+[![Claude API](https://api.ai-watch.dev/badge/claude)](https://ai-watch.dev/is-claude-down)
 
 ### 파라미터
 
@@ -322,10 +338,10 @@ README, 문서, 블로그에 실시간 상태 배지를 임베드할 수 있습�
 
 ### 예시
 
-[![OpenAI API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/openai)](https://ai-watch.dev/is-openai-down)
-[![Gemini API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/gemini)](https://ai-watch.dev/is-gemini-down)
-[![Claude API](https://aiwatch-worker.p2c2kbf.workers.dev/badge/claude?uptime=true)](https://ai-watch.dev/is-claude-down)
-[![Cursor](https://aiwatch-worker.p2c2kbf.workers.dev/badge/cursor?style=flat-square)](https://ai-watch.dev/is-cursor-down)
+[![OpenAI API](https://api.ai-watch.dev/badge/openai)](https://ai-watch.dev/is-openai-down)
+[![Gemini API](https://api.ai-watch.dev/badge/gemini)](https://ai-watch.dev/is-gemini-down)
+[![Claude API](https://api.ai-watch.dev/badge/claude?uptime=true)](https://ai-watch.dev/is-claude-down)
+[![Grok Build (Cursor)](https://api.ai-watch.dev/badge/cursor?style=flat-square)](https://ai-watch.dev/is-cursor-down)
 
 ### 사용 가능한 서비스 ID
 
@@ -339,7 +355,7 @@ README, 문서, 블로그에 실시간 상태 배지를 임베드할 수 있습�
 | `bedrock` | Amazon Bedrock | `huggingface` | Hugging Face |
 | `azureopenai` | Azure OpenAI | `replicate` | Replicate |
 | `mistral` | Mistral API | `fal` | fal.ai |
-| `cohere` | Cohere API | `modal` | Modal |
+| `cohere` | Cohere | `modal` | Modal |
 | `groq` | GroqCloud | `voyageai` | Voyage AI |
 | `together` | Together AI | `pinecone` | Pinecone |
 | `fireworks` | Fireworks AI | `turbopuffer` | turbopuffer |
@@ -351,13 +367,16 @@ README, 문서, 블로그에 실시간 상태 배지를 임베드할 수 있습�
 | `openrouter` | OpenRouter | `luma` | Luma (Dream Machine) |
 | `claudecode` | Claude Code | `stability` | Stability AI |
 | `codex` | Codex | `bfl` | Black Forest Labs (FLUX) |
-| `cursor` | Cursor | `claudeai` | claude.ai |
+| `cursor` | Grok Build (Cursor) | `claudeai` | claude.ai |
 | `copilot` | GitHub Copilot | `chatgpt` | ChatGPT |
-| `windsurf` | Windsurf (Devin Desktop) | `characterai` | Character.AI |
+| `windsurf` | Windsurf (Devin Desktop) | `kimicode` | Kimi Code |
 | `junie` | Junie | `deepseekapp` | DeepSeek App |
 | `grok` | Grok | `fishaudio` | Fish Audio |
 | `jina` | Jina AI | `kimiapp` | Kimi App |
 | `grokbot` | Grok Bot | `speechmatics` | Speechmatics |
+| `tavily` | Tavily | `firecrawl` | Firecrawl |
+| `lovable` | Lovable | `v0` | v0 |
+| `aistudio` | AI Studio | `kilogateway` | Kilo AI Gateway |
 | `lyceum` | Lyceum | | |
 
 ## Claude Code Statusline 통합
@@ -370,7 +389,7 @@ Claude API, OpenAI, Gemini, GitHub Copilot 등 AI 서비스의 장애 여부를 
 {
   "statusLine": {
     "type": "command",
-    "command": "( curl -sf --max-time 2 https://aiwatch-worker.p2c2kbf.workers.dev/api/statusline/branded ) 2>/dev/null || true"
+    "command": "( curl -sf --max-time 2 https://api.ai-watch.dev/api/statusline/branded ) 2>/dev/null || true"
   }
 }
 ```
@@ -462,7 +481,7 @@ worker/
 1. 레포지토리 포크
 2. 기능 브랜치 생성 (`git checkout -b feature/my-feature`)
 3. [AGENTS.md](AGENTS.md)와 [에이전트 공통 개발 워크플로우](docs/reference/development-workflow.md) 따르기 — Claude Code 기여자는 [CLAUDE.md](CLAUDE.md)도 함께
-4. 빌드 + 테스트: `npm run build && npm test && npm run test:src && npm run test:worker`
+4. 빌드 + 테스트: `npm run build && npm test && npm run test:src && npm run test:worker && npm run typecheck:worker`
 5. [PR 템플릿](.github/pull_request_template.md)으로 풀 리퀘스트 제출
 
 ### 이슈
@@ -473,7 +492,7 @@ worker/
 ### 풀 리퀘스트
 
 - PR당 하나의 기능 또는 수정
-- 모든 테스트 통과 (`npm test` + `npm run test:src` + `npm run test:worker`) — CI 게이트, E2E는 프론트엔드 변경 시 실행
+- 모든 테스트와 Worker 타입 검사 통과 (`npm test` + `npm run test:src` + `npm run test:worker` + `npm run typecheck:worker`) — CI 게이트, E2E는 프론트엔드 변경 시 실행
 - 커밋 메시지에 `closes #N` 포함
 - PR 체크리스트 작성
 

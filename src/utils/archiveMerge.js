@@ -5,6 +5,7 @@
 // that window; this module is the client-side consumer.
 
 import { formatRecoveryMin } from './recovery'
+import { getLatestActivity } from './incidentSort'
 
 const DAY_MS = 86_400_000
 
@@ -30,8 +31,9 @@ const DAY_MS = 86_400_000
  * ALL periods fetch (#587, was 90d-only): the original #375 stance ("7d/30d are smaller than the
  * upstream cap, so live covers them") is FALSE for short-window RSS sources (Azure/Bedrock surface
  * only ~5d of live incidents). So a 30d filter would silently drop a 15-day-old Azure incident.
- * Now every period fetches the archive months its window spans (7d → just the current month; 30d →
- * current + prev; 90d → up to 4). Normal multi-day-window services are unaffected — `mergeArchiveIntoMap`
+ * Now every period fetches the archive months its window spans, plus the month before it (#2194 — a
+ * record sits in its start month, so an incident that started before the window and resolved inside
+ * it lives there). Normal multi-day-window services are unaffected — `mergeArchiveIntoMap`
  * dedups by raw id (live wins) so their archive entries are a no-op, and `isWithinPeriod` ages out
  * archive entries older than the window, so a wider partial never over-shows. Reads only (no KV
  * writes); the Worker's `max-age=60` + the client promise cache keep the extra fetches cheap.
@@ -41,7 +43,7 @@ const DAY_MS = 86_400_000
  *
  * @param {number} days  period in days (7 / 30 / 90 today); 0/null = no period filter → no fetch
  * @param {Date}   [now] inject for tests
- * @returns {string[]}   e.g. 90d → ['2026-03', '2026-04', '2026-05', '2026-06'] (includes current month)
+ * @returns {string[]}   e.g. 7d on 2026-06-15 → ['2026-05', '2026-06'] (includes current month)
  */
 export const MAX_ARCHIVE_MONTHS = 6
 
@@ -49,7 +51,7 @@ export function archiveMonthsForPeriod(days, now = new Date()) {
   if (!days) return [] // 0/null (e.g. an "all" filter) → live-only, no archive fetch
   const cutoff = new Date(now.getTime() - days * DAY_MS)
   const months = []
-  const cursor = new Date(Date.UTC(cutoff.getUTCFullYear(), cutoff.getUTCMonth(), 1))
+  const cursor = new Date(Date.UTC(cutoff.getUTCFullYear(), cutoff.getUTCMonth() - 1, 1))
   // Inclusive of the current month (#587): end = 1st of NEXT month (exclusive).
   const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1))
   while (cursor < end && months.length < MAX_ARCHIVE_MONTHS) {
@@ -63,7 +65,8 @@ export function archiveMonthsForPeriod(days, now = new Date()) {
  * Period-filter predicate for the Incidents list (#587). A genuinely LIVE ongoing incident is
  * always shown (the always-show exemption); a resolved incident — OR an archive-sourced
  * non-resolved entry whose accumulator `finalStatus` is frozen at 'investigating' (an RSS incident
- * that rolled out of the live feed before a resolved update was seen) — ages out by `startedAt`.
+ * that rolled out of the live feed before a resolved update was seen) — ages out by its latest
+ * activity (#2193).
  * Without the `!fromArchive` guard a stale archived 'ongoing' would pin to the TOP of the 90d list
  * (compareIncidents lifts ongoing first) for the 60-day accumulator TTL.
  *
@@ -74,13 +77,14 @@ export function archiveMonthsForPeriod(days, now = new Date()) {
 export function isWithinPeriod(inc, cutoff) {
   if (!cutoff) return true
   if (inc.status !== 'resolved' && !inc.fromArchive) return true // live ongoing — always shown
-  return new Date(inc.startedAt).getTime() >= cutoff
+  const at = inc.derived === 'status_history' ? new Date(inc.startedAt).getTime() : getLatestActivity(inc)
+  return at >= cutoff
 }
 
 /**
  * Shape an archive incidentList entry into the live-incident shape Incidents.jsx
- * already iterates. timeline:[] is intentional — archive only carries summary
- * fields; the DetailPanel must handle empty timelines gracefully (already does).
+ * already iterates. timeline:[] is intentional; the DetailPanel must handle empty
+ * timelines gracefully (already does).
  */
 export function archiveIncidentToLive(archIncident, service) {
   return {

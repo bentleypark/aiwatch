@@ -55,7 +55,7 @@ npm run dev:worker # Start Worker dev server (localhost:8788)
 npm run dev:all    # Start both simultaneously
 npm run build      # Production build → dist/
 npm run preview    # Preview production build
-npm run lint       # Run ESLint
+npm run lint       # Run ESLint — CI-gated in the `Frontend Unit Tests` job (#1121)
 ```
 
 ```bash
@@ -86,7 +86,7 @@ npm run lint:korean # Korean copy lint (#1094): dev-token leak (hard-fail) + ter
 >
 > **Data source for dashboard local-verify — local worker (real data) is the DEFAULT, mock is the exception.** Run the **local worker** alongside the dashboard: `npm run dev:worker` (needs `ALLOWED_ORIGIN=*` in `worker/.dev.vars` so the `localhost:5173` dashboard passes CORS) — it live-fetches the REAL production status sources, so incidents / flap groups / edge states render faithfully. Do **NOT** rely on the SPA's `MOCK_SERVICES` fallback (`usePolling.js`): it's a static fixture with a fixed `REF` date and fabricated ongoing incidents, so it misrepresents real behavior (e.g. it has no real ×N flap group, and its stale-dated resolved incidents get filtered out). The **prod `workers.dev` worker cannot be reached from `localhost`** — it uses an `ALLOWED_ORIGIN` allowlist (`ai-watch.dev` + Vercel preview only, see `worker/src/cors.ts`), so a localhost browser fetch is CORS-blocked and silently falls back to mock. Use the mock fixture ONLY to force a **deterministic rare state** the live data won't reliably show (a specific `down`/error/edge combo) — craft it as a fixture and **revert it before commit** (step-3.5 reachability gate). **Crafting one? The fixture runs on TWO clocks** (#1108): `ago()` is anchored to the frozen `REF`, `agoNow()` to the run, and any incident an AI analysis names must use `agoNow` — mixing them across a pair renders a duration in the thousands of hours instead of erroring. The three fixtures also reference each other by id, and `src/hooks/__tests__/mock-fixture-consistency.test.js` (in `test:src`, so CI-gated) pins both — an impossible fixture fails the build instead of surfacing as a wrong screen you debug as a product bug.
 >
-> **Cookie banner in the way? Click "Essential Only", NOT "Accept All" (#998).** Both dismiss it, but Accept loads gtag.js against the single production GA4 property (`.env` carries the real `VITE_GA4_ID`), so a dashboard screen check lands in the growth numbers as a real session. Essential-Only leaves the **SPA** fully silent. It does **not** silence the **Edge SSR pages** (`/intro`, `/is-*-down`, `/methodology`, `/badges`): they load gtag.js unconditionally, so a manual `vercel dev` check still emits a *cookieless consent-denied* ping (no `_ga`, no session — a much smaller footprint, but not zero; gating it at the source is the open follow-up on #998). The e2e suite is fully blocked either way — see [docs/reference/ga4-events.md](docs/reference/ga4-events.md#keeping-local-runs-out-of-the-production-property-998).
+> **Cookie banner in the way? Click "Essential Only", NOT "Accept All" (#998).** Both dismiss it, but Accept loads gtag.js against the single production GA4 property (`.env` carries the real `VITE_GA4_ID`), so a dashboard screen check lands in the growth numbers as a real session. Without `'granted'`, neither the SPA nor an Edge SSR page loads gtag.js (#2070). The e2e suite is blocked either way — see [docs/reference/ga4-events.md](docs/reference/ga4-events.md#keeping-local-runs-out-of-the-production-property-998).
 
 ## Branch Strategy (GitHub Flow)
 
@@ -102,7 +102,7 @@ main (always deployable — protected branch, no direct push)
 - **Branch naming**: `{type}/{issue#}-{description}` (e.g., `fix/123-mobile-padding`)
   - type: `fix`, `feat`, `refactor`, `docs`, `chore`, `test`
 - **Merge method**: squash merge (clean per-PR history)
-- **Deploy**: Vercel auto-deploys on main merge, Worker is manual (`npm run deploy:worker`)
+- **Deploy**: Vercel and the Workers (CI, `deploy-workers.yml`, #2107) auto-deploy on main merge
 - **Vercel Preview**: auto-generated preview URL on PR creation — use for mobile/desktop verification
 
 ### Branch workflow
@@ -161,13 +161,13 @@ sequential** (single prod Worker/KV). Full workflow + launch-method table + port
 7. **Docs update** — CLAUDE.md (lean, **~40k-char guideline**; detail → `docs/reference/`), the relevant `docs/reference/*`, README(.ko), `CONTRIBUTING.md`, `index.html` SEO, `aiwatch-reports/`
 8. **Commit + PR** (only after the user confirms) — footer required; `closes #N` only when every item is done **and verified** (time/prod-gated verification = remaining → `refs`); also reconcile OTHER open issues this change closes / supersedes / invalidates
 9. **Verify Vercel Preview** (frontend)
-10. **Merge** `gh pr merge --squash --delete-branch` — worker deploy is manual (`npm run deploy:worker`, once, after approval; batch multi-PR deploys)
+10. **Merge** `gh pr merge --squash --delete-branch` — the merge deploys the Workers from CI (`deploy-workers.yml`, #2107); check that run went green
 11. **Verify checklist** against code before closing; periodically re-verify `deferred`/`tracking` issues (later work may have completed one)
-12. **Close** only after verification; deferred items → keep open with a label carrying a **written exit condition**. A production-data check needed after a delay → add a `- [ ] **verify-after YYYY-MM-DD** — what to check + where` line under a `## Production-gated verification` heading at the body bottom; the daily `verify-reminders` Action (#541) pings the operator Discord when due, and scans **both this repo and `aiwatch-reports`**. Machine-checkable? Add an indented Tier-A `assert:` clause (#873) and the job auto-verifies instead of pinging (ticking + commenting + dropping `verify-blocked`; it closes only once EVERY box is ticked) — validate it the moment you add it: `node scripts/verify-assertions.mjs --issue N` (dry-run is the DEFAULT; `--apply` is what mutates — there is no `--dry-run` flag). GA4/CTR/behavioral checks are NOT assertable; leave those as a human ping — but a human ping still has to name what it will READ: add an indented `durable:` sub-line naming an artifact that outlives the date, or the job labels **`verify-undecidable`** (#1206). The same job labels **`body-drift`** on a `verify-blocked` issue whose shipped boxes were never synced (sync at MERGE, step 10 — this is only the backstop), and reminder lines inside a **blockquote are skipped** (#966), so a retrospective `> **Status:**` note may quote a `verify-after` token safely — but **never quote an unchecked `- [ ]` box**: it will never fire, and the only signal is a runtime warn nobody reads.
+12. **Close** only after verification; deferred items → keep open with a label carrying a **written exit condition**. Only an undatable event left: `ship-issue` step 12. A production-data check needed after a delay → add a `- [ ] **verify-after YYYY-MM-DD** — what to check + where` line under a `## Production-gated verification` heading at the body bottom; the daily `verify-reminders` Action (#541) pings the operator Discord when due, and scans **both this repo and `aiwatch-reports`**. Machine-checkable? Add an indented Tier-A `assert:` clause (#873) and the job auto-verifies instead of pinging (ticking + commenting + dropping `verify-blocked`; it closes only once EVERY box is ticked) — validate it the moment you add it: `node scripts/verify-assertions.mjs --issue N` (dry-run is the DEFAULT; `--apply` is what mutates — there is no `--dry-run` flag). GA4/CTR/behavioral checks are NOT assertable; leave those as a human ping — but a human ping still has to name what it will READ: add an indented `durable:` sub-line naming an artifact that outlives the date, or the job labels **`verify-undecidable`** (#1206). The same job labels **`body-drift`** on a `verify-blocked` issue whose shipped boxes were never synced (sync at MERGE, step 10 — this is only the backstop), and reminder lines inside a **blockquote are skipped** (#966), so a retrospective `> **Status:**` note may quote a `verify-after` token safely — but **never quote an unchecked `- [ ]` box**: it will never fire, and the only signal is a runtime warn nobody reads.
 
 > Grammar (`assert:` + `durable:`), the allowlist, fail-open semantics, the label lifecycle, the `verify-overdue` self-healing rules and the 30-day escalation: **[docs/reference/verify-assertions.md](docs/reference/verify-assertions.md)**.
 
-> Never close an issue immediately after merging. Verify each checklist item against the code first; deferred → keep open with a labeled exit condition.
+> Never close an issue immediately after merging. Verify each checklist item against the code first; deferred → keep open with a labeled exit condition (bar the undated-event rule).
 
 ### Debugging rules
 - Before writing any fix, read all relevant code and identify the root cause
@@ -185,13 +185,16 @@ the decision moment instead:
 | `workflow-gates-reminder.sh` | UserPromptSubmit | Re-injects the non-negotiable gates **every turn** (incl. gate 0 = invoke `ship-issue` first). Soft. |
 | `git-mutation-gate.sh` | PreToolUse/Bash | Warns before `git commit`/`push`/`gh pr create`/`merge` — step-3.5, `--no-verify`, docs-drift, methodology-drift (#937), truncated ids (#1053). Soft. |
 | `stop-nag-gate.sh` | Stop | Blocks a closing "shall I proceed / 진행할까요?" and re-prompts. |
-| `evidence-line-gate.mjs` | Stop | A proposal / decision / remaining-work list with no `근거:` line, or whose `미확인` line names a Step-0 row, gets one re-prompt (gate 5). Soft. |
+| `evidence-line-gate.mjs` | Stop | A proposal / decision / remaining-work list with no `근거:` line gets one re-prompt (gate 5); so does a `운영 데이터`/`공식 기록` line admitting an unchecked part, or a cued `미확인` line (#2080); so do stacked `근거:` lines, per `STACKED_MIN_PROSE` (#2102). Soft. |
 | `service-add-gate.mjs` | PreToolUse/Edit\|Write\|MultiEdit | **HARD** — DENIES a new `id:` in `worker/src/services.ts` unless the branch's issue carries a Step-0 block the gate accepts (#1974). |
 | `tooling-trigger.sh` | PreToolUse/Edit\|Write\|MultiEdit | Reminds, by file path, to fetch the live upstream (parsers) / current docs (SDK, bindings) / modern-web-guidance (UI). Soft. |
 | `korean-copy-trigger.sh` | PreToolUse/Edit\|Write\|MultiEdit | On a Korean-copy file (ko.js / methodology·intro templates / LegalContent·AnalysisModal), reminds to run `lint:korean` + re-read the whole card (#1094/#1097). Soft. |
+| `memory-dup-hint.mjs` | PreToolUse/Edit\|Write\|MultiEdit | New memory page → dupes. Soft. |
 | `public-issue-figures-trigger.sh` | PreToolUse/Bash | This repo is PUBLIC: absolute adoption numbers (subscriber/browser/install counts, and any value that divides into one) belong in the private `aiwatch-wiki` bundle — a public issue carries the verdict, field name or ratio only (#1354). Fires on the command name, never on the text. Soft. |
 | **`step35-verify-gate.mjs`** | PreToolUse/Bash + Edit\|Write\|MultiEdit | **HARD** — DENIES a UI/Edge `git commit` with no transcript-confirmed user verification, denies `--no-verify`, denies unauthorized Edit/Write self-edits to `.claude/hooks/**` + `.claude/settings*.json` (Bash writes unchecked). Fail-closed. The COMMIT deny's override is a user turn saying `검증 생략하고 커밋`; a self-edit deny needs stated intent toward the gate instead (`훅 작업`), which that path checks separately. |
-| `review-loop-gate.mjs` | PreToolUse/Task\|Agent | **Telemetry, not a gate** (#1150) — records the round each review spawn declares (or that it declared none), plus the **branch** it ran on, from the session's cwd (#1245). Never blocks; read via `hook-audit`'s `🔁` section. Enforcing convergence stays `ship-issue` steps 5-6 — why, in workflow-hooks.md. |
+| **`repro-gate.mjs`** | PreToolUse/Bash | **HARD** — denies a `gh issue create\|edit\|comment` that `unverifiedIds` reports on; see workflow-hooks.md (#2102). |
+| `repro-run-reminder.mjs` | PreToolUse/Edit\|Write\|MultiEdit | Soft; see workflow-hooks.md (#2102). |
+| `review-loop-gate.mjs` | PreToolUse/Task\|Agent | **Telemetry, not a gate** (#1150) — records each review spawn's round (or none) and **branch** (#1245). Never blocks; read in `hook-audit`'s `🔁` section. Enforcing convergence stays `ship-issue` steps 5-6 — why, in workflow-hooks.md. |
 
 Every fire is logged to `.claude/hook-audit.jsonl` (gitignored); `npm run hook-audit` summarizes.
 The effectiveness signal is the **`Violations intercepted`** tally (`block` / `deny` except `fail-closed` / `no_verify=1`),
@@ -209,13 +212,14 @@ When adding a new monitored service, files across worker, frontend, docs, SEO me
 
 ## Architecture
 
-**AIWatch** is a React SPA that monitors 51 AI services in real time:
-- **38 API services**: Claude, OpenAI, Gemini, Mistral, Cohere, Groq, Together, Fireworks, Cerebras, Perplexity, HuggingFace, Replicate, fal.ai, ElevenLabs, AssemblyAI, Deepgram, Fish Audio, Speechmatics, SpaceXSI, DeepSeek, Kimi, OpenRouter, Bedrock, Azure OpenAI, Pinecone, turbopuffer, Stability AI, Black Forest Labs (FLUX), Voyage AI, Jina AI, Modal, Twelve Labs, Lyceum, LangChain (LangSmith), Helicone, Langfuse, Runway, Luma (Dream Machine)
-- **7 AI apps**: claude.ai, ChatGPT, Character.AI, DeepSeek App, Grok, Kimi App, Grok Bot
-- **6 coding agents**: Claude Code, Codex, Cursor, GitHub Copilot, Windsurf, Junie
+**AIWatch** is a React SPA that monitors 57 AI services in real time:
+- **41 API services**: Claude, OpenAI, Gemini, Mistral, Cohere, Groq, Together, Fireworks, Cerebras, Perplexity, HuggingFace, Replicate, fal.ai, ElevenLabs, AssemblyAI, Deepgram, Fish Audio, Speechmatics, SpaceXSI, DeepSeek, Kimi, OpenRouter, Kilo AI Gateway, Bedrock, Azure OpenAI, Pinecone, turbopuffer, Stability AI, Black Forest Labs (FLUX), Voyage AI, Jina AI, Modal, Twelve Labs, Lyceum, LangChain (LangSmith), Helicone, Langfuse, Runway, Luma (Dream Machine), Tavily, Firecrawl
+- **6 AI apps**: claude.ai, ChatGPT, DeepSeek App, Grok, Kimi App, Grok Bot
+- **7 coding agents**: Claude Code, Codex, Grok Build (Cursor), GitHub Copilot, Windsurf, Junie, Kimi Code
+- **3 AI app builders**: Lovable, v0, AI Studio
 
 ### Tech Stack
-- **React 19 + Vite 8** — SPA, no router library
+- **React 19 + Vite 8**
 - **TailwindCSS v4** — utility classes + CSS custom properties for design tokens (see below)
 - **Cloudflare Workers** — status polling proxy with KV cache
 - **Cloudflare Workers AI** — Gemma 4 26B incident analysis (primary, via `[ai]` binding)
@@ -234,7 +238,7 @@ The full KV reference (40+ keys: pattern, value, TTL, writes/day, purpose) and t
 ```
 api/                 # Vercel Edge Functions (SSR pages + proxies). `_`-prefixed dirs = helpers, not Functions (#867)
   intro.ts           # Landing page (/intro); ?banner=<key> announcement slot
-  is-down.ts         # "Is X Down?" SEO pages (49 services; excl. bedrock/azureopenai)
+  is-down.ts         # "Is X Down?" SEO pages (55 services; excl. bedrock/azureopenai)
   reports.ts         # /reports/* proxy → aiwatch-reports Jekyll site (#264)
   methodology.ts     # Public "How AIWatch Works" page (/methodology, #673)
   plugin.ts          # Claude Code plugin landing (/plugin, #920)
@@ -249,7 +253,7 @@ src/                 # React 19 SPA (Vite, no router — hash routing in App.jsx
   components/        # StatusPill, SkeletonUI, EmptyState, Modal, Sidebar, Topbar, CookieBanner, AnalysisModal
   pages/             # Overview, Latency, Incidents, Uptime, ServiceDetails, Settings, Ranking, Statusline
   hooks/             # usePolling, useTheme, useLang, useSettings, useGitHubStars, useModalDialog
-  utils/             # analytics, calendar, time, pageContext, constants, hashRoute, webhookSubscription, liveIncident (#1104 — the one "is this service still carrying a live incident?" rule the SPA's resolved-claims share), reportGuard (#1369 — one crowd report per service per UTC day; the Edge is-down page carries the same rule as inline source), referenceIncidents (#1669), affectedServices (#1959)
+  utils/             # analytics, calendar, time, pageContext, constants, hashRoute, webhookSubscription, liveIncident (#1104 — the one "is this service still carrying a live incident?" rule the SPA's resolved-claims share), reportGuard (#1369 — one crowd report per service per UTC day; the Edge is-down page carries the same rule as inline source), referenceIncidents (#1669), affectedServices (#1959), reportNotice (#2224)
   locales/           # ko.js, en.js — flat key→string maps
   sw/                # PWA service worker → /sw.js (#1386); policy.js = cache decisions
 worker/src/          # Cloudflare Worker: status polling, KV cache, cron, alerts, AI analysis
@@ -266,7 +270,7 @@ worker/src/          # Cloudflare Worker: status polling, KV cache, cron, alerts
   status-refresh.ts  # StatusRefresher DO decisions (#1910)
   recovery-mark.ts   # The shared "incident resolved" step both cron paths call — recovered: marker + analysis resolvedAt stamp (#1003)
   prediction-snapshot.ts recovery-baseline.ts recovery-baseline-text.ts prediction-accuracy.ts analysis-reads.ts # Per-analysis input snapshots + monthly ledger (#1695); past recovery times (#1697); predicted vs actual, which analyses are read (#1772)
-  archive-patch.ts   # #1295 — corrects a FROZEN monthly archive with the builder's own functions (no mirror); refuses a service whose stored figures do not reproduce
+  archive-patch.ts   # #1295 — corrects a FROZEN monthly archive; refuses a service whose stored figures do not reproduce
   rss.ts             # Incident RSS feeds (/feed.xml, /feed/:slug) + Slack-poller behaviours
   fallback.ts status-view.ts # Fallback recommendation (tiered, Score-ranked); is-down view (#1831)
   service-groups.ts  # Fine service taxonomy (llm/voice/inference/…) → /api/v1/status `group` (mirror of frontend SERVICE_CATEGORIES, sync-tested) (#1068)
@@ -279,12 +283,14 @@ worker/src/          # Cloudflare Worker: status polling, KV cache, cron, alerts
   discord-send-log.ts # One KV key per operator Discord embed
   uptime-showcase.ts # Atlassian's lazy uptime endpoint (#1389)
   cron-heartbeat.ts  # Cron watchdog (#1501)
+  local-outbound.ts  # Local worker sends no operator alerts (#2058)
   uptime-liveness.ts late-resolution.ts reissued-duplicates.ts # Alerts: uptime stopped publishing (#1389/#957); archive row left open (#1797); re-issued id banked twice (#1938)
   suppression.ts     # Operator incident-suppression layer (#904)
   overrides.ts       # Operator incident duration-override layer (#1019) — pins a paperwork-inflated duration, keeps the incident
-  probe.ts probe-archival.ts degradation-count.ts # Direct RTT probing (38 targets) + daily archival + degradation count
+  duration-audit.ts  # Daily read-only audit of approved duration overrides against the public monthly/live responses (#2176)
+  probe.ts probe-archival.ts degradation-count.ts # Direct RTT probing (43 targets) + daily archival + degradation count
   daily-summary.ts weekly-briefing.ts monthly-archive.ts monthly-narrative.ts  # Discord reports + archives
-  api-traffic.ts outage-audience.ts history-click.ts x-reply-mark.ts referral.ts vitals.ts mistral-feed-observation.ts mistral-public-api.ts status-fetch-run.ts drop-log.ts   # WAE/KV instrumentation
+  api-traffic.ts outage-audience.ts history-click.ts slack-cta-click.ts report-click.ts x-reply-mark.ts referral.ts vitals.ts mistral-feed-observation.ts mistral-public-api.ts status-fetch-run.ts drop-log.ts csp-violation.ts # WAE/KV instrumentation
   mistral-email.ts   # email() handler — Mistral notification mail triggers a scrape (#1510)
   kv-read-census.ts  # KV READ attribution (#1224) — every read bucketed by key
   stage-watchdog.ts stage-stall-log.ts # Stalled /api/status/cached stage: log+WAE (#1531/#1934)
@@ -326,16 +332,16 @@ Theme: `data-theme="light"` on `<html>` remaps tokens. Default: dark.
 
 All events use `trackEvent()` from `src/utils/analytics.js`; GA4 activates only on cookie consent (`aiwatch-cookie-consent` localStorage key, shared across SPA / Edge SSR / Jekyll). The cross-surface consent flow (#352), the full event catalog (parameters · location · purpose), and the reports-site events are in **[docs/reference/ga4-events.md](docs/reference/ga4-events.md)**. Read it before adding/changing analytics events or touching consent logic. **#888** — the extension install CTA (a QUIET standalone strip below the is-down answer — NOT a 5th button in the crowded alert block, per CRO evidence — + a landing badge row under the cta-box) is **URL-gated** via `api/_shared/extension-cta.ts` `EXTENSION_STORES` (one link per non-empty store URL — Chrome Web Store + Firefox Add-ons, #1773; all empty = CTA hidden everywhere). On is-down it's ALSO Claude-surface-gated (`isClaudeSurface` — claude/claudeai/claudecode only, since the extension is Claude-only). Fires `install_extension` via the delegated `[data-ga]` listener; pure `renderExtInstallCta` + `isClaudeSurface` unit-tested.
 
-**#998 — there is ONE GA4 property (`G-D4ZWVHQ7JK`) and no dev/staging one**, so local runs report into the numbers we measure growth with. **During a local/MCP screen check, click "Essential Only" — never "Accept All"** (any non-null `aiwatch-cookie-consent` dismisses the banner; only `'granted'` loads gtag.js). E2E is handled structurally: every spec imports `test` from **`tests/fixtures.js`**, whose `context` fixture aborts all `google-analytics.com`/`analytics.google.com` requests — `googletagmanager.com` stays reachable on purpose (static script, no measurement, and consent.spec needs the `_ga` cookie gtag.js writes). Proven at runtime by `tests/ga-block.spec.js` in the always-run `desktop` project (a bare `fetch` at a collect endpoint must not complete) — CI is the wrong place to trust here, since `.env` is gitignored so `VITE_GA4_ID` is EMPTY in CI: the pollution was always a **local**-run and Edge-surface problem, and a broken block would otherwise stay green. Escapes are CI-gated by `scripts/check-e2e-ga-guard.mjs`. Note the asymmetry: the SPA loads gtag.js only on `'granted'`, but the **Edge SSR pages load it unconditionally** and emit cookieless pings with no consent at all — which is why the block has to be at the network layer, not the consent layer, and why a *manual* Edge check still pings (open follow-up). Rationale: [docs/reference/ga4-events.md](docs/reference/ga4-events.md).
+**#998 — there is ONE GA4 property (`G-D4ZWVHQ7JK`) and no dev/staging one**, so local runs report into the numbers we measure growth with. **During a local/MCP screen check, click "Essential Only" — never "Accept All"** (any non-null `aiwatch-cookie-consent` dismisses the banner; only `'granted'` loads gtag.js). E2E is handled structurally: every spec imports `test` from **`tests/fixtures.js`**, whose `context` fixture aborts all `google-analytics.com`/`analytics.google.com` requests — `googletagmanager.com` stays reachable on purpose (static script, no measurement, and consent.spec needs the `_ga` cookie gtag.js writes). Proven at runtime by `tests/ga-block.spec.js` in the always-run `desktop` project (a bare `fetch` at a collect endpoint must not complete) — CI is the wrong place to trust here, since `.env` is gitignored so `VITE_GA4_ID` is EMPTY in CI: the pollution was always a **local**-run and Edge-surface problem, and a broken block would otherwise stay green. Escapes are CI-gated by `scripts/check-e2e-ga-guard.mjs`. The SPA and the Edge SSR pages load gtag.js only on `'granted'` (#2070); the block stays at the network layer because `consent.spec` grants consent on purpose. Rationale: [docs/reference/ga4-events.md](docs/reference/ga4-events.md).
 
 ### Service Status Determination
 Per-service status is resolved in `worker/src/services.ts` with a layered priority chain (multi-component worst-of → component match → overall-indicator fallback → `incidentExclude` bypass → component-status filter → fetch-failure cross-validation). The full ordered rules and their #-issue rationale are in **[docs/reference/status-determination.md](docs/reference/status-determination.md)** — read it before changing status resolution.
 
 ### Status Data Flow
-Browser (60s polling) → `/api/status/cached` (stale → `StatusRefresher` DO: parallel 51-service fetch, KV write) → React state. Cron (`*/5`) handles probing, incident detection + Discord alerts, AI analysis, daily/monthly aggregation, changelog/security/weekly briefing. Full flow (cron, Web Vitals) **[docs/reference/data-flow.md](docs/reference/data-flow.md)**.
+Browser (60s polling) → `/api/status/cached` (stale → `StatusRefresher` DO: parallel 57-service fetch, KV write) → React state. Cron (`*/5`) handles probing, incident detection + Discord alerts, AI analysis, daily/monthly aggregation, changelog/security/weekly briefing. Full flow (cron, Web Vitals) **[docs/reference/data-flow.md](docs/reference/data-flow.md)**.
 
 ### SPA Navigation
-No React Router. Hash-based routing in `App.jsx` — `#claude` for service details, `#latency` for pages. `PageContext` shares current page state. Browser back/forward supported via `popstate` listener.
+Hash-based routing in `App.jsx` — `#claude` for service details, `#latency` for pages. `PageContext` shares current page state.
 
 ### Key Product Constraints
 
@@ -349,7 +355,7 @@ No React Router. Hash-based routing in `App.jsx` — `#claude` for service detai
 - **Contextual + grouped fallback** — the modal/Overview gate on service status, the is-down card + Discord gate on `needsFallback` (#454). A capability-ROUTED outage (#1062) is the ONE path allowed to cross the category filter (#1119). Tier priority + `EXCLUDE_FALLBACK` membership: [docs/reference/fallback-tiers.md](docs/reference/fallback-tiers.md).
 - **Uptime is COMPUTED by AIWatch, not copied** (#1006) — from the provider's own published records, over a trailing 30-day window on the **Official** path. Which parser serves which source is not listed here — `grep -n uptimeSource worker/src/services.ts`. Weights per `/methodology`: full outage 1.0, partial/degraded 0.3, announced maintenance excluded. **Neither the weighting nor the window is uniform across sources (#1110) — never write that they are.** `platform_avg` (Better Stack) measures each resource only over its own monitored days; `parseInstatusNextUptime` lets a provider-published `customImpactPercentage` win; and `uptimeWindowDays` — the short-history disclosure — is emitted on SOME paths only, so a service on one of the others publishes a short history silently (`grep -n uptimeWindowDays worker/src/services.ts`). Per-source detail: [status-determination.md](docs/reference/status-determination.md). incident.io's published `component_uptimes[].uptime` aggregate is NOT a 30-day figure and differs in definition page to page (LangSmith's tracked ~90d and ranked it `fair` on 60-day-old outages; OpenAI's excludes degraded/partial), so copying it made the ranking compare incomparable numbers. Our figure can therefore differ from the % on a provider's own page — by design, and disclosed.
 - **No-official-uptime services** — AIWatch invents **no** uptime value (#713); Score rescales onto available components, `low` confidence withholds the score entirely. Coverage gate (#802) holds a <30-day service out of rankings. **#1186** — the rescale itself IS a mathematical imputation: dropping uptime and computing `(I+R+P)/60×100` is algebraically identical to keeping uptime in a full `/100` sum at the fixed ratio `40/60` of the other three components, so a `medium`-confidence score (probed, no official uptime) is not on the same scale as a `high` one. `Ranking.jsx`/`status-view.ts` therefore rank `medium` in a table/tier separate from `high` — never merged into one shared rank sequence (`splitByConfidence` in `serviceReliability.js`).
-- **Worker deploy rules** — dev via `npx wrangler dev --config worker/wrangler.toml --port 8788`; dry-run before deploy; **deploy once**, only via `npm run deploy:worker` (never bare `wrangler deploy` — it deploys the SPA). Verify the output says `Uploaded aiwatch-worker`.
+- **Worker deploy rules** — dev via `npx wrangler dev --config worker/wrangler.toml --port 8788`; deploys run from CI on merge (#2107); manual fallback only via `npm run deploy:worker` from merged main (never bare `wrangler deploy` — it deploys the SPA). Verify the output says `Uploaded aiwatch-worker`.
 - **Cron `*/5`** — incident detection + Discord alerts (KV ID dedup), AI analysis inline (cancellable 15s budget), holds, cache refresh on a status edge (#488). Alert paths: [docs/reference/discord-alert-paths.md](docs/reference/discord-alert-paths.md).
 - **Frontend deployment** — Vercel, `ai-watch.dev`; `git push origin main` auto-deploys. `npm run build` is local only. `api/` files count against the Hobby **12-Serverless-Function cap** unless edge-runtime or `_`-prefixed (#862/#867; CI guard `check-vercel-function-count`).
 - **CSP (#482)** — enforced on the SPA (`vercel.json`, hash-locked) and per-response on every Edge SSR page (nonce for no-store surfaces, content-hash for cached is-down). Policy + rationale: [docs/reference/reference-csp.md](docs/reference/reference-csp.md).

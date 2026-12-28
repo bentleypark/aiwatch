@@ -191,3 +191,30 @@ describe('#1814 /api/admin/suppress scoped to one service', () => {
     expect(JSON.parse(store[SUPPRESSIONS])).toMatchObject([{ scope: 'incident', incId: 'gb', svcId: 'cursor' }])
   })
 })
+
+describe('#2162 duration-override startedAt over the endpoint', () => {
+  const month = new Date().toISOString().slice(0, 7)
+  const accumulator = JSON.stringify({ lastUpdated: `${month}-11T00:00:00Z`, services: { mistral: {
+    count: 1, totalMinutes: 1269, longestMinutes: 1269, dates: [`${month}-09`], incidentIds: ['c98f0978'], durations: { c98f0978: 1269 },
+    incidents: [{ id: 'c98f0978', title: 't', startedAt: `${month}-09T19:45:00.000Z`, resolvedAt: `${month}-10T16:54:00.000Z`, durationMin: 1269, finalStatus: 'resolved', impact: 'minor' }],
+  } } })
+  const add = (kv: KVNamespace, startedAt: unknown) => workerModule.fetch(
+    call('/api/admin/duration-override', 'POST', { action: 'add', id: 'c98f0978', durationMin: 23, startedAt }), env(kv), ctx)
+
+  it('stores a start inside the incident\'s month as ISO', async () => {
+    const { kv, store } = makeKV({ [`incidents:monthly:${month}`]: accumulator })
+    expect((await add(kv, `${month}-10T08:31:00-08:00`)).status).toBe(200)
+    expect(JSON.parse(store[OVERRIDES])[0]).toMatchObject({ id: 'c98f0978', durationMin: 23, startedAt: `${month}-10T16:31:00.000Z` })
+  })
+
+  it.each([
+    ['a number', 1796917807892],
+    ['a non-ISO date that Date.parse accepts', 'Dec 10'],
+    ['an ISO date-time with no zone', `${month}-10T16:31:00`],
+  ])('refuses %s, and writes nothing', async (_label, startedAt) => {
+    const { kv, store } = makeKV({ [`incidents:monthly:${month}`]: accumulator })
+    const res = await add(kv, startedAt)
+    expect(res.status).toBe(400)
+    expect(store[OVERRIDES]).toBeUndefined()
+  })
+})

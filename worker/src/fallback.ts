@@ -2,7 +2,7 @@
 
 import { isNonReliabilityAdvisory } from './utils'
 import { isAffectedStatus, asServiceStatus } from './status-verdict'
-import { substituteGroupsFor, pickSubstitutes, flattenSubstitutes, type SubstituteGroup } from '../../api/_shared/substitutes'
+import { SUBSTITUTES, substituteGroupsFor, pickSubstitutes, flattenSubstitutes, type SubstituteGroup } from '../../api/_shared/substitutes'
 
 // #756 — stability un-excluded now that the image category has ≥2 members (Stability + FLUX recommend
 // each other in Tier 7); bfl is fallback-eligible from the start (never added here).
@@ -10,12 +10,17 @@ import { substituteGroupsFor, pickSubstitutes, flattenSubstitutes, type Substitu
 // each other in Tier 8); turbopuffer is fallback-eligible from the start (never added here).
 // #880 — voyageai un-excluded now that the embeddings category has ≥2 members (Voyage + Jina recommend
 // each other in Tier 9); jina is fallback-eligible from the start (never added here).
-export const EXCLUDE_FALLBACK = ['replicate', 'huggingface', 'fal', 'modal', 'characterai', 'bedrock', 'azureopenai', 'twelvelabs', 'grokbot', 'lyceum']
+export const EXCLUDE_FALLBACK = ['replicate', 'huggingface', 'fal', 'modal', 'bedrock', 'azureopenai', 'twelvelabs', 'grokbot', 'lyceum']
+
+/** No recommendation is given for this service as the source: excluded, and without a substitute list. */
+export function noFallbackFor(id: string): boolean {
+  return EXCLUDE_FALLBACK.includes(id) && !SUBSTITUTES[id]
+}
 
 // Tier-based priority — same-tier services first via orderForFallback (#1186 — a confidence-aware
 // proportional interleave, NOT a raw Score sort; see that function's doc comment), then adjacent tiers
 // by distance.
-// API tiers (1-9) and the agent tier (11) use distinct number ranges so TIER_LABEL stays unambiguous
+// API tiers (1-10) and the agent tier (11) use distinct number ranges so TIER_LABEL stays unambiguous
 // and the category filter in getFallbacks prevents API ↔ agent leakage on every NON-routed path.
 // #1119 narrowed that claim: a capability-ROUTED source is pinned to the routed TIER instead of its
 // category, so an agent source can route INTO an api sub-tier (intended). The reverse cannot happen —
@@ -33,7 +38,7 @@ export const API_TIER: Record<string, number> = {
   claude: 1, openai: 1, gemini: 1, xai: 1, mistral: 1,
   cohere: 1.5, deepseek: 1.5, kimi: 1.5, perplexity: 1.5,
   groq: 2, together: 2, fireworks: 2, cerebras: 2,
-  bedrock: 3, azureopenai: 3, openrouter: 3,
+  bedrock: 3, azureopenai: 3, openrouter: 3, kilogateway: 3,
   elevenlabs: 4, assemblyai: 4, deepgram: 4, fishaudio: 4, speechmatics: 4,
   // Tier 5 = generative Video (#602 / #601 step B). A distinct tier so a degraded video service
   // recommends its video sibling (distance 0) over a tier-3 LLM router / infra service.
@@ -52,14 +57,19 @@ export const API_TIER: Record<string, number> = {
   // Tier 9 = Embeddings + reranking (#880 / #601 Phase 5). Voyage + Jina recommend each other; voyageai
   // un-excluded from EXCLUDE_FALLBACK now that the category has ≥2 members.
   voyageai: 9, jina: 9,
-  // Tier 11 = Coding agents (#1027) — one tier for all six; multi-form (CLI + IDE), Score-ordered.
-  claudecode: 11, codex: 11, cursor: 11, windsurf: 11, copilot: 11, junie: 11,
-  // App-category services. All six share tier 21, so same-tier distance collapses to 0
+  // Tier 10 = Search / RAG (#392, #2143). Tavily + Firecrawl recommend each other: Tavily serves extract and
+  // crawl, Firecrawl serves search.
+  tavily: 10, firecrawl: 10,
+  // Tier 11 = Coding agents (#1027) — one tier for all of them; multi-form (CLI + IDE), Score-ordered.
+  claudecode: 11, codex: 11, cursor: 11, windsurf: 11, copilot: 11, junie: 11, kimicode: 11,
+  // Tier 12 = AI app builders (#2175). Their own coarse category already keeps them apart from every other service.
+  lovable: 12, v0: 12, aistudio: 12,
+  // App-category services. All five share tier 21, so same-tier distance collapses to 0
   // across every pairing and ordering reduces to Score — identical to the pre-#403 `?? 99`
   // fall-through, just without the warn-once noise. Entries exist only to suppress the
   // `tierFor` warn-once that would otherwise fire whenever chatgpt/claudeai/deepseekapp/grok/kimiapp surface
-  // as the affected service in a fallback flow (Character.AI is in EXCLUDE_FALLBACK so it never does).
-  chatgpt: 21, claudeai: 21, characterai: 21, deepseekapp: 21, grok: 21, kimiapp: 21,
+  // as the affected service in a fallback flow.
+  chatgpt: 21, claudeai: 21, deepseekapp: 21, grok: 21, kimiapp: 21,
 }
 
 // #403 — surfaces the silent-fallback failure mode that produced #402 (Junie-as-#1) without
@@ -140,7 +150,7 @@ export function hasActiveIncident(s: FallbackCandidate): boolean {
   // for Replicate specifically (EXCLUDE_FALLBACK membership, checked elsewhere) — not a durable
   // reason, so excluded here directly rather than relying on that list never changing (round-9
   // structural pass, #1384).
-  return (s.incidents ?? []).some(i => i.status !== 'resolved' && !i.retainedBridge && !isNonReliabilityAdvisory(i.title ?? ''))
+  return (s.incidents ?? []).some(i => i.status !== 'resolved' && !i.retainedBridge && !isNonReliabilityAdvisory(i))
 }
 
 // #859 — a specialized non-LLM API sub-tier only recommends its OWN tier. Cross-tier fill (fill top-2
@@ -307,9 +317,12 @@ export function meetsRequiredCapability(sourceId: string, candidateId: string): 
 // the component that drove the outage can be ABSENT from components[] → degraded.size === 0 →
 // default tier. Acceptable — it fails to the default, never to a wrong capability — but do not
 // assume the two sets agree; verify when adding a service.
+// #2131 — services whose secondary-capability components are never rerouted: an outage on one keeps the
+// service's own tier. Why each is listed: docs/reference/fallback-tiers.md.
+export const NO_CAPABILITY_ROUTING: readonly string[] = ['turbopuffer']
 export function routingTier(svc: Pick<FallbackCandidate, 'id' | 'components'> | undefined): number | null {
   const comps = svc?.components
-  if (!comps || comps.length === 0) return null
+  if (!comps || comps.length === 0 || NO_CAPABILITY_ROUTING.includes(svc!.id)) return null
   const degraded = new Set(
     comps.filter((c) => c.status !== 'operational').map((c) => capabilityOfComponent(c.name)),
   )
@@ -323,14 +336,9 @@ export function routingTier(svc: Pick<FallbackCandidate, 'id' | 'components'> | 
 // is a positive tier (pinned by a unit test). getGroupedFallbacks reads it to LABEL the routed group by
 // capability ("Image generation") instead of the bare tier ("Image"), so the routing is self-describing.
 export function routedCapability(svc: Pick<FallbackCandidate, 'id' | 'components'> | undefined): string | null {
-  const comps = svc?.components
-  if (!comps || comps.length === 0) return null
-  const degraded = new Set(
-    comps.filter((c) => c.status !== 'operational').map((c) => capabilityOfComponent(c.name)),
-  )
-  if (degraded.size !== 1) return null
-  const cap = [...degraded][0]
-  return cap !== 'llm' && cap in CAPABILITY_TIER ? cap : null
+  const tier = routingTier(svc)
+  if (tier === null || tier <= 0) return null
+  return capabilityOfComponent(svc!.components!.find((c) => c.status !== 'operational')!.name)
 }
 
 // #1698 — a component whose name says which half of speech it is.
@@ -424,6 +432,9 @@ type OrderCandidate = {
 const isUncorroborated = (c: OrderCandidate): boolean =>
   c.scoreConfidence === 'high' && c.scoreMetrics?.incidents30d === 0 && c.scoreBreakdown?.responsivenessStatus === 'unsupported'
 
+const isWithheld = (c: OrderCandidate): boolean =>
+  c.aiwatchScore === null && (c.scoreConfidence === 'high' || c.scoreConfidence === 'medium')
+
 export function orderForFallback<T extends OrderCandidate>(
   candidates: T[],
   sourceTier: number,
@@ -443,7 +454,7 @@ export function orderForFallback<T extends OrderCandidate>(
     for (const c of group) {
       // '__none__' covers a caller that doesn't attach scoreConfidence at all (e.g. the RSS feed's
       // degraded path — see orderForFallback's doc comment).
-      const key = isUncorroborated(c) ? 'uncorroborated' : (c.scoreConfidence ?? '__none__')
+      const key = isUncorroborated(c) ? 'uncorroborated' : isWithheld(c) ? 'withheld' : (c.scoreConfidence ?? '__none__')
       const bucket = byConfidence.get(key)
       if (bucket) bucket.push(c)
       else byConfidence.set(key, [c])
@@ -475,7 +486,7 @@ export function orderForFallback<T extends OrderCandidate>(
     // buildRanking hit this exact shape on the Ranking page; a hardcoded 2-key list here missed it.
     for (const [key, bucket] of byConfidence) {
       if (key === 'high' || key === 'medium' || key === 'uncorroborated') continue
-      if (key !== 'low' && key !== '__none__') {
+      if (key !== 'low' && key !== '__none__' && key !== 'withheld') {
         console.warn(`[fallback] unrecognized scoreConfidence "${key}" on ${bucket.map((c) => c.id).join(', ')} — sinking below high/medium instead of dropping`)
       }
       result.push(...bucket)
@@ -501,7 +512,7 @@ export function selectFallbacks<T extends FallbackCandidate>(
   category: string,
   services: T[],
 ): { groups: Array<{ group: SubstituteGroup; items: T[] }>; items?: undefined } | { groups?: undefined; items: T[] } {
-  if (EXCLUDE_FALLBACK.includes(serviceId)) return { items: [] }
+  if (noFallbackFor(serviceId)) return { items: [] }
   if (services.find(s => s.id === serviceId)?.fallbackSuppressed) return { items: [] }
   // #1062 facet B — if the outage is a single secondary-capability component (e.g. OpenAI 'Images'),
   // route candidates to that capability's tier; if it has no peer tier (realtime), suppress.
@@ -593,7 +604,7 @@ export function substituteFallbacks<T extends FallbackCandidate>(
   if (source?.fallbackSuppressed || routingTier(source) === ROUTE_SUPPRESS) return []
   const clean = services.filter(s => !EXCLUDE_FALLBACK.includes(s.id) && s.id !== serviceId
     && isLiveCandidate(s))
-  return pickSubstitutes(groups, clean, (inGroup) => orderForFallback(inGroup, tierFor(serviceId)))
+  return pickSubstitutes(groups, clean, (inGroup) => orderForFallback(inGroup, API_TIER[serviceId] ?? 99))
 }
 
 export function buildFallbackText(fallbacks: Array<{ name: string; score: number | null }>): string {
@@ -609,15 +620,16 @@ export function buildFallbackText(fallbacks: Array<{ name: string; score: number
 }
 
 const CATEGORY_LABEL: Record<string, string> = {
-  api: 'API', app: 'AI Apps', agent: 'Coding Agent',
+  api: 'API', app: 'AI Apps', agent: 'Coding Agent', builder: 'App Builders',
 }
 // #1027 — coding agents collapse to a single "Coding Agent" label (was CLI/IDE/Plugin Agent). It
 // matches CATEGORY_LABEL[agent], mirroring how tier 21 matches CATEGORY_LABEL[app], so the grouped
 // fallback line reads "Coding Agent: Claude Code (Score 90)". LLM / Voice / Infra stay bare because
 // those abbreviations are already self-identifying as service categories in the API space.
 export const TIER_LABEL: Record<number, string> = {
-  1: 'LLM', 1.5: 'LLM', 2: 'LLM Hosting', 3: 'Infra', 4: 'Voice', 5: 'Video', 6: 'Observability', 7: 'Image', 8: 'Vector', 9: 'Embeddings',
+  1: 'LLM', 1.5: 'LLM', 2: 'LLM Hosting', 3: 'Infra', 4: 'Voice', 5: 'Video', 6: 'Observability', 7: 'Image', 8: 'Vector', 9: 'Embeddings', 10: 'Search',
   11: 'Coding Agent', // #1027 — single tier for all coding agents (matches CATEGORY_LABEL[agent])
+  12: 'App Builders', // matches CATEGORY_LABEL[builder]
   21: 'AI Apps', // matches CATEGORY_LABEL[app] so the existing buildGroupedFallbackText copy stays consistent
 }
 
@@ -714,7 +726,7 @@ export function getGroupedFallbacks(
   // operational-but-carrying-an-active-incident (#550, the partial-degradation case where status stays
   // 'operational'). Matches the frontend getGroupedFallbacks intent (which trusts its `affected` list);
   // here the list comes from the incident's own surfaces, so an operational member is the #550 edge, not
-  // a clean service. EXCLUDE_FALLBACK members never anchor (we have no recommendation discipline for them).
+  // a clean service. `noFallbackFor` services never anchor (we have no recommendation discipline for them).
   const eligible = affectedServiceIds
     .map(id => services.find(s => s.id === id))
     .filter((s): s is FallbackCandidate =>
@@ -723,7 +735,7 @@ export function getGroupedFallbacks(
       // form — on 2026-08-14 the extension told users to switch off Claude to ChatGPT / Grok / Junie /
       // Codex because `status.claude.com` was unreachable. An `unknown` service with a genuine active
       // incident still anchors, via `hasActiveIncident`.
-      !!s && !EXCLUDE_FALLBACK.includes(s.id) && (isAffectedStatus(asServiceStatus(s.status)) || hasActiveIncident(s)))
+      !!s && !noFallbackFor(s.id) && (isAffectedStatus(asServiceStatus(s.status)) || hasActiveIncident(s)))
   // #1062 facet B — resolve each anchor's candidates FIRST, keeping only groups that will actually
   // render. A routed service that SUPPRESSES (Realtime) yields no candidates, and its
   // `effectiveTierFor` falls back to its own (LLM) tier — so if it reserved the `api:LLM` key (as a

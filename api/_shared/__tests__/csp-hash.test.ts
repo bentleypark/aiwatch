@@ -31,6 +31,7 @@ describe('buildCspWithHashes (#482)', () => {
     expect(scriptSrc).toContain("'sha256-BBB'")
     expect(scriptSrc).not.toContain("'unsafe-inline'")
     expect(scriptSrc).toContain('https://www.googletagmanager.com')
+    expect(scriptSrc).toContain('https://t1.kakaocdn.net')
   })
 
   it('form-action lets the Kakao share SDK submit to its sharer and follow its login redirect (#1619)', () => {
@@ -42,6 +43,23 @@ describe('buildCspWithHashes (#482)', () => {
   it('defaults to Report-Only; enforce:true switches the header name', () => {
     expect(buildCspWithHashes([]).key).toBe('Content-Security-Policy-Report-Only')
     expect(buildCspWithHashes([], { enforce: true }).key).toBe('Content-Security-Policy')
+  })
+})
+
+describe('extraConnectSrc (#2009)', () => {
+  const connectSrc = (value: string) => value.split(';').map((d) => d.trim()).find((d) => d.startsWith('connect-src'))!
+
+  it('appends the given origins to connect-src and leaves every other directive alone', () => {
+    const base = buildCspWithHashes(['AAA']).value
+    const extra = buildCspWithHashes(['AAA'], { extraConnectSrc: ['https://api.openai.com'] }).value
+    expect(connectSrc(extra).split(/\s+/).slice(-1)).toEqual(['https://api.openai.com'])
+    expect(extra.replace(' https://api.openai.com', '')).toBe(base)
+  })
+
+  it('is empty by default, and cspForHtml passes it through', async () => {
+    expect(connectSrc(buildCspWithHashes([]).value)).not.toContain('api.openai.com')
+    const { value } = await cspForHtml('<script>x()</script>', { extraConnectSrc: ['https://api.openai.com'] })
+    expect(connectSrc(value)).toContain('https://api.openai.com')
   })
 })
 

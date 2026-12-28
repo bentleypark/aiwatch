@@ -2,8 +2,8 @@
 
 import type { ServiceSEO } from './seo-content'
 import { SERVICE_ID_TO_SLUG, SLUG_TO_SERVICE, RELATED_SLUGS, outboundReferralUrl } from './slug-map'
-import { groupIncidents, type GroupingIncident, type GroupRow, type SingleRow } from './incident-grouping'
-import { compareGroupedRows } from './incident-sort'
+import { groupIncidents, getLatestActivityMs, inRecencyWindow, derivedSpanMinutes, bucketKey, autoMonitorState, AUTO_MONITOR_STATES, GROUP_THRESHOLD, type GroupingIncident, type GroupRow, type SingleRow } from './incident-grouping'
+import { compareGroupedRows, rowTier } from './incident-sort'
 import { buildShareUrl } from './share-url'
 // #482 — is-down uses HASH-based CSP (not nonce): it stays edge-cached (s-maxage=60), and the
 // handler hashes the rendered inline scripts per-response (a content hash survives caching, unlike a
@@ -11,10 +11,14 @@ import { buildShareUrl } from './share-url'
 // refactored to delegated listeners (CSP can't admit inline on*= via hashes cleanly).
 import { audienceBeaconScript } from '../_shared/audience-beacon'
 import { historyLinkAttrs, historyClickBeacon } from '../_shared/history-link'
+import { slackCtaAttr, slackCtaClickBeacon } from '../_shared/slack-cta-click'
 import { CONSENT_INIT_COMMENT, consentInitScript } from '../_shared/consent-init'
+import { clarityInitScript } from '../_shared/clarity'
 import { cookieBannerHtml } from '../_shared/cookie-banner'
 import { lastedLine, resolvedDurationMin } from '../../worker/src/prediction-accuracy'
 import { EXTENSION_STORES, renderExtInstallCta, isClaudeSurface } from '../_shared/extension-cta'
+import { reportLinkHtml, REPORT_NEW_CSS, REPORT_NEW_CLIENT_JS, reportClickBeacon, type ReportNotice } from '../_shared/report-notice'
+import { renderDeviceCheck, DEVICE_CHECK_CSS } from '../_shared/device-check'
 import { slackInstallUrl, slackLogoSvg } from '../_shared/slack-install'
 import type { RegionStatusResult } from './region-status'
 import { maintenanceHasEnded, maintenanceIsOngoing } from '../../worker/src/maintenance-phase'
@@ -26,8 +30,7 @@ import type { SharedUpstreamNote } from './shared-upstream-note'
 
 /** Format recovery display — shared with worker/src/ai-analysis.ts */
 function formatRecoveryDisplay(recovery: string): string {
-  if (recovery === 'No historical data for estimation') return 'Monitoring recovery signals...'
-  if (recovery === 'N/A') return 'Exceeded typical pattern'
+  if (recovery === 'No historical data for estimation' || recovery === 'N/A') return 'Monitoring recovery signals'
   return recovery
 }
 
@@ -51,6 +54,15 @@ function recoveryUpperBoundHours(insight: { estimatedRecovery?: string; estimate
   return hours > 0 ? hours : null
 }
 
+/** #1993 — the bound an ACTIVE incident is held to: the current estimate, else the first one when the
+ *  current analysis gave none ("N/A"). Mirrors `liveBoundHours` (worker/src/prediction-accuracy.ts). */
+function liveBoundEn(insight: { estimatedRecovery?: string; estimatedRecoveryHours?: number; firstEstimatedRecoveryHours?: number }): number | null {
+  const current = recoveryUpperBoundHours(insight)
+  if (current != null) return current
+  const first = insight.firstEstimatedRecoveryHours
+  return typeof first === 'number' && first > 0 ? first : null
+}
+
 /** #1003 — the bound a RESOLVED incident is SCORED against: the first, hindsight-free estimate.
  *  Mirrors the worker `scoringBaselineHours` (incident-history.ts) exactly — NUMERIC fields only, no
  *  display-string parse, so this SEO card and the Discord/`/feed`/corpus verdicts can never disagree
@@ -58,9 +70,8 @@ function recoveryUpperBoundHours(insight: { estimatedRecovery?: string; estimate
  *
  *  `estimatedRecoveryHours` is the CURRENT estimate, which the worker's re-analysis ratchets upward
  *  once an incident outruns its own prediction — scoring against it turns the model's misses into wins.
- *  Falls back to it only for analyses written before #1003. The LIVE helpers below deliberately keep
- *  using `recoveryUpperBoundHours` (current estimate + string parse): an ongoing incident needs the
- *  current ETA, not the superseded original. */
+ *  Falls back to it only for analyses written before #1003. The LIVE helpers below use `liveBoundEn`
+ *  instead. */
 function scoringBaselineEn(insight: { estimatedRecoveryHours?: number; firstEstimatedRecoveryHours?: number }): number | null {
   const first = insight.firstEstimatedRecoveryHours
   if (typeof first === 'number' && first > 0) return first
@@ -70,19 +81,19 @@ function scoringBaselineEn(insight: { estimatedRecoveryHours?: number; firstEsti
 
 /** True when an ACTIVE incident has already run past its estimated recovery upper bound, so the stale
  *  short range is no longer credible (a 2–4h estimate on an incident ongoing for days). Mirrors the
- *  frontend `estimateExceeded` + the worker's `recoveryExceeded` gate. Gated on `resolvedAt`, a usable
+ *  frontend `estimateExceeded`. Gated on `resolvedAt`, a usable
  *  bound, and a startedAt. */
 function recoveryEstimateExceeded(
-  insight: { estimatedRecovery?: string; estimatedRecoveryHours?: number; startedAt?: string; resolvedAt?: string } | null | undefined,
+  insight: { estimatedRecovery?: string; estimatedRecoveryHours?: number; firstEstimatedRecoveryHours?: number; startedAt?: string; resolvedAt?: string } | null | undefined,
 ): boolean {
   if (!insight || insight.resolvedAt) return false
-  const bound = recoveryUpperBoundHours(insight)
+  const bound = liveBoundEn(insight)
   if (bound == null || !insight.startedAt) return false
   const elapsed = Date.now() - new Date(insight.startedAt).getTime()
   return Number.isFinite(elapsed) && elapsed > 0 && elapsed > bound * 3_600_000
 }
 
-function recoveryClauseEn(insight: { estimatedRecovery: string; estimatedRecoveryHours?: number; startedAt?: string; resolvedAt?: string }): string {
+function recoveryClauseEn(insight: { estimatedRecovery: string; estimatedRecoveryHours?: number; firstEstimatedRecoveryHours?: number; startedAt?: string; resolvedAt?: string }): string {
   if (insight.resolvedAt) {
     const lasted = lastedLine(insight, insight, 'en')
     return lasted ? ` Lasted ${lasted.value}.` : ''
@@ -107,13 +118,13 @@ export const FAR_EXCEEDED_FACTOR = 3
  *  falls back to the terse "Exceeded typical pattern" when elapsed/range are unavailable. Caller
  *  gates on `recoveryEstimateExceeded`. Meta/share keep the terse wording. */
 export function exceededRecoveryTextEn(
-  insight: { estimatedRecovery?: string; estimatedRecoveryHours?: number; startedAt?: string },
+  insight: { estimatedRecovery?: string; estimatedRecoveryHours?: number; firstEstimatedRecoveryHours?: number; startedAt?: string },
   nowMs: number = Date.now(),
 ): string {
   const started = insight.startedAt ? new Date(insight.startedAt).getTime() : NaN
   const elapsedMin = Number.isFinite(started) ? (nowMs - started) / 60000 : NaN
   const raw = insight.estimatedRecovery
-  const bound = recoveryUpperBoundHours(insight)
+  const bound = liveBoundEn(insight)
   const range = raw && raw !== 'N/A' && raw !== 'No historical data for estimation'
     ? raw
     : (bound != null ? fmtMinEn(Math.round(bound * 60)) : null) // parity with JS predictedHoursText (fmtMin)
@@ -133,6 +144,7 @@ export interface ServiceData {
   latency: number | null
   uptime30d: number | null
   uptimeSource?: string
+  uptimeWindowDays?: number
   lastChecked: string
   incidents: Array<{
     id: string
@@ -232,7 +244,7 @@ function statusEmoji(status: string): string {
 //     not the rule (mirrors `normalizeCachedService` in `worker/src/status-verdict.ts`). Its window is
 //     NOT a cache TTL: `/api/status/cached` decodes on read, so once the worker is deployed this page can
 //     never see the legacy pair again. The window is "until the worker deploy happens" — open-ended,
-//     because Vercel auto-deploys `api/` on merge while the worker deploy is manual.
+//     because Vercel and the worker deploy separately (the worker's CI deploy can fail or lag).
 function isStatusUnknown(service: ServiceData): boolean {
   if (service.status === 'unknown') return true
   if (service.sourceDead && !service.probeConfirmed) return true
@@ -282,15 +294,6 @@ function statusAnswer(status: string): { yesno: string; phrase: string } {
   // #1233 — unrecognised → the same honest non-answer, never a "Yes … is down right now" we cannot back.
   return { yesno: 'Unknown', phrase: "status can't be confirmed — AIWatch can't read the provider's status page right now" }
 }
-
-// #572: the is-down header links the monthly reports. Was hardcoded to /reports/2026-03/
-// "March 2026 Report" (stale). Reports publish on a LAGGING, variable cadence — as of
-// 2026-06-04 the latest live report is April (May not generated yet) — so a date-derived
-// "previous month" link 404s. Determining the latest *existing* report reliably would need a
-// per-render network probe of the reports site (bad for fast SSR) or a worker-cached
-// latest-month, both overkill for a header link. Instead link the /reports/ index, which is
-// always live and lists reports newest-first → the reader lands on the latest published one.
-const REPORTS_INDEX_HREF = '/reports/'
 
 // #575 — crowd-report collect endpoint (worker). Hardcoded like the OG image URL above; a one-line
 // swap to http://localhost:8788/api/report-issue is the only change needed for local verification.
@@ -373,6 +376,98 @@ function formatDate(iso: string, dayOnly = false, derivedDay?: string): string {
   return dayOnly ? day : `${day}, ${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')} UTC`
 }
 
+/** #2062 — `LOCAL_TIME_CLIENT_JS` rewrites this in the viewer's zone; `text` is the no-JS fallback. */
+export function localTimeTag(at: Date, text: string, attrs = ''): string {
+  return `<time class="local-time" datetime="${at.toISOString()}"${attrs}>${esc(text)}</time>`
+}
+
+/** `formatDate` as markup; a day-only value gets no `local-time` class. */
+function dateHtml(iso: string, dayOnly = false, derivedDay?: string): string {
+  const d = new Date(dayOnly && derivedDay ? `${derivedDay}T12:00:00Z` : iso)
+  const text = formatDate(iso, dayOnly, derivedDay)
+  if (Number.isNaN(d.getTime())) return esc(text)
+  return dayOnly ? `<time datetime="${d.toISOString().slice(0, 10)}">${esc(text)}</time>` : localTimeTag(d, text)
+}
+
+/** #2062 — the default shape is `src/utils/time.js`'s `formatDate`; the range shapes are
+ *  `src/utils/maintenance.js`'s `formatMaintenanceRange`. */
+export const LOCAL_TIME_CLIENT_JS = `document.addEventListener('DOMContentLoaded',function(){
+function fmt(d,o,l){o.hourCycle='h23';return new Intl.DateTimeFormat(l||'en-US',o).format(d)}
+function day(d){return fmt(d,{year:'numeric',month:'2-digit',day:'2-digit'},'en-CA')}
+function full(d){return fmt(d,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',timeZoneName:'short'})}
+var t=document.querySelectorAll('time.local-time[datetime]');
+for(var i=0;i<t.length;i++){
+var d=new Date(t[i].getAttribute('datetime'));
+var k=t[i].getAttribute('data-format');
+t[i].textContent=k==='date'?day(d)
+:k==='range-start'?fmt(d,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})
+:k==='range-end'&&day(new Date(t[i].getAttribute('data-from')))===day(d)?fmt(d,{hour:'2-digit',minute:'2-digit',timeZoneName:'short'})
+:full(d)}
+var z=document.querySelectorAll('.local-time-utc');
+for(var j=0;j<z.length;j++)z[j].textContent=''});`
+
+/** #2062 — regroups the incident list by the viewer's local day, as the dashboard groups it. */
+export function regroupClientJs(): string {
+  return `document.addEventListener('DOMContentLoaded',function(){
+var card=document.querySelector('[data-regroup]');if(!card)return;
+var STATES=${JSON.stringify(AUTO_MONITOR_STATES)};
+var fmt=new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',day:'2-digit'});
+function attr(el,a){return el.getAttribute(a)}
+function time(el){return el.querySelector('.incident-meta>time')}
+function parse(html){var box=document.createElement('div');box.innerHTML=html;return box}
+var all=Array.prototype.map.call(card.querySelectorAll('[data-index]'),function(el){
+return {el:el,index:+attr(el,'data-index'),active:+attr(el,'data-active'),tier:+attr(el,'data-tier'),day:attr(el,'data-day'),span:attr(el,'data-span')}});
+all.sort(function(a,b){return a.index-b.index});
+var buckets=new Map(),plain=[],runs=[],rows=[];
+all.forEach(function(u){
+if(u.el.classList.contains('incident-group')){runs.push(u);return}
+var title=attr(u.el,'data-bucket'),at=time(u.el);
+if(title===null||!at){plain.push(u);return}
+var key=JSON.stringify([fmt.format(new Date(attr(at,'datetime'))),title]),b=buckets.get(key);
+if(!b){buckets.set(key,{title:title,units:[u]})}else{b.units.push(u)}});
+buckets.forEach(function(b){
+if(b.units.length<${GROUP_THRESHOLD}){rows.push.apply(rows,b.units);return}
+function pick(k){return b.units.map(function(u){return u[k]})}
+rows.push({title:b.title,index:b.units[0].index,active:Math.max.apply(null,pick('active')),tier:Math.min.apply(null,pick('tier')),day:null,items:pick('el')})});
+var units=rows.concat(plain,runs);
+function name(u){return u.el.querySelector('.incident-title').textContent}
+units.sort(function(a,b){return b.active-a.active||a.index-b.index});
+var days={};
+units.forEach(function(u,i){if(u.day!==null)(days[u.day]=days[u.day]||[]).push(i)});
+Object.keys(days).forEach(function(d){
+var slots=days[d],own=slots.map(function(i){return units[i]});
+own.sort(function(a,b){
+if(a.span!==b.span){if(a.span===null)return -1;if(b.span===null)return 1;return b.span-a.span}
+return name(a).localeCompare(name(b))});
+slots.forEach(function(i,k){units[i]=own[k]})});
+units.sort(function(a,b){return a.tier-b.tier});
+var nodes=units.map(function(u){
+if(!u.items)return u.el;
+var g=parse(${JSON.stringify(groupHtml('', '', '', ''))}).firstChild;
+var seen=u.items.map(function(el){return attr(el,'data-state')});
+var states=STATES.filter(function(s){return seen.indexOf(s)>=0});
+var head=g.querySelector('.incident-group-title');
+head.prepend((states.length?states.join(' / ')+': ':'')+u.title);
+head.querySelector('span').textContent='\\u00b7 '+u.items.length+'\\u00d7';
+var times=u.items.map(time).sort(function(x,y){return attr(x,'datetime')<attr(y,'datetime')?-1:1});
+var meta=g.querySelector('.incident-group-meta');
+if(!u.items.every(function(el){return attr(el,'data-status')===attr(u.items[0],'data-status')}))meta.append(times[0].cloneNode(true),' \\u2192 ');
+meta.append(times[times.length-1].cloneNode(true));
+var list=g.querySelector('.incident-group-entries');
+u.items.forEach(function(el){list.append(el)});
+return g});
+card.textContent='';
+nodes.slice(0,${INCIDENT_PREVIEW_ROWS}).forEach(function(n){card.append(n)});
+var rest=nodes.slice(${INCIDENT_PREVIEW_ROWS});
+if(!rest.length)return;
+var more=parse(${JSON.stringify(moreRowsHtml('', ''))});
+more.querySelector('.ih-toggle').setAttribute('aria-label','Show '+rest.length+' more incidents');
+more.querySelector('.ih-more-open').textContent='Show '+rest.length+' more';
+var box=more.querySelector('.ih-rest');
+rest.forEach(function(n){box.append(n)});
+while(more.firstChild)card.append(more.firstChild)});`
+}
+
 /** True when this incident's timestamp was reconstructed by AIWatch rather than published. */
 function isDailyRecordIncident(inc: { derived?: string } | null | undefined): boolean {
   return inc?.derived === 'status_history'
@@ -439,15 +534,15 @@ export function renderScheduledMaintenance(windows: ServiceData['scheduledMainte
     if (Number.isNaN(start.getTime())) return ''
     const full = (d: Date) => d.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
     const range = end && !Number.isNaN(end.getTime())
-      ? `${full(start)}–${end.toISOString().slice(0, 10) === start.toISOString().slice(0, 10) ? end.toLocaleString('en-US', { timeStyle: 'short', timeZone: 'UTC' }) : full(end)} UTC`
-      : `${full(start)} UTC`
+      ? `${localTimeTag(start, full(start), ' data-format="range-start"')}–${localTimeTag(end, end.toISOString().slice(0, 10) === start.toISOString().slice(0, 10) ? end.toLocaleString('en-US', { timeStyle: 'short', timeZone: 'UTC' }) : full(end), ` data-format="range-end" data-from="${start.toISOString()}"`)}`
+      : localTimeTag(start, full(start))
     const components = window.componentNames.length ? `<div style="font-size:13px;color:#8b949e;margin:6px 0 0">Affected: ${esc(window.componentNames.join(', '))}</div>` : ''
     const description = window.description ? `<p style="margin:6px 0 0">${esc(window.description)}</p>` : ''
     const services = window.services?.length ? `<div style="font-size:13px;color:#8b949e;margin:6px 0 0">Services: ${esc(window.services.join(', '))}</div>` : ''
     return `<div style="background:#0d1117;border:1px solid rgba(255,255,255,0.07);border-left:3px solid #58a6ff;border-radius:8px;padding:16px;margin:12px 0">
 <div style="font-family:'IBM Plex Mono',monospace;font-size:11px;text-transform:uppercase;letter-spacing:0.06em;color:#8b949e;margin-bottom:6px">${phase === 'ongoing' ? 'Maintenance in progress' : 'Scheduled maintenance'}</div>
 <div style="font-weight:600">${esc(window.title)}</div>
-<div style="font-size:13px;color:#8b949e;margin:4px 0 0">${esc(range)}</div>${description}${components}${services}
+<div style="font-size:13px;color:#8b949e;margin:4px 0 0">${range}<span class="local-time-utc"> UTC</span></div>${description}${components}${services}
 </div>`
   }).join('')
 }
@@ -491,7 +586,7 @@ export function renderPage(
   // #1053 — cross-provider upstream note for THIS service: its own status page names a provider that
   // is itself down. Set by api/is-down.ts from /api/status/cached's `upstreamLinks`; null when the
   // worker's gate did not fire OR when the worker predates #1053 (deploy skew — Vercel ships this on
-  // merge, the worker deploy is manual). Distinct from `supplyChainNote`, which is AWS-region-scoped.
+  // merge, the worker deploys separately). Distinct from `supplyChainNote`, which is AWS-region-scoped.
   upstreamNote?: UpstreamNoteLike | null,
   // #1062 facet B — set when the outage ROUTES to a capability tier (e.g. "Image generation"); names the
   // affected capability in the Alternatives headings so a routed recommendation self-describes. Absent = a
@@ -505,6 +600,8 @@ export function renderPage(
   fallbackGroups?: Array<{ use: string; items: Fallback[] }>,
   estimateAccuracy?: EstimateAccuracy | null,
   sharedUpstreamNotes: SharedUpstreamNote[] = [],
+  // #2224 — null when the worker has no published month recorded.
+  reportNotice: ReportNotice | null = null,
 ): string {
   // #566: lead the SERP title with the live status answer (falls back to "Live Status"
   // when status data is unavailable) so the result answers the query before the click.
@@ -575,6 +672,7 @@ export function renderPage(
   const ogTitle = service
     ? `Is ${seo.displayName} Down? ${statusTitleLabel(ogStatus)} | AIWatch`
     : title
+  const outageActive = service ? ['down', 'degraded'].includes(assertableStatus(service)) : false
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -605,13 +703,14 @@ export function renderPage(
 
 ${CONSENT_INIT_COMMENT}
 ${consentInitScript()}
+${clarityInitScript()}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 
 ${renderJsonLd(slug, seo, service)}
 ${renderBreadcrumbJsonLd(slug, seo)}
-${renderFaqJsonLd(seo)}
+${renderFaqJsonLd(faqEntries(seo, service))}
 
 <style>
 :root{color-scheme:dark}
@@ -713,6 +812,8 @@ textarea.report-input{min-height:72px;resize:vertical}
 .rep-toggle:checked~.rep-more-label .rep-more-open{display:none}
 .rep-toggle:checked~.rep-more-label .rep-more-close{display:inline}
 .rep-toggle:focus-visible~.rep-more-label{outline:2px solid #58a6ff;outline-offset:2px}
+${DEVICE_CHECK_CSS}
+${REPORT_NEW_CSS}
 .links{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .links a{font-size:13px;padding:6px 12px;background:#161b22;border:1px solid rgba(255,255,255,0.07);border-radius:4px;color:#8b949e}
 .links a:hover{color:#e6edf3;text-decoration:none}
@@ -727,13 +828,17 @@ textarea.report-input{min-height:72px;resize:vertical}
 @media(max-width:600px){h1{font-size:22px}.container{padding:16px 12px}.incident-group>summary{flex-direction:column;align-items:flex-start;gap:2px}.incident-group-title{flex:none}.incident-group-meta{white-space:normal}.fallback-item{gap:10px}}
 </style>
 <script>${LAST_CHECKED_CLIENT_JS}</script>
+<script>${regroupClientJs()}</script>
+<script>${LOCAL_TIME_CLIENT_JS}</script>
 </head>
 <body>
 <div class="container">
 
-${renderStatusHeader(service, seo)}
+${renderStatusHeader(service, seo, reportNotice)}
+<script>${REPORT_NEW_CLIENT_JS}</script>
 ${renderCTA(seo, service ? assertableStatus(service) : 'operational', slug, service?.id ?? slug)}
 ${isClaudeSurface(service?.id ?? slug) ? renderExtInstallCta(EXTENSION_STORES, { loc: 'is_down_page', variant: 'is-down' }) : ''}
+${renderDeviceCheck(resolveBeaconSvcId(slug, service), outageActive)}
 ${renderAIInsight(aiInsights && aiInsights.length > 0 ? aiInsights : aiInsight, service ? assertableStatus(service) : undefined, fallbacks, fallbackCapabilityLabel, hasLiveIncident(service), recoveryBaseline ?? undefined, fallbackGroups, estimateAccuracy ?? undefined)}
 ${supplyChainNote ? `<p class="meta" style="color:#d29922">&#x26A0;&#xFE0F; AWS infrastructure issue (${esc(supplyChainNote.regions)}) &mdash; ${supplyChainNote.confirmed ? `${esc(seo.displayName)} is degraded and attributes it to an AWS/upstream issue` : `${esc(seo.displayName)} runs on AWS and may be affected`}</p>` : ''}
 ${renderUpstreamNote(upstreamNote, seo.displayName)}
@@ -746,14 +851,14 @@ ${renderIncidents(service)}
 ${renderReportFeed(reports, seo)}
 ${renderDescription(seo, service)}
 ${renderErrors(seo)}
-${renderFAQ(seo)}
+${renderFAQ(faqEntries(seo, service))}
 ${renderFallbacks(seo, fallbacks, service?.id, fallbackCapabilityLabel, fallbacksUnavailable, fallbackGroups)}
 ${renderShareButtons(seo, service, canonical, ogImageUrl, aiInsight)}
 ${renderBadgeEmbed(slug, seo)}
 ${renderFooter(slug)}
 
 </div>
-${renderDelegatedListeners(resolveBeaconSvcId(slug, service), service ? ['down', 'degraded'].includes(assertableStatus(service)) : false)}
+${renderDelegatedListeners(resolveBeaconSvcId(slug, service), outageActive)}
 ${cookieBannerHtml()}
 </body>
 </html>`
@@ -790,6 +895,9 @@ export function renderDelegatedListeners(svcId: string, active: boolean): string
 // server-side. → one WAE point → daily is-down Audience. Shared with the group page (#1193), which
 // the Reddit block's family link points at — see api/_shared/audience-beacon.ts. This is the per-service surface (#1280).
 ${audienceBeaconScript(svcId, active, 'service')}
+// #2129 — consent-free count of the two Slack alert buttons (GA below is the consent-gated floor).
+${slackCtaClickBeacon(active, 'service')}
+${reportClickBeacon('service')}
 document.addEventListener('click', function (e) {
   var g = e.target.closest('[data-ga]');
   if (g) {
@@ -813,6 +921,7 @@ document.addEventListener('click', function (e) {
       if (d.gaMethod) { p.method = d.gaMethod; p.content_type = 'is_x_down'; }
       if (d.gaItem) p.item_id = d.gaItem;
       if (d.gaDest) p.destination = d.gaDest;
+      if (d.gaBadge) p.badge = d.gaBadge;
       gtag('event', d.ga, p);
     }
   }
@@ -881,11 +990,18 @@ export function linkifyFaqAnswer(text: string): string {
   return out
 }
 
-function renderFaqJsonLd(seo: ServiceSEO): string {
+/** The live entry exists only when its data does, so it never stands in for a static answer (#1742). */
+export function faqEntries(seo: ServiceSEO, service: ServiceData | null): ServiceSEO['faqs'] {
+  const q = seo.outageFrequencyFaq
+  const a = q ? buildDataSummary(service, seo.displayName) : ''
+  return q && a ? [...seo.faqs, { q, a }] : seo.faqs
+}
+
+function renderFaqJsonLd(faqs: ServiceSEO['faqs']): string {
   const data = {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
-    'mainEntity': seo.faqs.map(f => ({
+    'mainEntity': faqs.map(f => ({
       '@type': 'Question',
       'name': f.q,
       'acceptedAnswer': { '@type': 'Answer', 'text': f.a },
@@ -1161,8 +1277,7 @@ ${n.peers.map((u) => upstreamRow(u, displayName, n.fromId, 'shared_cause_link'))
 export function renderRegionRecommendation(rec: RegionStatusResult | null, slug: string): string {
   if (!rec) return ''
   // Three skip conditions, same as ActionBanner (#422 Phase 1):
-  //   - hasRegionSpecific=false → global incident hit every region; recommending
-  //     a region would be misleading
+  //   - hasRegionSpecific=false → no incident names a tracked region
   //   - allDown → no healthy region to switch to
   //   - !recommendedRegion → defensive, same as allDown in practice
   if (!rec.hasRegionSpecific || rec.allDown || !rec.recommendedRegion) return ''
@@ -1189,7 +1304,7 @@ ${docsHref ? `<br><a href="${docsHref}" target="_blank" rel="noopener noreferrer
 </div>`
 }
 
-function renderStatusHeader(service: ServiceData | null, seo: ServiceSEO): string {
+function renderStatusHeader(service: ServiceData | null, seo: ServiceSEO, reportNotice: ReportNotice | null): string {
   if (!service) {
     return `<div class="header">
 <h1>Is ${esc(seo.displayName)} Down?</h1>
@@ -1211,25 +1326,30 @@ function renderStatusHeader(service: ServiceData | null, seo: ServiceSEO): strin
   const displayStatus = asserted === 'unknown' ? 'unknown' : isPartial ? 'partial' : service.status
   const color = statusColor(displayStatus)
   const compStr = `${partialCount} component${partialCount > 1 ? 's' : ''}`
+  const stale = !!service.incidentSourceStale
+  const incidents = Array.isArray(service.incidents) ? service.incidents : []
+  const providerOpen = incidents.filter((i) => i?.status !== 'resolved' && !isDailyRecordIncident(i))
   const answer = displayStatus === 'partial'
     ? { yesno: 'Partial', phrase: `has ${compStr} affected (operational overall)` }
-    : statusAnswer(displayStatus) // #566 — on-page direct answer (feeds Google's auto-snippet)
+    : displayStatus === 'operational' && !stale && providerOpen.some((i) => i.status !== 'monitoring')
+      ? { yesno: 'No', phrase: 'is operational', qualifier: "but the provider's incident is still open", qualifierColor: '#d29922' }
+      : displayStatus === 'operational' && !stale && providerOpen.length > 0
+        ? { yesno: 'No', phrase: 'is operational', qualifier: 'but the provider is still monitoring an incident', qualifierColor: '#58a6ff' }
+        : statusAnswer(displayStatus) // #566 — on-page direct answer (feeds Google's auto-snippet)
   const hasUptime = typeof service.uptime30d === 'number' && !Number.isNaN(service.uptime30d)
   const gradeStr = service.scoreGrade ? ` (${service.scoreGrade.charAt(0).toUpperCase() + service.scoreGrade.slice(1)})` : ''
   // #591 — a stale-source service carries a frozen uptime30d + an inflated score; omit both here
   // (the ⚠️ note below explains why). Status/last-checked stay — they are the freshest verdict we have,
   // which is NOT the same as a measurement (#1268): depending on which writer set the flag the badge may
   // be a live feed, a probe override, or an unmeasured default, and this file cannot tell them apart.
-  const stale = !!service.incidentSourceStale
   const metaParts = [`Last checked: ${lastCheckedTime(service.lastChecked)}`]
   if (hasUptime && !stale) metaParts.push(`Uptime: ${service.uptime30d!.toFixed(2)}%`)
   if (service.aiwatchScore != null && !stale) metaParts.push(`AIWatch Score: ${service.aiwatchScore}${esc(gradeStr)}`)
-  const incidents = Array.isArray(service.incidents) ? service.incidents : []
   const lastIncident = incidents.length > 0 ? incidents[0] : null
 
   return `<div class="header">
 <h1>${statusEmoji(displayStatus)} Is ${esc(seo.displayName)} Down?</h1>
-<p style="font-size:20px;font-weight:600;color:${color};margin:12px 0">${answer.yesno} &mdash; ${esc(seo.displayName)} ${answer.phrase}</p>
+<p style="font-size:20px;font-weight:600;color:${color};margin:12px 0">${answer.yesno} &mdash; ${esc(seo.displayName)} ${answer.phrase}${'qualifier' in answer ? `, <span style="color:${answer.qualifierColor}">${answer.qualifier}</span>` : ''}</p>
 ${/* #1268 — this note sits directly under the ANSWER, not at the foot of the header. It used to render
       last, below "No recent incidents" and the ranking line, so the first thing a reader (or a search
       snippet) took from the page was a flat green verdict about a service whose status source we cannot
@@ -1262,23 +1382,8 @@ ${/* #1268 — a stale source with NOTHING behind it asserts neither branch. "No
       an AGING Flashduty feed (past the 1h soft-stale window, inside the 3h TTL) re-asserts the flag
       while still serving a live badge AND live incidents — `readFlashdutyStatus` preserves them
       deliberately. Withholding on bare `stale` deleted the only surviving description of what was wrong
-      from a page answering "Yes — down": `renderIncidents` is stale-gated too, and the #1104 note is
-      `!stale`-gated, so the page said an outage was happening and named nothing. */''}${stale && incidents.length === 0 ? '' : lastIncident ? `<p class="meta">Last incident: ${esc(formatDate(lastIncident.startedAt, isDailyRecordIncident(lastIncident), lastIncident.derivedDay))} &mdash; ${esc(lastIncident.title)}${lastIncident.duration ? ` (${esc(incidentDurationEn(lastIncident)!)}${isDailyRecordIncident(lastIncident) && lastIncident.continuing ? ', ongoing' : ''})` : lastIncident.status === 'resolved' ? ' (duration unknown)' : ' (ongoing)'}${isDailyRecordIncident(lastIncident) ? ' &mdash; start time not published by the provider' : lastIncident.startUnknown ? ' &mdash; no usable time range for this incident' : ''}</p>` : '<p class="meta">No recent incidents</p>'}
-${/* #1104 — withholding the "Resolved" label stopped the false claim but left the page answering
-      "Operational" directly above an Investigating row with nothing reconciling the two. The AI card
-      cannot do that job: it renders '' whenever no analysis exists, which is the state right after a
-      new incident and whenever the cron's 15s budget ran out. Hence a header line that does not
-      depend on the analysis.
-      Wording is "are operational", NOT "have recovered": a live incident is also present for the #970
-      `impact: none` keep and the `unjudgeable` fail-open, where our component never left operational
-      and there was no recovery to report. The current reading is true in every keep path.
-      Four exclusions, each because the note's claim would otherwise be FALSE, not merely noisy:
-      `asserted` (not raw `status`) because an unreadable source publishes no verdict at all (#1004),
-      so "our components have recovered" is exactly what we cannot say; `!isPartial` because that
-      header answers "N components affected" and the note would deny the line above it; `!stale`
-      because a frozen array's open incident is frozen too, and asserting it is CURRENTLY open is the
-      same #591 false-currency `renderIncidents` refuses a few hundred lines below; and a #1623 daily
-      record row, because the provider published no incident to call "the provider's". */''}${asserted === 'operational' && !isPartial && !stale && (Array.isArray(service?.incidents) ? service.incidents : []).some((i) => i?.status !== 'resolved' && i?.status !== 'monitoring' && !isDailyRecordIncident(i)) ? `<p class="meta" style="color:#d29922">&#x26A0;&#xFE0F; The components AIWatch tracks for ${esc(seo.displayName)} are operational, but the provider's incident below is still open.</p>` : ''}
+      from a page answering "Yes — down": `renderIncidents` is stale-gated too, and the #1104 headline clause is
+      `!stale`-gated, so the page said an outage was happening and named nothing. */''}${stale && incidents.length === 0 ? '' : lastIncident ? `<p class="meta">Last incident: ${dateHtml(lastIncident.startedAt, isDailyRecordIncident(lastIncident), lastIncident.derivedDay)} &mdash; ${esc(lastIncident.title)}${lastIncident.duration ? ` (${esc(incidentDurationEn(lastIncident)!)}${isDailyRecordIncident(lastIncident) && lastIncident.continuing ? ', ongoing' : ''})` : lastIncident.status === 'resolved' ? ' (duration unknown)' : ' (ongoing)'}${isDailyRecordIncident(lastIncident) ? ' &mdash; start time not published by the provider' : lastIncident.startUnknown ? ' &mdash; no usable time range for this incident' : ''}</p>` : '<p class="meta">No recent incidents</p>'}
 ${'' /* #857 — this meta line always renders. When the service is ranked it leads with the rank clause;
    when it's unranked (score withheld during a new service's coverage/confidence ramp, e.g. turbopuffer)
    it leads with a monthly-report context sentence instead of the rank — so the reports pointer keeps a
@@ -1287,7 +1392,7 @@ ${'' /* #857 — this meta line always renders. When the service is ranked it le
    `s.scoreConfidence === target.scoreConfidence`), never a combined high+medium count — so a medium-
    confidence service's "#N of M" must say what M actually counts, or a small M (e.g. "of 4") reads as an
    unexplained shrink for a reader who just saw a much larger number on the dashboard's high table. */}
-<p class="meta">${service.rank ? `${esc(seo.displayName)} is ranked <strong>#${service.rank}${service.rankTied ? ' (tied)' : ''}</strong> of ${service.totalRanked} AI services${service.scoreConfidence === 'medium' ? ' with no official uptime metric (scored on incidents, recovery, and responsiveness only)' : ''} by <a href="https://ai-watch.dev/#ranking" data-ga="click_ranking" data-ga-loc="is_down_page" data-ga-source="header">AIWatch reliability score</a>` : `See how AI services rank on reliability, uptime, and incidents each month`} &middot; <a href="${REPORTS_INDEX_HREF}" data-ga="click_reports" data-ga-loc="is_down_page" data-ga-source="header">${REPORTS_INDEX_LABEL} &rarr;</a></p>
+<p class="meta">${service.rank ? `${esc(seo.displayName)} is ranked <strong>#${service.rank}${service.rankTied ? ' (tied)' : ''}</strong> of ${service.totalRanked} AI services${service.scoreConfidence === 'medium' ? ' with no official uptime metric (scored on incidents, recovery, and responsiveness only)' : ''} by <a href="https://ai-watch.dev/#ranking" data-ga="click_ranking" data-ga-loc="is_down_page" data-ga-source="header">AIWatch reliability score</a>` : `See how AI services rank on reliability, uptime, and incidents each month`} &middot; ${reportLinkHtml({ notice: reportNotice, badge: displayStatus === 'operational', fallbackLabel: REPORTS_INDEX_LABEL, location: 'is_down_page', source: 'header' })}</p>
 </div>`
 }
 
@@ -1426,8 +1531,7 @@ button.btn{cursor:pointer;font-family:inherit;line-height:inherit}
 .cta-alt{font-size:12px;margin-top:10px;color:#8b949e}
 .cta-alt a{color:#8b949e;text-decoration:underline}
 .cta-alt a:hover{color:#c9d1d9}
-.link-btn{background:none;border:none;padding:0;font:inherit;color:#8b949e;text-decoration:underline;cursor:pointer}
-.link-btn:hover{color:#c9d1d9}
+.cta-alt a[data-slack-cta]{white-space:nowrap}
 `
 
 export function alertCtaTitle(displayName: string, status: string, unknownNames?: string): string {
@@ -1452,8 +1556,8 @@ export function alertCopyClientJs(location: string): string {
   else{prompt('Copy RSS URL:',u)}
 }
 function copySlackFeed(b){
-  var c=b.dataset.slack, orig=b.textContent;
-  function done(){b.textContent='Copied! Paste into any Slack channel';setTimeout(function(){b.textContent=orig},2200);typeof gtag==='function'&&gtag('event','copy_slack_feed',{location:'${location}',service_id:b.dataset.svc})}
+  var c=b.dataset.slack, l=b.querySelector('.btn-label')||b, orig=l.textContent;
+  function done(){l.textContent='Copied! Paste into any Slack channel';setTimeout(function(){l.textContent=orig},2200);typeof gtag==='function'&&gtag('event','copy_slack_feed',{location:'${location}',service_id:b.dataset.svc})}
   if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(c).then(done).catch(function(){prompt('Copy Slack command:',c)})}
   else{prompt('Copy Slack command:',c)}
 }
@@ -1486,10 +1590,10 @@ export function renderCTA(seo: ServiceSEO, status: string, slug: string, svcId: 
   return `<div class="cta">
 <p class="cta-title">${esc(message)}</p>
 <div class="cta-buttons">
-<a class="btn btn-brand btn-slack" href="${esc(slackInstallUrl([svcId]))}" data-ga="click_add_to_slack" data-ga-loc="is_down_page" data-ga-svc="${esc(svcId)}">${slackLogoSvg()}<span>Add to Slack</span></a>
+<button type="button" class="btn btn-brand btn-slack" data-slack="/feed subscribe https://ai-watch.dev/feed/${esc(slug)}" data-svc="${esc(svcId)}" data-action="copy-slack" ${slackCtaAttr('copy')}>${slackLogoSvg()}<span class="btn-label">Copy Slack /feed command</span></button>
 <button type="button" class="btn btn-brand" data-rss="https://ai-watch.dev/feed/${esc(slug)}" data-svc="${esc(svcId)}" data-action="copy-rss">${RSS_ICON_SVG}<span class="btn-label">Copy RSS feed</span></button>
 </div>
-<p class="cta-alt">Can't install Slack apps? <button type="button" class="link-btn" data-slack="/feed subscribe https://ai-watch.dev/feed/${esc(slug)}" data-svc="${esc(svcId)}" data-action="copy-slack">Copy the /feed command</button></p>
+<p class="cta-alt">Or install the AIWatch app in a Slack channel: <a href="${esc(slackInstallUrl([svcId]))}" data-ga="click_add_to_slack" data-ga-loc="is_down_page" data-ga-svc="${esc(svcId)}" ${slackCtaAttr('install')}>Add to Slack</a></p>
 <p class="cta-alt"><a href="https://ai-watch.dev/#settings?focus=alerts" data-ga="click_cta_alerts" data-ga-loc="is_down_page" data-ga-source="status_banner_secondary">Prefer Discord push alerts? Set up here &rarr;</a></p>
 <!-- #575: 1st-party crowd report (category + short description). We COLLECT it; the recent-report
      list is shown ONLY on a gated surface (when an independent signal already shows a problem) — we
@@ -1570,7 +1674,7 @@ const INCIDENT_ROW_CAP = 20
 // dashboard ServiceDetails INCIDENT_HISTORY_PREVIEW so both surfaces preview the same count.
 const INCIDENT_PREVIEW_ROWS = 5
 
-function renderIncidentSingle(inc: GroupingIncident, hideStatus = false): string {
+function renderIncidentSingle(inc: GroupingIncident, hideStatus = false, attrs = ''): string {
   const impactCls = inc.impact === 'major' || inc.impact === 'critical' ? 'impact-major' : inc.impact === 'minor' ? 'impact-minor' : ''
   const stillDown = isDailyRecordIncident(inc) && (inc.continuing || inc.status !== 'resolved')
   const statusColor = stillDown ? '#e86235' : inc.status === 'resolved' ? '#3fb950' : inc.status === 'monitoring' ? '#58a6ff' : '#e86235'
@@ -1583,9 +1687,9 @@ function renderIncidentSingle(inc: GroupingIncident, hideStatus = false): string
     : isDailyRecordIncident(inc) ? ''
     : inc.status !== 'resolved' ? ` &middot; ${formatElapsed(inc.startedAt)}` : ' &middot; duration unknown'
   const impactMeta = impactCls ? ` &middot; <span class="${impactCls}">${esc(inc.impact ?? '')}</span>` : ''
-  return `<div class="incident-item">
+  return `<div class="incident-item"${attrs}>
 <div class="incident-title">${esc(inc.title)}</div>
-<div class="incident-meta mono">${esc(formatDate(inc.startedAt, isDailyRecordIncident(inc), inc.derivedDay))}${hideStatus ? '' : ` &middot; <span style="color:${statusColor}">${statusText}</span>`}${durationOrElapsed}${impactMeta}</div>
+<div class="incident-meta mono">${dateHtml(inc.startedAt, isDailyRecordIncident(inc), inc.derivedDay)}${hideStatus ? '' : ` &middot; <span style="color:${statusColor}">${statusText}</span>`}${durationOrElapsed}${impactMeta}</div>
 ${renderIncidentTimeline(inc)}</div>`
 }
 
@@ -1612,7 +1716,7 @@ function renderTimelineStep(step: { stage: string; text: string | null; at: stri
   const known = Object.hasOwn(TIMELINE_STAGE_LABEL, step.stage)
   const label = known ? TIMELINE_STAGE_LABEL[step.stage] : 'Update'
   const text = step.text ? `<div class="tl-text">${esc(step.text)}</div>` : ''
-  return `<div class="tl-step"><div class="tl-head mono"><span class="tl-stage${known ? ` tl-${step.stage}` : ''}">${label}</span> &middot; ${esc(formatDate(step.at))}</div>${text}</div>`
+  return `<div class="tl-step"><div class="tl-head mono"><span class="tl-stage${known ? ` tl-${step.stage}` : ''}">${label}</span> &middot; ${dateHtml(step.at)}</div>${text}</div>`
 }
 
 export function renderIncidentTimeline(inc: Pick<GroupingIncident, 'status' | 'timeline'>): string {
@@ -1629,7 +1733,7 @@ export function renderIncidentTimeline(inc: Pick<GroupingIncident, 'status' | 't
 
 /** #1623 — a multi-day outage: its days, whether it still runs, and the day totals summed. */
 function runGroupMeta(g: GroupRow): string {
-  const day = (d?: string) => esc(formatDate(`${d}T12:00:00Z`, true, d))
+  const day = (d?: string) => dateHtml(`${d}T12:00:00Z`, true, d)
   const downMin = Math.ceil((g.downSec ?? 0) / 60)
   const dur = downMin >= 60 ? displayDuration(`${Math.floor(downMin / 60)}h ${downMin % 60}m`) : `${downMin}m`
   const total = downMin > 0 ? ` &middot; ${esc(dur)} down${g.ongoing ? ' + ongoing' : ''}` : ''
@@ -1638,19 +1742,57 @@ function runGroupMeta(g: GroupRow): string {
     : `${day(g.startDay)} &rarr; ${day(g.endDay)}${total}`
 }
 
-function renderIncidentGroup(g: GroupRow): string {
-  // <details open> so crawlers always read the full entries. CSS in renderPage
-  // styles the expanded/collapsed state; noscript users retain full access.
-  const summary = `${esc(g.heading)} <span class="mono" style="color:#8b949e">&middot; ${g.run ? `${g.count} days` : `${g.count}×`}</span>`
-  const headMeta = g.run ? runGroupMeta(g)
-    : g.uniformStatus
-    ? `${esc(formatDate(g.rangeEnd))}`
-    : `${esc(formatDate(g.rangeStart))} &rarr; ${esc(formatDate(g.rangeEnd))}`
-  const entries = g.entries.map((inc) => renderIncidentSingle(inc, !!g.run && inc.status === 'resolved')).join('\n')
-  return `<details open class="incident-group">
-<summary><span class="incident-group-title">${summary}</span><span class="incident-group-meta mono">${headMeta}</span></summary>
+// <details open> so crawlers always read the full entries. CSS in renderPage
+// styles the expanded/collapsed state; noscript users retain full access.
+function groupHtml(heading: string, count: string, meta: string, entries: string, attrs = ''): string {
+  return `<details open class="incident-group"${attrs}>
+<summary><span class="incident-group-title">${heading} <span class="mono" style="color:#8b949e">&middot; ${count}</span></span><span class="incident-group-meta mono">${meta}</span></summary>
 <div class="incident-group-entries">${entries}</div>
 </details>`
+}
+
+function renderIncidentGroup(g: GroupRow, attrsOf: RegroupAttrs): string {
+  const headMeta = g.run ? runGroupMeta(g)
+    : g.uniformStatus
+    ? dateHtml(g.rangeEnd)
+    : `${dateHtml(g.rangeStart)} &rarr; ${dateHtml(g.rangeEnd)}`
+  const entries = g.entries.map((inc) => renderIncidentSingle(inc, !!g.run && inc.status === 'resolved', g.run ? '' : attrsOf.item(inc))).join('\n')
+  return groupHtml(esc(g.heading), g.run ? `${g.count} days` : `${g.count}×`, headMeta, entries, g.run ? attrsOf.run(g) : '')
+}
+
+function moreRowsHtml(count: number | '', rows: string): string {
+  return `<input type="checkbox" id="ih-more" class="ih-toggle" aria-label="Show ${count} more incidents">
+<div class="ih-rest">${rows}</div>
+<label for="ih-more" class="ih-more-label mono"><span class="ih-more-open">Show ${count} more</span><span class="ih-more-close">Show less</span></label>`
+}
+
+interface RegroupAttrs {
+  item: (inc: GroupingIncident) => string
+  run: (row: GroupRow) => string
+}
+const NO_REGROUP: RegroupAttrs = { item: () => '', run: () => '' }
+
+/** #2062 — the `data-*` `regroupClientJs` redoes day grouping from. Null when no two incidents share a
+ *  title key. */
+function regroupAttrs(recent: GroupingIncident[]): RegroupAttrs | null {
+  const keys = recent.map(bucketKey).filter((k) => k !== null)
+  if (new Set(keys).size === keys.length) return null
+  const order = (members: GroupingIncident[], row: GroupRow | SingleRow) =>
+    ` data-index="${Math.min(...members.map((m) => recent.indexOf(m)))}" data-active="${Math.max(...members.map(getLatestActivityMs))}" data-tier="${rowTier(row)}"`
+  return {
+    item: (inc) => {
+      const own = order([inc], { kind: 'single', incident: inc })
+      const key = bucketKey(inc)
+      if (key !== null) {
+        const state = autoMonitorState(inc)
+        return `${own} data-bucket="${esc(key)}" data-status="${esc(inc.status)}"${state ? ` data-state="${esc(state)}"` : ''}`
+      }
+      if (inc.derived !== 'status_history' || inc.derivedDay === undefined) return own
+      const span = derivedSpanMinutes(inc)
+      return `${own} data-day="${esc(inc.derivedDay)}"${span === null ? '' : ` data-span="${span}"`}`
+    },
+    run: (row) => order(row.entries, row),
+  }
 }
 
 /**
@@ -1704,19 +1846,18 @@ export function renderIncidents(service: ServiceData | null): string {
   const cutoff = Date.now() - 7 * 86_400_000
   // MEMBERSHIP and the QUALIFIER use different cuts, deliberately.
   //
-  // Membership matches the dashboard's ServiceDetails filter exactly (`status !== 'resolved' ||
-  // inWindow`), because an unresolved incident is unresolved on both surfaces and the standing rule is
-  // that the dashboard and this page never answer differently about one incident. Narrowing it to
-  // `isLive` dropped an out-of-window `monitoring` incident here while ServiceDetails kept listing it
-  // — and this page's own header still cited it as "Last incident … (ongoing)" directly above "No
-  // incidents in the last 7 days".
+  // Membership matches the dashboard's ServiceDetails filter, because an unresolved incident is
+  // unresolved on both surfaces and the standing rule is that the dashboard and this page never
+  // answer differently about one incident. Narrowing it to `isLive` dropped an out-of-window
+  // `monitoring` incident here while ServiceDetails kept listing it — and this page's own header
+  // still cited it as "Last incident … (ongoing)" directly above "No incidents in the last 7 days".
   //
   // The QUALIFIER uses `isLive`, the cut `hasLiveIncident` and the AI card share: calling a `monitoring`
   // incident "still open" in the heading would contradict the card above, which heads that same
   // incident "Post-Incident Analysis".
   const isLive = (inc: { status?: string }) => inc.status !== 'resolved' && inc.status !== 'monitoring'
   const inWindow = (inc: { startedAt: string }) => new Date(inc.startedAt).getTime() >= cutoff
-  const recent = incidents.filter((inc) => inc.status !== 'resolved' || inWindow(inc)) as GroupingIncident[]
+  const recent = incidents.filter((inc) => inRecencyWindow(inc, cutoff)) as GroupingIncident[]
   const hasOlderOpen = recent.some((inc) => isLive(inc) && !inWindow(inc))
   const headingWith = (qualifier: string) => `<h2>Recent Incidents <span class="mono" style="font-size:12px;color:#8b949e;font-weight:400;margin-left:8px">&middot; Last 7 days${qualifier}</span></h2>`
   const heading = headingWith(hasOlderOpen ? ' + still open' : '')
@@ -1749,8 +1890,10 @@ ${historyLink}`
     .slice()
     .sort(compareGroupedRows)
     .slice(0, INCIDENT_ROW_CAP)
+  const regroup = regroupAttrs(recent)
+  const attrsOf = regroup ?? NO_REGROUP
   const renderRow = (row: GroupRow | SingleRow): string =>
-    row.kind === 'group' ? renderIncidentGroup(row) : renderIncidentSingle((row as SingleRow).incident)
+    row.kind === 'group' ? renderIncidentGroup(row, attrsOf) : renderIncidentSingle(row.incident, false, attrsOf.item(row.incident))
   // Show the first INCIDENT_PREVIEW_ROWS rows; collapse the rest behind a CSS-only toggle that
   // stays anchored at the BOTTOM of the list (the overflow rows reveal ABOVE the toggle, matching
   // the dashboard ServiceDetails "show more" button). A checkbox-hack (no JS, CSP-clean) is used
@@ -1760,22 +1903,18 @@ ${historyLink}`
   const rest = rows.slice(INCIDENT_PREVIEW_ROWS)
   // The fixed id="ih-more" assumes ONE incident list per page (renderIncidents is called once,
   // see the single call site) — revisit if a future page renders two service incident lists.
-  const moreSection = rest.length > 0
-    ? `<input type="checkbox" id="ih-more" class="ih-toggle" aria-label="Show ${rest.length} more incidents">
-<div class="ih-rest">${rest.map(renderRow).join('\n')}</div>
-<label for="ih-more" class="ih-more-label mono"><span class="ih-more-open">Show ${rest.length} more</span><span class="ih-more-close">Show less</span></label>`
-    : ''
+  const moreSection = rest.length > 0 ? moreRowsHtml(rest.length, rest.map(renderRow).join('\n')) : ''
   return `${heading}
-<div class="card">${preview}${moreSection}</div>
+<div class="card"${regroup ? ' data-regroup' : ''}>${preview}${moreSection}</div>
 ${historyLink}`
 }
 
-/** #1614 — the trailing 30 days the live Score reads: the live array plus the records older than the
- *  capped feed reaches. */
+/** #1614 — the trailing 30 days: the live array plus the records older than the capped feed reaches.
+ *  #2193 — membership is `inRecencyWindow`, the rule the 7-day list on the same page uses. */
 export function incidentsWithin30d(service: ServiceData): ServiceData['incidents'] {
   const cutoff = Date.now() - 30 * 86_400_000
   const all = [...(Array.isArray(service.incidents) ? service.incidents : []), ...(service.incidentsBeyondFeed ?? [])]
-  return all.filter((i) => new Date(i.startedAt).getTime() >= cutoff)
+  return all.filter((i) => inRecencyWindow(i, cutoff))
 }
 
 function buildDataSummary(service: ServiceData | null, displayName: string): string {
@@ -1783,31 +1922,29 @@ function buildDataSummary(service: ServiceData | null, displayName: string): str
   if (service.incidentSourceStale || isStatusUnknown(service)) return ''
   const recent = incidentsWithin30d(service)
   const count = recent.length
-  // #591 — don't surface a stale-source service's frozen uptime in the narrative either (mirrors the
-  // same gate in buildMetaDescription; exposed by #654's "30-day uptime" → "Uptime" wording unification).
-  const uptime = typeof service.uptime30d === 'number' && !Number.isNaN(service.uptime30d) && !service.incidentSourceStale
+  const uptime = typeof service.uptime30d === 'number' && !Number.isNaN(service.uptime30d)
     ? `${service.uptime30d.toFixed(2)}%` : null
 
-  if (count === 0) {
-    // #654 — lead with uptime as its OWN sentence so the "last 30 days" frame (which scopes only the
-    // incident count) doesn't make the source-window-varying uptime read as a 30-day figure.
-    return uptime
-      ? `${displayName}'s reported uptime is ${uptime}. Based on AIWatch data from the last 30 days, it has maintained a clean record with zero incidents.`
-      : `Based on AIWatch data from the last 30 days, ${displayName} has maintained a clean record with zero incidents.`
-  }
-
-  // MTTR: only resolved incidents with parseable duration.
-  // #1292 — a `status_history`-derived incident is excluded: its `duration` is one DAY'S downtime,
-  // not a time to recover, so averaging it publishes a fabricated recovery figure on the SEO answer
-  // surface — two sections above the header that already says the start time is not published.
+  // #1292 — `averageRecoveryMinutes` leaves out `status_history` entries: their `duration` is one day's
+  // downtime, not a time to recover.
   const avg = averageRecoveryMinutes(recent)
-  const mttrText = avg !== null ? ` with an average recovery time of ${formatRecoveryMinutes(avg)}` : ''
+  const incidents = count === 0
+    ? 'no incidents'
+    : `${count} incident${count > 1 ? 's' : ''}${avg !== null ? ` with an average recovery time of ${formatRecoveryMinutes(avg)}` : ''}`
 
-  // #654 — uptime leads as its own sentence (see the count===0 branch); "last 30 days" scopes only
-  // the incident count + MTTR, not the source-window-varying uptime.
-  return uptime
-    ? `${displayName}'s reported uptime is ${uptime}. Based on AIWatch data from the last 30 days, it experienced ${count} incident${count > 1 ? 's' : ''}${mttrText}.`
-    : `Based on AIWatch data from the last 30 days, ${displayName} experienced ${count} incident${count > 1 ? 's' : ''}${mttrText}.`
+  const days = service.uptimeWindowDays
+  if (uptime && service.uptimeSource === 'official') {
+    return days == null
+      ? `Over the last 30 days, ${displayName} had ${uptime} uptime, as computed by AIWatch from official status records, and ${incidents}.`
+      : `${displayName} had ${uptime} uptime over the last ${days} day${days === 1 ? '' : 's'} of official status records, as computed by AIWatch. Over the last 30 days, it had ${incidents}.`
+  }
+  // Better Stack monitors each cover their own number of days, so this figure gets no window (#1110).
+  if (uptime && service.uptimeSource === 'platform_avg') {
+    return `${displayName}'s uptime is ${uptime}, averaged across its status page's monitors. Over the last 30 days, it had ${incidents}.`
+  }
+  return count === 0
+    ? `Based on AIWatch data from the last 30 days, ${displayName} has maintained a clean record with zero incidents.`
+    : `Based on AIWatch data from the last 30 days, ${displayName} experienced ${incidents}.`
 }
 
 function renderDescription(seo: ServiceSEO, service: ServiceData | null): string {
@@ -1850,9 +1987,9 @@ export function renderErrors(seo: ServiceSEO): string {
 <div class="card">${renderErrorList(seo.errors)}</div>`
 }
 
-function renderFAQ(seo: ServiceSEO): string {
-  if (seo.faqs.length === 0) return ''
-  const items = seo.faqs.map(f => {
+function renderFAQ(faqs: ServiceSEO['faqs']): string {
+  if (faqs.length === 0) return ''
+  const items = faqs.map(f => {
     return `<div class="faq-item">
 <p class="faq-q">${esc(f.q)}</p>
 <p class="faq-a">${linkifyFaqAnswer(f.a)}</p>
@@ -1873,7 +2010,7 @@ function renderFallbacks(seo: ServiceSEO, fallbacks: Fallback[], fromId?: string
   if (fallbacks.length === 0) return ''
   let anyOutbound = false
   const renderItem = (f: Fallback) => {
-    const scoreText = f.score != null ? `Score: ${f.score}` : ''
+    const scoreText = f.score != null ? `Score: ${f.score} &nbsp; ` : ''
     const color = statusColor(f.status)
     const label = statusLabel(f.status)
     const fbSlug = SERVICE_ID_TO_SLUG[f.id]
@@ -1896,7 +2033,7 @@ function renderFallbacks(seo: ServiceSEO, fallbacks: Fallback[], fromId?: string
     return `<div class="fallback-item">
 <div class="fallback-info">
 <span class="fallback-name">${nameHtml}</span>
-<span class="fallback-score mono">${scoreText} &nbsp; <span style="color:${color}">${statusEmoji(f.status)} ${label}</span></span>
+<span class="fallback-score mono">${scoreText}<span style="color:${color}">${statusEmoji(f.status)} ${label}</span></span>
 </div>
 ${tryBtn}
 </div>`
@@ -1914,6 +2051,10 @@ ${anyOutbound ? `<p class="mono fallback-disclosure">Open &#8599; goes to the pr
 <a href="/reports/" data-ga="click_reports" data-ga-loc="is_down_page" data-ga-source="alternatives">Monthly reports &rarr;</a>
 </div>
 </div>`
+}
+
+export function downHashtag(displayName: string): string {
+  return `#${displayName.replace(/[^\p{L}\p{N}]/gu, '')}Down`
 }
 
 export function renderShareButtons(seo: ServiceSEO, service: ServiceData | null, canonical: string, ogImageUrl: string, aiInsight?: { summary: string; estimatedRecovery: string; affectedScope: string[]; estimatedRecoveryHours?: number; startedAt?: string; resolvedAt?: string } | null): string {
@@ -1975,7 +2116,7 @@ export function renderShareButtons(seo: ServiceSEO, service: ServiceData | null,
     : pick(operationalTexts)
 
   // X hashtag from display name (e.g. "Claude" → "#Claude", "GitHub Copilot" → "#GitHubCopilot")
-  const tag = `#${n.replace(/[\s.]/g, '')}Down`
+  const tag = downHashtag(n)
   const xDownTexts = [
     `Is ${n} down? \uD83D\uDEA8`,
     `\uD83D\uDEA8 ${n} major outage detected`,
@@ -2050,7 +2191,7 @@ function copyLink(btn){
   if(!navigator.clipboard){prompt('Copy this:',copyText);setTimeout(function(){btn.innerHTML=_copyOrig},500);return}
   navigator.clipboard.writeText(copyText).then(function(){
     btn.classList.add('copied');btn.innerHTML='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>Copied!';
-    gtag('event','share',{method:'copy',content_type:'is_x_down',item_id:${jsDisplayName}});
+    typeof gtag==='function'&&gtag('event','share',{method:'copy',content_type:'is_x_down',item_id:${jsDisplayName}});
     setTimeout(function(){btn.classList.remove('copied');btn.innerHTML=_copyOrig},2000)
   }).catch(function(){
     prompt('Copy this:',copyText);setTimeout(function(){btn.innerHTML=_copyOrig},500)
@@ -2079,7 +2220,7 @@ function shareKakao(){
         {title:'Dashboard',link:{mobileWebUrl:"https://ai-watch.dev",webUrl:"https://ai-watch.dev"}}
       ]
     });
-    gtag('event','share',{method:'kakao',content_type:'is_x_down',item_id:${jsDisplayName}});
+    typeof gtag==='function'&&gtag('event','share',{method:'kakao',content_type:'is_x_down',item_id:${jsDisplayName}});
   }catch(e){console.error('[AIWatch] Kakao share failed:',e)}
 }
 </script>
@@ -2109,9 +2250,11 @@ export const FOOTER_CATEGORY_ORDER: ReadonlyArray<{ key: string; label: string }
   { key: 'agents', label: 'Coding Agents' },
   { key: 'voice', label: 'Voice' },
   { key: 'inference', label: 'Inference & Infra' },
+  { key: 'search', label: 'Search' },
   { key: 'observability', label: 'Observability' },
   { key: 'video', label: 'Video' },
   { key: 'image', label: 'Image' }, // #756
+  { key: 'builders', label: 'App Builders' },
   { key: 'apps', label: 'AI Apps' },
 ]
 
@@ -2123,7 +2266,7 @@ export const FOOTER_CATEGORY_ORDER: ReadonlyArray<{ key: string; label: string }
 // that makes the badge an SEO asset; see src/utils/badge.js + #805 Problem A).
 export function renderBadgeEmbed(slug: string, seo: ServiceSEO): string {
   const serviceId = SLUG_TO_SERVICE[slug]?.id ?? slug
-  const badgeImg = `https://aiwatch-worker.p2c2kbf.workers.dev/badge/${serviceId}`
+  const badgeImg = `https://api.ai-watch.dev/badge/${serviceId}`
   const markdown = `[![${seo.displayName}](${badgeImg})](https://ai-watch.dev/is-${slug}-down)`
   return `<div style="margin:28px 0;padding:16px;background:#0d1117;border:1px solid rgba(255,255,255,0.08);border-radius:8px">
 <h2 style="margin:0 0 4px">Embed this status badge</h2>

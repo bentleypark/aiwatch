@@ -33,7 +33,7 @@ import { SERVICE_ID_TO_SLUG, FAMILY_GROUPS } from '../../api/_is-down/slug-map'
 import type { ServiceStatus } from './services'
 import type { Incident } from './types'
 import { pageIncidents } from './incident-presence'
-import { withdrawalHold, liveIncidentIds, republishedIncidentIds, type WithdrawalHold, type WithdrawnIncident } from './withdrawn'
+import { withdrawalHold, pagePresence, republishedIncidentIds, type WithdrawalHold, type WithdrawnIncident } from './withdrawn'
 
 // #283: Discord alert flap suppression for BetterStack auto-recovery noise.
 // BetterStack-backed feeds emit paired "<model> — down" / "<model> — recovered" incidents
@@ -346,7 +346,7 @@ export interface AlertCandidate {
    *  at 11:27 and an `Incident Resolved (9h 0m)` at 11:47, measured on two different clocks.
    *
    *  Absent on resolved and status alerts; on ADVISORIES (their paired alert shows no duration at
-   *  all, #1021); on a MERGED alert (the copy is singular while the alert is not — see the merge
+   *  all, #1021); on a Together or per-region MERGED alert (the copy is singular while the alert is not — see the merge
    *  sites); and on anything young enough to be our own lag. For the exact wording read the producer,
    *  not this block: quoting copy here is how a docblock ends up describing a draft that was
    *  rejected. */
@@ -355,6 +355,9 @@ export interface AlertCandidate {
   url: string
   /** When alerts are merged (e.g., Together AI), contains all original dedup keys */
   _mergedKeys?: string[]
+  /** #2209 — set when the merged alerts are one event under several incident ids: each dedup key's own
+   *  service ids, for that incident's roster. */
+  _eventRosters?: Record<string, string[]>
   /** #545 — the service ids this alert actually represents (the not-yet-alerted joiners for a
    *  new-incident alert; the affected set for resolved). Lets the dispatcher (a) merge only these
    *  ids into the per-incident `alerted:new:` roster and (b) scope tweet drafts + the per-user feed
@@ -365,6 +368,8 @@ export interface AlertCandidate {
    *  the alert was built. A joiner's alert carries only itself in `svcIds`, so the group-vs-single
    *  link decisions count these too (`familyMembersForAlert`). */
   priorSvcIds?: string[]
+  /** #2072 — new-incident alerts for a joiner only: names the services already alerted for this incident. */
+  joinText?: string
   /** #1021 — set on a non-reliability ADVISORY alert (usage-limits/quota/…, reframed ℹ️/blue).
    *  Downstream consumers read it through the shared `isNonOutageAlert` predicate. The dedup `key`
    *  is unchanged. */
@@ -489,14 +494,11 @@ export function buildSourceDeadEmbed(name: string, statusUrl: string, recovered:
  * Build the Discord region-switch hint for a new incident, or undefined when no
  * region recommendation applies. A region line is only useful when the outage is
  * region-specific AND at least one region is still healthy:
- *  - non-region-aware service (no SERVICE_REGIONS entry) → regionStatusOf returns null
- *  - global (non-region-specific) incident → hasRegionSpecific=false: cross-service
+ *  - regionStatusOf returns null, or hasRegionSpecific is false → cross-service
  *    fallback is the right guidance, not a region switch
  *  - every region hit (allDown) → no healthy region to recommend
- *  - a global incident coexisting with a region-specific one (hasGlobalIncident) →
- *    the whole service is affected, so a "healthy" region is not actually safe to
- *    recommend even though some regions look ok (#422 — would otherwise point
- *    operators at a region the global outage is also taking down)
+ *  - an incident matching no tracked region coexisting with a region-specific one
+ *    (hasGlobalIncident) → its reach is unknown, so no region is recommended (#422)
  */
 export function buildRegionHint(svc: ScoredService): string | undefined {
   const state = regionStatusOf(svc)
@@ -540,6 +542,18 @@ export function parseAlertedRoster(raw: string, currentSvcId: string): { ids: st
 export function mergedAlertName(names: string[], providers: string[]): string {
   if (names.length === 1) return names[0]
   return new Set(providers).size === 1 ? `${providers[0]} (${names.join(', ')})` : names.join(', ')
+}
+
+/** #2072 — the joiner alert's line naming the services this incident was already affecting. */
+export function joinedIncidentText(priorNames: string[], joinerName: string): string {
+  return `🔗 Already affecting ${sanitize(priorNames.join(', '))} — ${sanitize(joinerName)} was added to this incident later.`
+}
+
+/** #2105 — a shared incident is an advisory only if every grouped copy is one. */
+function preferOutageCopy(group: { inc: Incident; firstSvc: ScoredService }, inc: Incident, svc: ScoredService): void {
+  if (!isNonReliabilityAdvisory(group.inc) || isNonReliabilityAdvisory(inc)) return
+  group.inc = inc
+  group.firstSvc = svc
 }
 
 /**
@@ -615,6 +629,7 @@ export function buildIncidentAlerts(
       if (inc.status !== 'resolved' && inc.status !== 'monitoring' && !inc.retainedBridge && !inc.keptAfterComponentRecovery && !alertedNewMap.get(inc.id)?.has(svc.id)) {
         const existing = newIncidents.get(inc.id)
         if (existing) {
+          preferOutageCopy(existing, inc, svc)
           if (!existing.names.includes(svc.name)) existing.names.push(svc.name)
           if (!existing.ids.includes(svc.id)) existing.ids.push(svc.id)
           existing.providers.push(svc.provider)
@@ -624,6 +639,7 @@ export function buildIncidentAlerts(
       } else if (inc.status === 'resolved' && alertedNewMap.has(inc.id)) {
         const existing = resolvedIncidents.get(inc.id)
         if (existing) {
+          preferOutageCopy(existing, inc, svc)
           if (!existing.names.includes(svc.name)) existing.names.push(svc.name)
           if (!existing.ids.includes(svc.id)) existing.ids.push(svc.id)
           existing.providers.push(svc.provider)
@@ -642,11 +658,11 @@ export function buildIncidentAlerts(
     // impact:null upstream) is NOT an availability outage, so it must not go out with the red
     // "🔴 New Incident" outage framing or a "try X instead" fallback (recommending users abandon a service
     // over a quota notice). Reframe it informational: ℹ️ / blue / no fallback / no region switch. Keyed on
-    // the TITLE (same isNonReliabilityAdvisory the live down-classification + archive downtime use), NOT
+    // the classifier (the isNonReliabilityAdvisory the live down-classification + archive downtime use), NOT
     // impact==null — a mis-parsed null-impact REAL incident (status-determination.md footgun) keeps the
     // outage alert, the fail-safe direction. The dedup `key` is UNCHANGED, so the paired resolved alert
     // still matches.
-    const isAdvisory = isNonReliabilityAdvisory(inc.title)
+    const isAdvisory = isNonReliabilityAdvisory(inc)
     const regionText = isAdvisory ? undefined : buildRegionHint(firstSvc)
     // #641 — suppress the cross-service fallback when a region switch is offered: a region-specific
     // outage is solved by the cheaper same-provider region switch, so a full provider switch
@@ -691,18 +707,21 @@ export function buildIncidentAlerts(
       ? `📅 The provider dates this incident ${formatDuration(new Date(startedMs), new Date(now))} before this alert — its duration will be measured from then, not from now.`
       : undefined
     const dot = severityEmoji(firstSvc, inc, 'active')
+    const prior = [...(alertedNewMap.get(incId) ?? [])]
+    const joinText = prior.length > 0 ? joinedIncidentText(prior.map((id) => services.find((s) => s.id === id)?.name ?? id), displayName) : undefined
     alerts.push({
       key: `alerted:new:${incId}`,
-      title: `${dot} ${displayName} — ${isAdvisory ? 'Advisory' : 'New Incident'}`,
+      title: `${dot} ${displayName} — ${isAdvisory ? 'Advisory' : joinText ? 'Now Affected' : 'New Incident'}`,
       description: sanitize(inc.title),
       ...(impact ? { impactText: `${severityEmoji(firstSvc, inc, 'active')} **${impact}**` } : {}),
       fallbackText,
       regionText,
       ...(ageText ? { ageText } : {}),
+      ...(joinText ? { joinText } : {}),
       color: NEW_INCIDENT_COLOR[dot] ?? 0xED4245,
       url: `https://ai-watch.dev/#${ids[0]}`,
       svcIds: ids, // #545 — the not-yet-alerted subset (all affected on first fire, only the joiner after)
-      ...(alertedNewMap.get(incId)?.size ? { priorSvcIds: [...alertedNewMap.get(incId)!] } : {}),
+      ...(prior.length > 0 ? { priorSvcIds: prior } : {}),
       ...(isAdvisory ? { advisory: true } : {}),
     })
   }
@@ -711,7 +730,7 @@ export function buildIncidentAlerts(
     const displayName = mergedAlertName(names, providers)
     // #1021 — match the new-alert framing: an advisory "clears" (ℹ️ / blue), it doesn't "resolve" like an
     // outage, and its duration is not downtime so it is omitted (showing it would re-imply an outage).
-    const isAdvisory = isNonReliabilityAdvisory(inc.title)
+    const isAdvisory = isNonReliabilityAdvisory(inc)
     const durationText = inc.duration ? ` (${inc.duration})` : ''
     alerts.push({
       key: `alerted:res:${incId}`,
@@ -769,8 +788,8 @@ export function buildWithdrawalAlerts(
   // than let it default to silence. Pass a no-op only where silence is deliberate.
   onHold: (w: WithdrawnIncident, reason: NonNullable<WithdrawalHold>) => void,
 ): AlertCandidate[] {
-  const liveIds = liveIncidentIds(services)
-  const republishedIds = republishedIncidentIds(withdrawn, liveIds)
+  const presence = pagePresence(services)
+  const republishedIds = republishedIncidentIds(withdrawn, presence.ids)
   const grouped = new Map<string, { names: string[]; ids: string[]; title: string; providers: string[] }>()
   for (const w of withdrawn) {
     if (!announcedIncIds.has(w.incId)) continue
@@ -785,7 +804,7 @@ export function buildWithdrawalAlerts(
     // That is deliberate: an absent service is not only a rename/removal, it is also an ordinary
     // whole-fetch failure (see `prunePhantomIncidents`, which treats the two identically) — and
     // announcing a retraction from a state we could not read is the fabrication this module refuses.
-    const hold = withdrawalHold(w.incId, svc, liveIds)
+    const hold = withdrawalHold(w.incId, svc, presence)
     if (hold || !svc) { onHold(w, hold ?? 'source-unreadable'); continue }
     const name = svc.name
     const existing = grouped.get(w.incId)
@@ -939,6 +958,59 @@ export function mergeTogetherAlerts(alerts: AlertCandidate[]): AlertCandidate[] 
   }
 
   return [...rest, ...merged]
+}
+
+const ALERT_DOT_RANK = ['🔴', '🟡', '⚪']
+
+/**
+ * #2209 — merge the alerts one event raises under several incident ids (`crossEventKey`) into one. Runs on
+ * alerts that passed the per-key dedup, so a half that opens or resolves in a later cycle still alerts.
+ */
+export function mergeCrossEventAlerts(alerts: AlertCandidate[], services: ScoredService[]): AlertCandidate[] {
+  type Member = { alert: AlertCandidate; inc: Incident }
+  const groups = new Map<string, Member[]>()
+  const groupOf = new Map<AlertCandidate, Member[]>()
+  for (const alert of alerts) {
+    const m = /^alerted:(new|res):(.+)$/.exec(alert.key)
+    if (!m || alert.advisory || alert.joinText || alert._mergedKeys || !alert.svcIds?.length) continue
+    const svc = services.find((s) => s.id === alert.svcIds![0])
+    const inc = svc && pageIncidents(svc).find((i) => i.id === m[2])
+    if (!inc?.crossEventKey) continue
+    const groupKey = `${m[1]}:${inc.crossEventKey}`
+    const group = groups.get(groupKey)
+    if (!group) {
+      const created = [{ alert, inc }]
+      groups.set(groupKey, created)
+      groupOf.set(alert, created)
+    } else if (!group.some((g) => g.alert.svcIds!.some((id) => alert.svcIds!.includes(id)))) {
+      group.push({ alert, inc })
+      groupOf.set(alert, group)
+    }
+  }
+
+  return alerts.flatMap((alert) => {
+    const group = groupOf.get(alert)
+    if (!group || group.length === 1) return [alert]
+    if (group[0].alert !== alert) return []
+    const svcIds = group.flatMap((g) => g.alert.svcIds!)
+    const members = svcIds.map((id) => services.find((s) => s.id === id)).filter((s): s is ScoredService => !!s)
+    const name = mergedAlertName(members.map((s) => s.name), members.map((s) => s.provider))
+    const shared = { ...alert, svcIds, _mergedKeys: group.map((g) => g.alert.key), _eventRosters: Object.fromEntries(group.map((g) => [g.alert.key, g.alert.svcIds!])) }
+    if (alert.key.startsWith('alerted:res:')) {
+      const last = group.reduce((a, b) => ((b.inc.resolvedAt ?? '') > (a.inc.resolvedAt ?? '') ? b : a)).inc
+      return [{ ...shared, title: `🟢 ${name} — Incident Resolved${last.duration ? ` (${last.duration})` : ''}` }]
+    }
+    const dotRank = (a: AlertCandidate) => ALERT_DOT_RANK.findIndex((d) => a.title.startsWith(d))
+    const withFallback = group.filter((g) => g.alert.fallbackText).flatMap((g) => g.alert.svcIds!)
+    const worst = group.map((g) => g.alert).reduce((a, b) => (dotRank(b) < dotRank(a) ? b : a))
+    return [{
+      ...shared,
+      title: `${ALERT_DOT_RANK[dotRank(worst)]} ${name} — New Incident`,
+      color: worst.color,
+      impactText: worst.impactText,
+      fallbackText: withFallback.length > 0 ? buildGroupedFallbackText(withFallback, services) : '',
+    }]
+  })
 }
 
 // #686 — xAI publishes the SAME event in multiple regions as separate incidents with near-identical

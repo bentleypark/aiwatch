@@ -1,0 +1,16 @@
+{
+  "components": [
+    {
+      "id": "01K0PS9C0NX33MC3S68V3G6E6M",
+      "name": "Tavily API Service"
+    },
+    {
+      "id": "01K4F2RMPZ41ZM1WAQJV9KP4TC",
+      "name": "Tavily MCP"
+    },
+    {
+      "id": "01K7XTQ5XX8J7G4X4JTCM2RED3",
+      "name": "Tavily Website"
+    }
+  ]
+}

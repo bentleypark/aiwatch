@@ -2,8 +2,8 @@
 // tells an archive-served row the #1390 story: "the provider published a recovery before its start,
 // and no impact window was available". A zero-length record never said that.
 //
-// Both populations store `startedAt === resolvedAt` — #1390 collapses them, #1480 had them equal
-// already — so the flag CANNOT be re-derived from a frozen row. `monthly-archive.ts`'s own `derived`
+// Both populations store `startedAt` and `resolvedAt` under a second apart — #1390 collapses them, #1480 had
+// them so already — so the flag CANNOT be re-derived from a frozen row. `monthly-archive.ts`'s own `derived`
 // docblock states the rule this pins: a guard that is not persisted is silently bypassed the moment
 // the row round-trips through the archive.
 //
@@ -17,7 +17,7 @@ import type { ServiceStatus } from '../types'
 
 const at = '2026-09-11T08:00:00.000Z'
 
-/** A resolved record whose source gave one instant for both ends — the shape every #1480 source emits. */
+/** A resolved record whose source gave one instant for both ends — the #1480 equality shape. */
 function serviceWithZeroLength(): ServiceStatus {
   const incidents = markZeroLengthResolvedIncidentsUnknown([{
     id: 'zl-1', title: 'Service disruption', status: 'resolved', impact: 'major',

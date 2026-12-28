@@ -44,6 +44,12 @@
             "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/step35-verify-gate.mjs\"",
             "timeout": 10,
             "statusMessage": "Enforcing step-3.5 local-verify gate (#657)..."
+          },
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/repro-gate.mjs\"",
+            "timeout": 10,
+            "statusMessage": "Checking a cited reviewer reproduction (#2102)..."
           }
         ]
       },
@@ -70,6 +76,18 @@
           },
           {
             "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/memory-dup-hint.mjs\"",
+            "timeout": 10,
+            "statusMessage": "Checking a new memory page against existing ones..."
+          },
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/repro-run-reminder.mjs\"",
+            "timeout": 10,
+            "statusMessage": "Checking for an unrun review reproduction (#2102)..."
+          },
+          {
+            "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/step35-verify-gate.mjs\"",
             "timeout": 10,
             "statusMessage": "Protecting workflow-gate files (#657)..."
@@ -91,6 +109,17 @@
             "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/evidence-line-gate.mjs\"",
             "timeout": 10,
             "statusMessage": "Checking for evidence lines..."
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "{ date; node \"$CLAUDE_PROJECT_DIR/scripts/memory-autocommit.mjs\" --trigger session-end; } >> \"$HOME/Library/Logs/memory-autocommit.log\" 2>&1",
+            "timeout": 45
           }
         ]
       }

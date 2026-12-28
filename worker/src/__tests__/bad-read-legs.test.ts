@@ -397,7 +397,7 @@ describe('#1212 — a busy shared feed must not truncate OUR incident away', () 
 
     const svc = await fetchService(azure, undefined, mockKV({}), {})
 
-    expect(svc.incidents.map((i) => i.id), 'ours is entry 25 of the feed').toEqual(['ours'])
+    expect(svc.incidents.map((i) => i.title), 'ours is entry 25 of the feed').toEqual(['Azure OpenAI - Degraded experience for some customers'])
     expect(svc.status).toBe('degraded')
   })
 
@@ -530,5 +530,25 @@ describe('#1212 — fetchWithRetry log lines carry the service id', () => {
     const names = (m: string) => lines.some((l) => l.includes(m) && l.includes('azureopenai') && l.includes(azure.azureRssUrl!))
     expect(names('first attempt failed'), lines.join('\n')).toBe(true)
     expect(names('retry also failed'), lines.join('\n')).toBe(true)
+  })
+})
+
+describe('#1664 — one Azure event, one incident (azureopenai)', () => {
+  it('two of our items sharing a pubDate publish one incident; a sibling with the same pubDate does not absorb it', async () => {
+    const pubDate = new Date(Date.now() - 3_600_000).toUTCString()
+    const item = (title: string) => `<item><title>${title}</title><description>${title}</description><pubDate>${pubDate}</pubDate><guid>${title.length}</guid></item>`
+    const feed = `<?xml version="1.0" encoding="utf-8"?><rss version="2.0"><channel><title>Azure Status</title>
+      ${item('Azure Cosmos DB - Degraded experience in West Europe')}
+      ${item('Observing improvements - Intermittent request failures across Azure OpenAI')}
+      ${item('Intermittent request failures and increased latency across Azure OpenAI')}
+    </channel></rss>`
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(feed, { status: 200 })))
+
+    const svc = await fetchService(azure, undefined, mockKV({}), {})
+
+    expect(svc.incidents).toHaveLength(1)
+    expect(svc.incidents[0].title).toContain('Observing improvements')
+    expect(svc.incidents[0].timeline).toHaveLength(2)
+    expect(svc.incidents[0].impact).toBe('major')
   })
 })

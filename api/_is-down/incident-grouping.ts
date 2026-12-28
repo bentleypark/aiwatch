@@ -1,8 +1,8 @@
 // Server-side incident grouping for /is-X-down SSR pages.
 //
-// Keep in sync with src/utils/incidentGrouping.js (SPA side). The SPA defaults to the
-// viewer's local timezone because its output is rendered client-side; the SSR page
-// must be deterministic across visitors, so this port defaults to 'UTC'.
+// Keep in sync with src/utils/incidentGrouping.js (SPA side). The SPA groups by the viewer's local
+// day; the SSR page must be deterministic across visitors, so it renders UTC days and
+// `regroupClientJs` (html-template.ts) regroups in the browser.
 //
 // Background (same as SPA): BetterStack-backed feeds (Together, HuggingFace, Modal;
 // fireworks left this group in #1198 — migrated to incident.io) emit a separate
@@ -47,12 +47,28 @@ export function isGenericTitle(title: string | null | undefined): boolean {
 // Used as the cross-row sort key in `groupIncidents`
 // so the visible Incidents / ServiceDetails / Is X Down order matches Overview
 // (#411 follow-up to #406).
-function getLatestActivityMs(inc: { status: string; startedAt: string; resolvedAt?: string | null; derived?: string; continuing?: true }): number {
+export function getLatestActivityMs(inc: { status: string; startedAt: string; resolvedAt?: string | null; derived?: string; continuing?: true }): number {
   // #1623 — a continuing day row has not resolved; its `resolvedAt` is only its day total's end.
   if (inc.status === 'resolved' && inc.resolvedAt && !(inc.derived === 'status_history' && inc.continuing)) {
     return new Date(inc.resolvedAt).getTime()
   }
   return new Date(inc.startedAt).getTime()
+}
+
+/** #2193 — the instant a closed incident is placed in a recency window by. Mirrors `isWithinPeriod`
+ *  (`src/utils/archiveMerge.js`) for a resolved incident (`period-window-parity.test.js`); a day row's
+ *  `resolvedAt` is synthesized, so it stays on its day. */
+export function periodActivityMs(inc: { status: string; startedAt: string; resolvedAt?: string | null; derived?: string; timeline?: Array<{ stage: string; at: string }> }): number {
+  if (inc.derived === 'status_history' || inc.status !== 'resolved') return new Date(inc.startedAt).getTime()
+  const tl = inc.timeline ?? []
+  const at = inc.resolvedAt ?? [...tl].reverse().find((t) => t.stage === 'resolved')?.at ?? tl[tl.length - 1]?.at ?? inc.startedAt
+  return new Date(at).getTime()
+}
+
+/** #2193 — whether an incident belongs to a trailing window: an open one always does, a closed one by
+ *  `periodActivityMs`. */
+export function inRecencyWindow(inc: Parameters<typeof periodActivityMs>[0], cutoff: number): boolean {
+  return inc.status !== 'resolved' || periodActivityMs(inc) >= cutoff
 }
 
 /** Whole minutes as DISPLAYED. Mirrors `formatDuration` (`worker/src/utils.ts`) and
@@ -62,31 +78,29 @@ function displayedMinutes(ms: number): number {
   return Math.max(1, Math.ceil(ms / 60_000))
 }
 
+/** The length `compareDerivedSameDay` orders by; null for a record with no end. */
+export function derivedSpanMinutes(i: GroupingIncident): number | null {
+  if (!i.startedAt || !i.resolvedAt) return null
+  const ms = new Date(i.resolvedAt).getTime() - new Date(i.startedAt).getTime()
+  return Number.isFinite(ms) ? displayedMinutes(ms) : null
+}
+
 /**
- * #1292 — two `status_history`-derived incidents on the SAME day: longest first, then resource name.
- *
- * They share one anchor (page-local noon), so `getLatestActivityMs` reduces to their sub-second
- * `downtime_duration` floats — an order nothing states and the reader cannot see. Returns `null` when
- * the rule does not apply, so the caller keeps its own axis.
+ * #1292 — `status_history`-derived incidents on the SAME day: a record with no end first, then longest
+ * first, then resource name.
  *
  * MIRROR of `compareDerivedSameDay` in `src/utils/incidentSort.js`; the Edge bundle cannot import from
  * `src/`. Pinned against the SPA copy by `src/utils/__tests__/derived-same-day-order.test.js`, which
  * drives BOTH through their real grouping pipelines.
  */
-function compareDerivedSameDay(
-  a: GroupingIncident,
-  b: GroupingIncident,
-): number | null {
-  if (a.derived !== 'status_history' || b.derived !== 'status_history') return null
-  if (a.derivedDay === undefined || a.derivedDay !== b.derivedDay) return null
-  const span = (i: GroupingIncident) => {
-    if (!i.startedAt || !i.resolvedAt) return null
-    const ms = new Date(i.resolvedAt).getTime() - new Date(i.startedAt).getTime()
-    return Number.isFinite(ms) ? displayedMinutes(ms) : null
+function compareDerivedSameDay(a: GroupingIncident, b: GroupingIncident): number {
+  const aMin = derivedSpanMinutes(a)
+  const bMin = derivedSpanMinutes(b)
+  if (aMin !== bMin) {
+    if (aMin === null) return -1
+    if (bMin === null) return 1
+    return bMin - aMin
   }
-  const aMin = span(a)
-  const bMin = span(b)
-  if (aMin !== null && bMin !== null && aMin !== bMin) return bMin - aMin
   return (a.title ?? '').localeCompare(b.title ?? '')
 }
 
@@ -157,14 +171,18 @@ export function normalizeTitle(title: string | null | undefined): string {
 // changes during one episode, so the group key is what follows it and the row names the states seen.
 // Lockstep with the SPA.
 const AUTO_MONITOR_STATE_PREFIX_RE = /^(degraded performance|partial outage|service outage):\s*/i
-const AUTO_MONITOR_STATES = ['Degraded performance', 'Partial outage', 'Service outage']
+export const AUTO_MONITOR_STATES = ['Degraded performance', 'Partial outage', 'Service outage']
+export function autoMonitorState(inc: GroupingIncident): string | undefined {
+  const found = inc.autoMonitor ? AUTO_MONITOR_STATE_PREFIX_RE.exec(inc.title)?.[1].toLowerCase() : undefined
+  return AUTO_MONITOR_STATES.find((s) => s.toLowerCase() === found)
+}
 function groupTitle(inc: GroupingIncident): string {
   const title = normalizeTitle(inc.title)
   return inc.autoMonitor ? title.replace(AUTO_MONITOR_STATE_PREFIX_RE, '') : title
 }
 function groupHeading(entries: GroupingIncident[], key: string): string {
-  const seen = new Set(entries.map((e) => (e.autoMonitor ? AUTO_MONITOR_STATE_PREFIX_RE.exec(e.title)?.[1].toLowerCase() : undefined)))
-  const states = AUTO_MONITOR_STATES.filter((s) => seen.has(s.toLowerCase()))
+  const seen = new Set(entries.map(autoMonitorState))
+  const states = AUTO_MONITOR_STATES.filter((s) => seen.has(s))
   return states.length ? `${states.join(' / ')}: ${key}` : key
 }
 
@@ -199,6 +217,29 @@ export function isAutoMonitorTitle(title: string | null | undefined): boolean {
   return AUTOMONITOR_TITLE_RE.test(t) || SERVICE_DEGRADATION_FOR_RE.test(t)
 }
 
+/** The title `inc` groups under with others of its day; null when it never groups by day. */
+export function bucketKey(inc: GroupingIncident): string | null {
+  // Real human-curated incidents (impact != null) skip clustering — EXCEPT
+  // (a) Statuspage auto-monitoring placeholders (Character.AI, #387),
+  // (b) machine-emitted `minor` auto-monitor noise: BetterStack flap markers
+  // "<model> — recovered/down" (#597, Together/Fireworks) + Instatus "<X> Degraded"
+  // blips (#599, Mistral), and (c) worker-tagged `autoMonitor` incidents (#983, Twelve Labs),
+  // whose `impact` may be 'major' purely because one sub-component read `major_outage`.
+  // All cluster because the impact is boilerplate, not curation.
+  // Lockstep with src/utils/incidentGrouping.js.
+  const isMinorAutoNoise = inc.impact === 'minor' && (isFlapTitle(inc.title) || isAutoMonitorTitle(inc.title))
+  // #1292 — never group a synthesized incident. Kept in lockstep with the SPA copy in
+  // `src/utils/incidentGrouping.js`: it wears the "<resource> — down" suffix `isFlapTitle`
+  // keys on but is one whole DAY of downtime, and grouping buckets on the VIEWER's local day, so it
+  // could merge with a real feed item and print the reconstructed anchor at minute precision (a
+  // group range carries no `dayOnly`).
+  if (inc.derived === 'status_history'
+    || (inc.impact != null && !inc.autoMonitor && !isGenericTitle(inc.title) && !isMinorAutoNoise)) {
+    return null
+  }
+  return groupTitle(inc)
+}
+
 function localDayKey(iso: string, timeZone: string): string {
   return new Date(iso).toLocaleDateString('en-CA', { timeZone })
 }
@@ -215,15 +256,6 @@ export function groupIncidents(
   const runs = new Map<string, { info: NonNullable<GroupingIncident['outageRun']>; entries: GroupingIncident[]; firstIdx: number }>()
 
   incidents.forEach((inc, idx) => {
-    // Real human-curated incidents (impact != null) skip clustering — EXCEPT
-    // (a) Statuspage auto-monitoring placeholders (Character.AI, #387),
-    // (b) machine-emitted `minor` auto-monitor noise: BetterStack flap markers
-    // "<model> — recovered/down" (#597, Together/Fireworks) + Instatus "<X> Degraded"
-    // blips (#599, Mistral), and (c) worker-tagged `autoMonitor` incidents (#983, Twelve Labs),
-    // whose `impact` may be 'major' purely because one sub-component read `major_outage`.
-    // All cluster because the impact is boilerplate, not curation.
-    // Lockstep with src/utils/incidentGrouping.js.
-    const isMinorAutoNoise = inc.impact === 'minor' && (isFlapTitle(inc.title) || isAutoMonitorTitle(inc.title))
     // #1623 — consecutive day rows the worker proved to be ONE outage group on that key, across days.
     const info = inc.derived === 'status_history' ? inc.outageRun : undefined
     if (info) {
@@ -232,18 +264,12 @@ export function groupIncidents(
       runs.set(info.id, run)
       return
     }
-    // #1292 — never group a synthesized incident. Kept in lockstep with the SPA copy in
-    // `src/utils/incidentGrouping.js`: it wears the "<resource> — down" suffix `isFlapTitle`
-    // keys on but is one whole DAY of downtime, and grouping buckets on the VIEWER's local day, so it
-    // could merge with a real feed item and print the reconstructed anchor at minute precision (a
-    // group range carries no `dayOnly`).
-    if (inc.derived === 'status_history'
-      || (inc.impact != null && !inc.autoMonitor && !isGenericTitle(inc.title) && !isMinorAutoNoise)) {
+    const nt = bucketKey(inc)
+    if (nt === null) {
       ungroupable.push({ idx, inc })
       return
     }
     const dayKey = localDayKey(inc.startedAt, timeZone)
-    const nt = groupTitle(inc)
     const key = `${dayKey}::${nt}`
     let bucket = buckets.get(key)
     if (!bucket) {
@@ -322,13 +348,19 @@ export function groupIncidents(
   }
 
   rows.sort((a, b) => {
-    if (a.row.kind === 'single' && b.row.kind === 'single') {
-      const derivedOrder = compareDerivedSameDay(a.row.incident, b.row.incident)
-      if (derivedOrder !== null) return derivedOrder
-    }
     if (a.sortKey !== b.sortKey) return b.sortKey - a.sortKey
     return a.idx - b.idx
   })
+
+  const daySlots = new Map<string, number[]>()
+  rows.forEach(({ row }, slot) => {
+    if (row.kind !== 'single' || row.incident.derived !== 'status_history' || row.incident.derivedDay === undefined) return
+    daySlots.set(row.incident.derivedDay, [...(daySlots.get(row.incident.derivedDay) ?? []), slot])
+  })
+  for (const slots of daySlots.values()) {
+    const ordered = slots.map((slot) => rows[slot]).sort((a, b) => compareDerivedSameDay((a.row as SingleRow).incident, (b.row as SingleRow).incident))
+    slots.forEach((slot, i) => { rows[slot] = ordered[i] })
+  }
 
   return rows.map((r) => r.row)
 }

@@ -11,7 +11,7 @@
 // ai-watch.dev path is a Vercel rewrite that *proxies* to the Worker, so
 // per-prompt polls counted as Vercel Fast Data Transfer (the #1 bandwidth route).
 // Hitting the Worker keeps it on Cloudflare.
-export const STATUSLINE_API = 'https://aiwatch-worker.p2c2kbf.workers.dev/api/statusline'
+export const STATUSLINE_API = 'https://api.ai-watch.dev/api/statusline'
 
 // Per-preset endpoint URL. The preset lives in the PATH (`/api/statusline/<slug>`),
 // which the Worker both routes on AND tags in WAE (`statusline-<slug>`) for the #400

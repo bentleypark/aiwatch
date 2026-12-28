@@ -327,18 +327,13 @@ export function getLatestActivity(inc) {
 }
 
 /**
- * #1292 — the order of two `status_history`-derived incidents on the SAME day.
+ * #1292 — the order of `status_history`-derived incidents on the SAME day.
  *
- * Every derived incident on a day shares one anchor (page-local noon), so the activity axis
- * degenerates to `anchor + duration` there: two rows showing the same duration end up separated by the
- * sub-second float in `downtime_duration` — 62ms apart on helicone's real Aug 16 pair, with nothing on
- * screen to explain the order. There is no chronology to sort by, because the source states none.
+ * The rule is stated instead of emerging: **a record with no end first, then longest first, then
+ * resource name**, compared at the minute the row DISPLAYS (`displayedMinutes`) so two rows reading
+ * "11h 36m" tie here and fall to the name rather than to a difference the reader cannot see.
  *
- * So the rule is stated instead of emerging: **longest first, then resource name**, compared at the
- * minute the row DISPLAYS (`displayedMinutes`) so two rows reading "11h 36m" tie here and fall to the
- * name rather than to a difference the reader cannot see.
- *
- * Returns `null` when the rule does not apply, so the caller keeps its own axis.
+ * `groupIncidents` applies it to the slots a day's derived rows hold on the activity axis (#2069).
  *
  * **This lives on the GROUPING sort, not on `compareIncidents`.** Every page renders
  * `groupIncidents(...)` output, and that function re-sorts by `getLatestActivity` — so a rule applied
@@ -348,16 +343,18 @@ export function getLatestActivity(inc) {
  * graph); both are pinned by `src/utils/__tests__/derived-same-day-order.test.js` through the real page
  * pipeline, not through this function alone.
  *
- * @param {{ derived?: string, derivedDay?: string, startedAt?: string, resolvedAt?: string|null, title?: string }} a
- * @param {{ derived?: string, derivedDay?: string, startedAt?: string, resolvedAt?: string|null, title?: string }} b
- * @returns {number|null}
+ * @param {{ startedAt?: string, resolvedAt?: string|null, title?: string }} a
+ * @param {{ startedAt?: string, resolvedAt?: string|null, title?: string }} b
+ * @returns {number}
  */
 export function compareDerivedSameDay(a, b) {
-  if (a.derived !== 'status_history' || b.derived !== 'status_history') return null
-  if (a.derivedDay === undefined || a.derivedDay !== b.derivedDay) return null
   const aMin = displayedSpanMinutes(a)
   const bMin = displayedSpanMinutes(b)
-  if (aMin !== null && bMin !== null && aMin !== bMin) return bMin - aMin
+  if (aMin !== bMin) {
+    if (aMin === null) return -1
+    if (bMin === null) return 1
+    return bMin - aMin
+  }
   return (a.title ?? '').localeCompare(b.title ?? '')
 }
 

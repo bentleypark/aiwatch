@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { latencyCardState, latencyCardSub, overviewLatencyCell, latestProbeData } from '../latencyCard'
+import { latencyCardState, latencyCardSub, overviewLatencyCell, latestProbeData, showsLatencyTrend } from '../latencyCard'
 import en from '../../locales/en'
 
 const services = [
@@ -144,5 +144,20 @@ describe('overviewLatencyCell (#1661)', () => {
       .toEqual({ text: '—', colorClass: 'text-[var(--text2)]', label: en['overview.card.latency.api'] })
     expect(cell({ ...byId('codex'), latency: null }, ['openai'], {}))
       .toEqual({ text: '—', colorClass: 'text-[var(--text2)]', label: 'via OpenAI API' })
+  })
+})
+
+describe('showsLatencyTrend (#2175)', () => {
+  it('a probed API service or app builder gets the chart', () => {
+    expect(showsLatencyTrend({ id: 'claude', category: 'api' }, ['claude'])).toBe(true)
+    expect(showsLatencyTrend({ id: 'lovable', category: 'builder' }, ['lovable'])).toBe(true)
+  })
+  it('a probed coding agent gets it too', () => {
+    expect(showsLatencyTrend({ id: 'cursor', category: 'agent' }, ['cursor'])).toBe(true)
+  })
+  it('an unprobed service (including an agent that inherits its parent\'s probe), or a probed app, does not', () => {
+    expect(showsLatencyTrend({ id: 'lovable', category: 'builder' }, ['claude'])).toBe(false)
+    expect(showsLatencyTrend({ id: 'claudecode', category: 'agent', probeInheritedFrom: 'claude' }, ['claude'])).toBe(false)
+    expect(showsLatencyTrend({ id: 'chatgpt', category: 'app' }, ['chatgpt'])).toBe(false)
   })
 })

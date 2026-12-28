@@ -3,11 +3,9 @@ import {
   parseVitals,
   writeVitalsToKV,
   computeP75,
-  readVitalsSummary,
   archiveVitals,
-  formatVitalsSection,
+  formatVitalValue,
   vitalsGrade,
-  type VitalsDaily,
 } from '../vitals'
 
 describe('parseVitals', () => {
@@ -149,51 +147,6 @@ describe('writeVitalsToKV', () => {
   })
 })
 
-describe('readVitalsSummary', () => {
-  it('returns null when no data', async () => {
-    const kv = { get: vi.fn().mockResolvedValue(null) }
-    expect(await readVitalsSummary(kv as unknown as KVNamespace)).toBeNull()
-  })
-
-  it('returns p75 summary from today data only (no history reads)', async () => {
-    const today = new Date().toISOString().split('T')[0]
-    const data = {
-      count: 10,
-      allValues: {
-        LCP: [1000, 1500, 2000, 2500, 3000, 3500, 4000, 4500, 5000, 5500],
-        FCP: [500, 600, 700, 800, 900, 1000, 1100, 1200, 1300, 1400],
-        TTFB: [200, 300, 400, 500, 600, 700, 800, 900, 1000, 1100],
-        CLS: [10, 20, 30, 40, 50, 60, 70, 80, 90, 100],
-        INP: [50, 100, 150, 200, 250, 300, 350, 400, 450, 500],
-      },
-    }
-    const kv = {
-      get: vi.fn((key: string) => {
-        if (key === `vitals:${today}`) return Promise.resolve(JSON.stringify(data))
-        return Promise.resolve(null)
-      }),
-    }
-    const result = await readVitalsSummary(kv as unknown as KVNamespace)
-
-    expect(result).not.toBeNull()
-    expect(result!.count).toBe(10)
-    expect(result!.cumulativeCount).toBe(10) // same as today's count
-    expect(result!.p75.LCP).toBe(4500)
-    expect(result!.p75.FCP).toBe(1200)
-    // Should NOT read history keys (only 1 KV get for today)
-    expect(kv.get).toHaveBeenCalledTimes(1)
-  })
-
-  it('logs error on KV read failure', async () => {
-    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const kv = { get: vi.fn().mockRejectedValue(new Error('KV timeout')) }
-    const result = await readVitalsSummary(kv as unknown as KVNamespace)
-    expect(result).toBeNull()
-    expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('[vitals] KV read failed'), expect.any(String), expect.any(String))
-    consoleSpy.mockRestore()
-  })
-})
-
 describe('archiveVitals', () => {
   it('archives yesterday p75 summary to history key', async () => {
     const yesterday = new Date(Date.now() - 86_400_000).toISOString().split('T')[0]
@@ -230,6 +183,7 @@ describe('archiveVitals', () => {
     expect(archived.count).toBe(50)
     expect(archived.p75.LCP).toBe(3000) // p75 of [1000,2000,3000,4000]
     expect(archived.p75).not.toHaveProperty('allValues') // compact, no raw arrays
+    expect(archived.n).toEqual({ LCP: 4, FCP: 3, TTFB: 2, CLS: 2, INP: 2 })
   })
 
   it('skips if already archived', async () => {
@@ -282,79 +236,10 @@ describe('vitalsGrade', () => {
   })
 })
 
-describe('formatVitalsSection', () => {
-  it('formats all metrics with grades and descriptions', () => {
-    const vitals: VitalsDaily = {
-      count: 50,
-      cumulativeCount: 50,
-      daysWithData: 1,
-      p75: { LCP: 2000, FCP: 1500, TTFB: 700, CLS: 80, INP: 150 },
-    }
-    const output = formatVitalsSection(vitals)
-    expect(output).toContain('Web Vitals')
-    expect(output).toContain('n=50')
-    expect(output).toContain('LCP')
-    expect(output).toContain('2.00s')
-    expect(output).toContain('🟢')
-    expect(output).toContain('Good')
-    expect(output).toContain('최대 요소 렌더링')
-    expect(output).toContain('레이아웃 흔들림')
-    expect(output).toContain('p75 = 사용자 75%')
-  })
-
-  it('shows insufficient sample warning when daily n < 30', () => {
-    const vitals: VitalsDaily = {
-      count: 10,
-      cumulativeCount: 10,
-      daysWithData: 1,
-      p75: { LCP: 5000, FCP: 1000, TTFB: 500, CLS: 50, INP: 100 },
-    }
-    const output = formatVitalsSection(vitals)
-    expect(output).toContain('표본 부족 (n=10, 최소 30 필요)')
-    expect(output).toContain('분석 판단 보류')
-    expect(output).not.toContain('주의 지표')
-    expect(output).not.toContain('모든 지표 양호')
-    // p75 values are still shown (just no analysis judgment)
-    expect(output).toContain('LCP')
-    expect(output).toContain('🔴') // grade still displayed in metrics table
-  })
-
-  it('shows warning metrics when daily n >= 30 with issues', () => {
-    const vitals: VitalsDaily = {
-      count: 50,
-      cumulativeCount: 50,
-      daysWithData: 1,
-      p75: { LCP: 5000, FCP: 1000, TTFB: 700, CLS: 50, INP: 150 },
-    }
-    const output = formatVitalsSection(vitals)
-    expect(output).toContain('주의 지표')
-    expect(output).toContain('🔴 LCP')
-    expect(output).toContain('기준 초과')
-    expect(output).toContain('✅ FCP, TTFB, CLS, INP 양호')
-  })
-
-  it('shows all good when daily n >= 30 with no issues', () => {
-    const vitals: VitalsDaily = {
-      count: 30,
-      cumulativeCount: 30,
-      daysWithData: 1,
-      p75: { LCP: 2000, FCP: 1000, TTFB: 500, CLS: 50, INP: 100 },
-    }
-    const output = formatVitalsSection(vitals)
-    expect(output).toContain('모든 지표 양호')
-    expect(output).not.toContain('주의 지표')
-    expect(output).not.toContain('표본 부족')
-  })
-
-  it('shows poor metric with red emoji in metrics table regardless of sample size', () => {
-    const vitals: VitalsDaily = {
-      count: 10,
-      cumulativeCount: 10,
-      daysWithData: 1,
-      p75: { LCP: 5000, FCP: 1000, TTFB: 500, CLS: 50, INP: 100 },
-    }
-    const output = formatVitalsSection(vitals)
-    expect(output).toContain('🔴') // LCP poor in metrics table
-    expect(output).toContain('Poor')
+describe('formatVitalValue', () => {
+  it('shows CLS as a decimal, INP in ms and the rest in seconds', () => {
+    expect(formatVitalValue('CLS', 80)).toBe('0.080')
+    expect(formatVitalValue('INP', 150)).toBe('150ms')
+    expect(formatVitalValue('LCP', 2000)).toBe('2.00s')
   })
 })

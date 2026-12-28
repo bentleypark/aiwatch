@@ -25,6 +25,9 @@ export const PROBE_TARGETS: ProbeTarget[] = [
   { id: 'deepseek', url: 'https://api.deepseek.com/v1/models' },
   { id: 'kimi', url: 'https://api.moonshot.ai/v1/models' },                          // #989 — 401 (auth not required for RTT), TTFB ~0.14s
   { id: 'openrouter', url: 'https://openrouter.ai/api/v1/models' },
+  // #2197 — the gateway's own model list (no auth). From Workers 200 in 156-761 ms, where a garbage path and a GET on
+  // /chat/completions answer 405 in ~50 ms and the root 404 in ~20 ms.
+  { id: 'kilogateway', url: 'https://ai-gateway.kilo.ai/api/v1/models' },
   { id: 'stability', url: 'https://api.stability.ai/v1/engines/list' },
   { id: 'bfl', url: 'https://api.bfl.ai/v1/get_result' },                            // #756 — real API handler, 422 (missing id), no auth for RTT
   { id: 'assemblyai', url: 'https://api.assemblyai.com/v2/transcript' },
@@ -34,7 +37,9 @@ export const PROBE_TARGETS: ProbeTarget[] = [
   { id: 'voyageai', url: 'https://api.voyageai.com/v1/embeddings' },
   { id: 'jina', url: 'https://api.jina.ai/v1/embeddings' },                       // #880 — app 401 (unknown /v1 path 404s), same path as voyageai
   { id: 'twelvelabs', url: 'https://api.twelvelabs.io/v1.3/indexes' },             // control-plane, 401
-  { id: 'lyceum', url: 'https://api.lyceum.technology/openai/v1/models' },         // #1979 — the API's own 401 (unknown /openai path 404, root 200)
+  { id: 'lyceum', url: 'https://api.lyceum.technology/openai/v1/models' },         // #1979 — the API's own 401 (unknown /openai path 404)
+  { id: 'tavily', url: 'https://api.tavily.com/usage' },                            // #392 — app 401 from Workers (garbage path 404)
+  { id: 'firecrawl', url: 'https://api.firecrawl.dev/v2/team/credit-usage' },      // #2143 — app 401 from Workers (garbage 404; /v1/scrape 405 answers like its sibling /v1/crawl)
   // #678 — added after a live cross-check showed these have a stable, representative API path that
   // returns a fast status without auth (the probe measures RTT and treats ANY HTTP response as
   // "server alive", so the old "requires auth" exclusions were invalid):
@@ -46,26 +51,22 @@ export const PROBE_TARGETS: ProbeTarget[] = [
   { id: 'helicone', url: 'https://api.helicone.ai/healthcheck' },                   // public 200 {"status":"healthy :)"}
   { id: 'langfuse', url: 'https://cloud.langfuse.com/api/public/health' },          // public 200 {"status":"OK"}
   // #857 — turbopuffer's probe supplies the Responsiveness component. (It is NOT the sole measured signal:
-  // the page publishes official uptime via incident.io `component_uptimes`, read as a worst-of over the region
+  // the page publishes official uptime via incident.io `component_uptimes`, read as a worst-of over the API-component
   // roster — see the turbopuffer config in services.ts — so confidence is `high`.) Verified 2026-07-01.
   { id: 'turbopuffer', url: 'https://api.turbopuffer.com' },                        // public 200 {"status":"🐡"}
   // #883 — cursor (coding agent) runs on its OWN API infra, independent of any other probed target.
   // Live cross-check 2026-07-03: api2.cursor.sh routes real paths (200, body "Welcome to Cursor. From
   // <build>…") but 404s garbage → representative gateway, NOT a CDN catch-all (unlike windsurf.com).
   { id: 'cursor', url: 'https://api2.cursor.sh/' },                                 // 200, real API gateway
-  // #921 — Character.AI's official Statuspage has been dead since ~2026-06-18 (the exact response has
-  // moved: 401 "page inactive" when this was written, 302 -> /page-deleted -> 200 HTML as of 2026-08-20)
-  // (#689/#800, statusSourceDeactivated) with no first-party replacement, leaving the card a dead
-  // surface. neo.character.ai (its backend API host) exposes a plain-fetch, non-bot-walled health
-  // endpoint — verified 2026-07-06: 200 {"redis":"UP"}, x-envoy-upstream-service-time header (real
-  // backend, not a CDN edge), RTT ~0.2s, no browser UA needed (the main character.ai root is CF-403
-  // bot-walled). This is a `probeConfirmed` case (services.ts): a healthy probe keeps the badge
-  // operational (probe-backed) despite the dead source. CAVEAT: it's a BACKEND health proxy — the
-  // user-facing app could be down while /health is UP; it does NOT restore incidents/uptime.
-  { id: 'characterai', url: 'https://neo.character.ai/health' },                    // 200 {"redis":"UP"}, app-category detail-card only (not Latency-ranked)
+  // #1690 — the Kimi Code plan's overseas API base (official docs). From Workers, /models answers 401 (~0.4s) where the sibling /v1/models and a
+  // garbage path answer 404. api.kimi.com answers every path 403 in ~2ms from Workers, so it would measure a block, not the gateway.
+  { id: 'kimicode', url: 'https://api.kimi.ai/coding/v1/models' },                  // 401 from Workers, distinct from its controls
   // #1633 — control-plane model list (the /v1/models analogue), 403 without auth. Not bedrock-runtime:
   // it answers the same 404 UnknownOperationException for any path.
   { id: 'bedrock', url: 'https://bedrock.us-east-1.amazonaws.com/foundation-models' },
+  // #2175 — AI app builders: each public API gateway answers 401 from Workers (garbage path 404). It is not the web editor.
+  { id: 'lovable', url: 'https://api.lovable.dev/v1/me' },
+  { id: 'v0', url: 'https://api.v0.dev/v1/user' },
   // Not probed: azureopenai ({resource}.openai.azure.com resolves to a different regional gateway per
   // resource — no neutral endpoint), modal (api.modal.com is a gRPC server: HTTP 200 + grpc-status on
   // every path, so the `status < 500` health bar can never fail)

@@ -162,6 +162,7 @@ jobs:
           cache-dependency-path: package-lock.json
       - run: npm ci
         timeout-minutes: 8
+      - run: npm run lint
       - run: npm run test:src
 
   e2e:

@@ -17,9 +17,8 @@ export async function recordDegradation(
   const existing = await kv.get(alertKey).catch(() => null)
   if (existing) return false
   await kvPut(kv, alertKey, '1', { expirationTtl: DEGRADATION_DEDUP_TTL_SEC })
-  // #464 — count this RTT degradation. If the service's
-  // official status is still operational, the degradation isn't on the status page → the
-  // `nostatus` figure. Best-effort, mirrors the fetch-fail:daily counter (48h TTL).
+  // #464 — if the service's official status is still operational, the degradation isn't on the status
+  // page → the `nostatus` figure.
   // #1233 KNOWN LIMITATION — `classifyDegradation` is a two-way boolean, so an `unknown` service
   // answers `false` and its RTT degradation is booked as "already on the status page" when in fact
   // we could not read that page. Reachable: `detectConsecutiveSpikes` has a lower bar than
@@ -28,17 +27,7 @@ export async function recordDegradation(
   const svcOperational = cachedStatus === 'operational'
   const outcome = classifyDegradation(svcOperational)
   const isNoStatus = outcome === 'degradation_nostatus'
-  const degradationDate = now.toISOString().split('T')[0]
-  const degBase = `probe-degradation:daily:${spike.serviceId}:${degradationDate}`
-  const prevDeg = parseInt(await kv.get(degBase).catch(() => null) ?? '0', 10) || 0
-  await kvPut(kv, degBase, String(prevDeg + 1), { expirationTtl: 172800 })
-  if (isNoStatus) {
-    const nsKey = `probe-degradation:nostatus:daily:${spike.serviceId}:${degradationDate}`
-    const prevNs = parseInt(await kv.get(nsKey).catch(() => null) ?? '0', 10) || 0
-    await kvPut(kv, nsKey, String(prevNs + 1), { expirationTtl: 172800 })
-  }
-  // #511 — dual-write the monthly accumulator (60d TTL) so the archive cron can read
-  // month-complete figures past the daily 48h TTL.
+  // #511 — the monthly accumulator (60d TTL), read by the monthly archive and, through its events, the weekly briefing.
   const degMonthKey = degradationMonthlyKey(now)
   const degMonthRaw = await kv.get(degMonthKey).catch(() => null)
   let degMonth = null

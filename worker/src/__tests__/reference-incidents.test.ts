@@ -130,7 +130,7 @@ const tpIncident = (id: string, name: string, created_at: string, status = 'reso
   id, name, status, impact: 'critical', created_at, resolved_at: status === 'resolved' ? created_at : null, components: [], incident_updates: [],
 })
 const DASH = tpIncident('01M1SDXV1KRRFS61H6HMXPVA0P', 'Dashboard outage', '2026-09-05T18:40:07Z')
-const REGION = tpIncident('01M4E9WY42QC3C94YS5ZVVBETY', 'Elevated rate of 5xx in gcp-us-central1', '2026-10-08T17:45:10Z')
+const REGION = tpIncident('01M4E9WY42QC3C94YS5ZVVBETY', 'Elevated rate of 5xx in gcp-us-central1', new Date(Date.now() - 86_400_000).toISOString())
 const JOINED = tpHtml([impact(DASH.id, TP_DASHBOARD), impact(REGION.id, TP_US_CENTRAL1)])
 const UNJOINED = '<html></html>'
 

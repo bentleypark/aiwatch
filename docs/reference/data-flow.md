@@ -14,7 +14,7 @@ Browser (React SPA, 60s polling — every poll reads /api/status/cached first, /
     run and the daily counters at most every 5 min (`status-refresh.ts`). A poll that received such a snapshot
     polls once more 20 s later to pick up that run (`followUpPollDelay`, `src/utils/dataTimestamp.js`)
   → Cloudflare Worker (/api/status, and the StatusRefresher run)
-    → parallel fetch (51 services) through one per-invocation `createFetchTracker` (#1489). It never delays a
+    → parallel fetch (57 services) through one per-invocation `createFetchTracker` (#1489). It never delays a
       fetch, and each `fetchWithTimeout` timeout starts at the `fetch()` call. It records, per run, how many other
       fetches were waiting for headers when each one started, for the timeouts and the answers apart.
       Half the runs (a coin per run) launch the page prefetch in a shuffled order, the other half in `SERVICES`
@@ -45,7 +45,7 @@ Cron Trigger (*/5 min)
   → recovery detected → mark ai:analysis:{svcId}:{incId} with resolvedAt (2h TTL, powers "Recently Resolved" UI)
   → active incidents: refresh analysis TTL / re-analyze if expired / dedup sibling services
   → alert count tracked in KV (alert:count:{date}) for Daily Summary
-  → daily summary at UTC 09:00 (KST 18:00) with alert count aggregation + Web Vitals p75 + RTT degradation counts (probe-degradation:daily, #464) + fetch-failure observability (#500/#501)
+  → daily summary at UTC 09:00 (KST 18:00) with alert count aggregation + fetch-failure observability (#500/#501); uptime, RTT, RTT degradation, Web Vitals, CSP and prediction accuracy moved to the Sunday weekly briefing's Ops section (#2126)
   → daily summary also accumulates incidents:monthly:{YYYY-MM} (dedup by incident ID, 60d TTL)
   → monthly archive on 1st of month (UTC 12:00, #1627 — after every page zone's last local day has closed) → aggregate history:* + probe:daily:* + incidents:monthly:* + security:monthly:* + probe-degradation:monthly:* (#511) → archive:monthly:{YYYY-MM} (permanent)
   → archive-ready Discord ping → links to `aiwatch-reports/generate-report.yml` workflow_dispatch so operator clicks "Run workflow" to open draft PR; dedup via archive:notified:{YYYY-MM} (aiwatch-reports#4); the ping also names an incident the provider re-issued under a new ULID (#1938)
@@ -55,7 +55,7 @@ Cron Trigger (*/5 min)
 
 Web Vitals Pipeline (per-request, 100% collection):
   Browser (web-vitals) → POST /api/vitals → Worker → KV merge (vitals:{date})
-  Daily Summary cron reads vitals KV → Discord embed (p75 + grade)
+  Sunday weekly briefing reads vitals:history (7 days) → Discord embed (sample-weighted mean of the daily p75s + grade, #2126)
 ```
 
 ## DeepSeek Flashduty Feed Pipeline (#618 / #619 / #629)
@@ -65,9 +65,7 @@ DeepSeek's status page migrated to Flashduty (`status.deepseek.com`, #507), whic
 IP (a real Chromium from the same IP succeeds → JA3/bot wall, not an IP block). The Worker therefore
 cannot read it directly. A GitHub Action acts as a **browser-fingerprint proxy**, and the Worker's
 `*/5` cron also TRIGGERS it directly, in addition to GitHub's own `schedule` (#629 — see
-`workflow-dispatch.ts`'s module header). #1395/#1397 wires
-`mistral-feed.yml` into the same mechanism with its own 13min cooldown (`MISTRAL_DISPATCH_CONFIG`)
-instead of `*/5` — see that config's comment for the cooldown shape and its phase-locking caveat:
+`workflow-dispatch.ts`'s module header):
 
 ```
 [Worker cron */5]  maybeDispatchWorkflow(env, DEEPSEEK_DISPATCH_CONFIG) (workflow-dispatch.ts, #629)

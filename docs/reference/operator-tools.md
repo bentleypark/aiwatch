@@ -46,6 +46,8 @@ some (policy/operational) reason must be un-exposed" case (e.g. OpenAI's FedRAMP
 which is gov-compliance-scoped, not general-API availability). It is a SEPARATE layer from
 `incidentExclude` (which is compile-time **source attribution** — "this belongs to another service");
 suppression says "this IS ours but hide it". See [status-determination.md](status-determination.md).
+Whether a row that may not be an incident at all is suppressed is decided in the `write-monthly-report`
+skill, step 1.3.
 
 Two entry scopes:
 - **`incident`** — hide ONE specific incident by id (ad-hoc one-off). `{ scope:'incident', incId }`. With `svcId` (`--svc`) it is hidden on that service only, for an incident two cards read from one page (#1814). Add and remove name the same `svcId`.
@@ -104,7 +106,10 @@ archive's own functions (refusing the whole run if any such service's stored fig
 it — it never writes KV. A service whose stored figures predate a change to the aggregation code can be patched anyway with `--accept-drift <id>` (#1731); the drift is printed per service. (The CURRENT month's 90-day view + weekly briefing filter the raw accumulator live — no
 patch needed there.) **Do not rebuild for this:** a rebuild re-snapshots every service in the month from today's
 data — on 2026-10-19 one did it to 37 / 38 scores and reverted #1580's patched uptimes — so a rebuild over a
-stored month now answers `409` unless the body carries `resnapshot: true`.
+stored month now answers `409` unless the body carries `resnapshot: true`. The run is refused as a whole when
+another service in that month also has suppressed rows whose stored figures do not reproduce; to patch only the
+row you suppressed, add a remove-only `ROW_REPLACEMENTS` entry and run `--correction` (as
+`2026-07-openrouter-retraction` does).
 
 **To compare a month archived before #1505 with one after it**, run
 `npx tsx scripts/patch-archive-derived-dupes.ts --period YYYY-MM --recount-downtime` (aiwatch-reports#161). It
@@ -122,7 +127,7 @@ month-end row that was still open sat in the divisor (2 / 254) while the publish
 **When the "archive row still open, resolved upstream" alert fires (#1797)**, add a `ROW_REPLACEMENTS` entry
 that removes the row and re-adds the same id with the provider's `startedAt` / `resolvedAt`, then run
 `npx tsx scripts/patch-archive-derived-dupes.ts --period YYYY-MM --correction <name>`. Review the printed figure
-diff before applying: it can move a published score and grade. A service whose stored figures predate a change to the aggregation code is patched with `--accept-drift <id>` here too (#1937). The archive's `narrative` is not touched by the patch.
+diff before applying: it can move a published score and grade. The re-added row keeps the removed row's `timeline`; put updates the row never received in the entry's `timeline` (#2033). A service whose stored figures predate a change to the aggregation code is patched with `--accept-drift <id>` here too (#1937). For a service archived without `countedIncidents`, `countedBy: 'row-sum'` on the entry counts by the plain row sum instead, and is refused when the stored figures do not reproduce that way; it keeps the stored Score and is refused when a replaced row has an impact level (#2231). The archive's `narrative` is not touched by the patch.
 
 **To remove republished advisories from a stored month's security section (#1805)**, add a `SECURITY_REMOVALS`
 entry (each url with its advisory's own publication date) and run
@@ -130,6 +135,13 @@ entry (each url with its advisory's own publication date) and run
 `security` from `security:monthly:{period}` with the builder's own gate and summary, refusing the run if the stored
 section does not reproduce or if a listed entry was detected within 7 days of its publication. `security:monthly`
 expires 60 days after its last write, so this works only while that key exists. It never writes KV.
+
+**To fill the update timeline of rows archived without one (#2140)**, save each incident's incident.io
+detail page (one `.html` per incident, its id in the file name) and run
+`npx tsx scripts/patch-archive-derived-dupes.ts --period YYYY-MM --timeline-backfill <id> --source-dir <dir>`.
+It writes each named row's `timeline` with the accumulator's `compactTimeline` and nothing else, and refuses the
+run if a row is missing, derived or already has a timeline. It never writes KV. After applying it, re-sync the
+month's `_data/YYYY-MM.json` in aiwatch-reports (`scripts/fetch-archive.sh YYYY-MM`), or its nightly archive check fails.
 
 ### The rebuild refuses when it would hold less than what is stored (#1260)
 
@@ -149,7 +161,7 @@ archive, and answers:
 | **`409`** | the stored archive is unparseable, so the comparison could not be made at all. |
 | **`409`** | an archive is already stored and the body does not carry `resnapshot: true` (#1735). Nothing is built or written. |
 | **`400`** | the month is not a real calendar month, or has not ENDED yet — the current month included (#1274). |
-| **`200`** | otherwise — including a first-ever build of an old month, where nothing is stored and so nothing can be lost. |
+| **`200`** | otherwise — including a first-ever build of an old month, where nothing is stored and so nothing can be lost. `emptyBuild: true` marks a build that collected no days (`daysCollected: 0`) (#1320). |
 
 **Fields judged by today's state are kept, not emptied (#1504).** Whether `officialUptime` and `components` are written, and the build-day score itself, are decided by today's `services:latest` and `SERVICES` config, so a past month can rebuild to nothing for them. Where the rebuild yields no value for any field the stored group holds, the stored group is kept whole, absences included; `carried` in the `200` response names each one. The groups are `BUILD_DAY_FIELD_GROUPS` in `monthly-archive.ts`; the official uptime and the build-day score are one group, so they are kept or replaced together. Otherwise the rebuilt group replaces the stored one, and incident aggregates always replace.
 
@@ -207,11 +219,27 @@ ADMIN_API_KEY=... node scripts/duration-override.mjs list
 
 # Pin an incident's duration (minutes). Re-adding the same id UPDATES its value (a correction, not idempotent):
 ADMIN_API_KEY=... node scripts/duration-override.mjs add --id h71m65my586h --minutes 18 \
-  --reason "provider left incident open ~13h after IDE recovered; real window ~18m (sibling Sol)"
+  --evidence "sibling 96m8j04k15r5 (same outage) resolved in 18 min" --provider-shows "13h 20m" \
+  --reason "provider left incident open ~13h after IDE recovered"
 
 # Remove (restore the provider duration):
 ADMIN_API_KEY=... node scripts/duration-override.mjs remove --id h71m65my586h
 ```
+
+**When the start is wrong too (#2162).** `--started-at <ISO>` (API: `startedAt`) can move the row's start
+as well, with `resolvedAt` derived from it. It is applied only when it falls in the same UTC month as the
+row's stored start. An `add` with a start reports `match.startApplied` (`true` / `false`) when its lookup
+finds the id, and is silent on it when it does not; a rebuild lists the ids whose start was not
+applied in `overrides.startNotAppliedIds`. Without a start the override keeps the stored one, so a duration
+pinned on a backdated incident lands on the wrong day. The endpoint refuses a start that is not an ISO
+date-time with a zone, or names a date or time that does not exist (`2026-02-31`).
+
+**`add` takes two runs.** The CLI refuses an `add` without `--evidence` (a quote of the provider's own
+record, or its URL). A run without `--provider-shows` writes nothing: it prints the incident's start, end and
+duration as `/api/report` serves them for the last three months next to the value about to be pinned, says
+when the id is already in the override list, and exits 2. Open the provider's status page and re-run with
+`--provider-shows "<the duration that page displays>"` (e.g. `"21h 9m"`); that run writes, printing
+`The provider displays …; this pins …` when the two differ. `--evidence` and `--provider-shows` both go into the row's `reason`.
 
 The list is one whole-list KV value like suppress's, so the CLI runs the same post-write confirmation
 (see "A `200` does not prove the entry is stored" above; `--confirm off` skips it).
@@ -222,21 +250,45 @@ over it needs `resnapshot: true`, #1735), the `/api/report` current-month partia
 It recomputes `totalMinutes`/`longestMinutes` from the `durations` map, updates `incidents[].durationMin`,
 and (for a resolved entry) sets `incidents[].resolvedAt = startedAt + durationMin` so the grouped-incident
 row + Uptime calendar span agree. It also lands in the calendar-month `monthlyScore` (#993) — its MTTR
-reads the same durations — so the report's Score/ranking is corrected too, not just the display stats.
+reads the same durations — so the report's Score/ranking is corrected too, not just the display stats. The
+archive's `score` snapshot (the live Score at build time) is computed over the pinned list as well (#2165).
+
+The live serving path applies it too (#2165): the snapshot every `/api/status/cached`-family route reads, and
+`GET /api/status`, so the dashboard's incident card and the live Score read the pinned start, end and duration.
+The cron's own list, its alerts and the accumulator keep the provider's values. That path reads the list
+through a 60-second per-isolate cache; a failed read keeps the list that isolate last read, or serves the
+provider's values when it has none.
+
+**Daily propagation audit (#2176):** `runDurationAudit` checks approved values against the public
+monthly report and cached-status responses at UTC 09:00 (KST 18:00), with a UTC 10:00 catch-up.
+It discovers archived months through paginated KV listing, includes the current month and the pending
+previous month before the archive build, and checks every matching detail row. Historical incidents
+need not appear in the live feed. A missing report row is a mismatch only after a complete scan
+(`incidentListComplete: true` for partial reports);
+truncated detail lists, invalid timestamps and failed responses are unverifiable. The audit checks
+duration and derived recovery, not supplier text, original timeline entries or a fixed Score.
+
+Only `diagnostic:duration-audit` is written (90-day TTL); incidents, approvals and archives are read-only.
+An operator warning is remembered after successful Discord delivery. Continuing mismatch
+results stay quiet; verified recovery clears the marker, changed approved duration/start rearms it,
+and removed approvals are pruned. Failed sends retry in the catch-up window. Corrupt approval or
+diagnostic state is logged and left untouched. The state records the last run's per-incident outcome.
+An `unknown` outcome's `details` name each cause: the failed leg (`archive listing`, `report YYYY-MM`,
+`live`) with the error it threw, an incomplete monthly incident list, or an unreadable timestamp with
+its surface. At most five failed monthly reports are listed, then a count of the rest.
+Limits are 60 archived/current months, four listing pages, four concurrent report requests, 4 MiB per
+response and a 20-second HTTP deadline. Crossing a limit is unverifiable. KV is eventually consistent:
+concurrent invocations, a failed state write after delivery, or a 90-day gap can produce another warning.
+The public self-fetch requires `global_fetch_strictly_public` in the Worker configuration.
 
 **Caveats:**
 - **Applied on READ/BUILD, never by editing the accumulator** — `accumulateMonthlyIncidents` rewrites a stored duration whenever
   the feed's differs (`dur !== oldDur`), so it would overwrite a raw KV edit on the next cron while the incident is still in
   the live feed. So a plain `wrangler kv put` correction does NOT stick; use this endpoint.
-- **Current-month dashboard lag**: for a still-live current-month incident, the live `/api/status` value
-  wins in `mergeArchiveIntoMap`, so the corrected duration shows on the dashboard only once the incident
-  ages out of the upstream feed. The permanent archive (built on the 1st) is unaffected.
-- **Live Score not overridden**: MTTR/Recovery on `/api/status` still uses the provider duration (median is
-  robust at ≥3 resolved incidents). General MTTR robustness is #1019 Part B.
 
 **Request body** (POST, JSON): `action` (`'add' | 'remove'`), `id`, `durationMin` (add only, finite ≥ 0),
 optional `reason`. **Response**: `{ ok, changed, overrides }` on 200, plus `match` on an `add` (#1319). Failure modes and the GET
-`listState` fields mirror suppress (401/400/409/502/503). No isolate cache (the apply sites read fresh).
+`listState` fields mirror suppress (401/400/409/502/503).
 
 # Operator Tools — `GET /api/admin/withdrawals` (#1106 Part 5)
 
@@ -295,3 +347,22 @@ start from `[]` (an empty start would republish the month and erase its history)
 freezes that month permanently — no further withdrawal is recorded in it until the KV value is
 repaired or deleted by hand. There is no POST: nothing an operator could edit here would be anything
 but a falsified history.
+
+# Operator Tools — restoring a permanent KV key from the `aiwatch-data` backup (#2034)
+
+The private `bentleypark/aiwatch-data` repo's `KV backup` workflow copies the permanent (no-expiration)
+`STATUS_CACHE` keys into `kv/` once a day, one file per key, committing only when a value changed. The file
+name is the key passed through `encodeURIComponent`; the file holds the value byte for byte. Which key
+prefixes are copied and which are left out is the `INCLUDE` / `EXCLUDE` lists in that repo's
+`scripts/kv-backup.mjs`.
+
+```bash
+cd ~/aiwatch-data && git pull
+git log --oneline -- 'kv/archive%3Amonthly%3A2026-10'        # pick the version to restore
+git show <commit>:'kv/archive%3Amonthly%3A2026-10' > /tmp/kv-restore.value
+KEY=$(node -e 'console.log(decodeURIComponent(process.argv[1]))' 'archive%3Amonthly%3A2026-10')
+cd <aiwatch checkout>
+npx wrangler kv key put "$KEY" --path /tmp/kv-restore.value --binding STATUS_CACHE --config worker/wrangler.toml --remote
+```
+
+Every backed-up key is permanent, so the put takes no `--ttl`.

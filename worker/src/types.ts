@@ -6,6 +6,8 @@ export interface TimelineEntry {
   at: string
 }
 
+export type BadgeComponentStatus = 'degraded_performance' | 'partial_outage' | 'major_outage'
+
 export interface Incident {
   id: string
   title: string
@@ -19,13 +21,13 @@ export interface Incident {
   // components.json), so a name can NOT disambiguate them and every name-keyed rule (#359 bypass,
   // #683 `incidentComponents`) is structurally blind here.
   //
-  // Written ONLY by `attachIncidentIoComponentIds`, which must never touch `componentNames`: the
+  // On the incident.io path, written only by `attachIncidentIoComponentIds`, which must never touch `componentNames`: the
   // EMPTINESS of `componentNames` is what `filterByComponentStatus` (#970) reads as "untagged →
   // drop", and langsmith/langfuse are badge-id-scoped, so tagging them page-wide would silently flip
   // their behaviour despite having no stake in #1032. (`includeUntaggedIncidents` keys on that
   // emptiness too, but only for `incidentKeywords`-scoped services — which those two are not.)
   //
-  // TWO judgement readers today, both intersecting it with this service's badge group and both gated on
+  // On the incident.io path, two judgement readers, both intersecting it with this service's badge group and both gated on
   // `canIdBypass`: `filterIncidents`' exclude-bypass (#1032) and `filterByComponentStatus`' active-keep
   // (#1104). (`fetchService` also reads it for its join-health warn — a diagnostic, not a judgement.)
   // That is a fact, not a rule the type can enforce — the field is serialized onto /api/status
@@ -33,8 +35,11 @@ export interface Incident {
   // two may come from different sources (e.g. `parsers/aws.ts` writes AWS REGIONS into
   // `componentNames`, which have no component id at all).
   componentIds?: string[]
+  /** #2105 — worst status the provider filed for this incident on a badge-group component, over its
+   *  history. Set only when the title alone reads as an advisory (`isNonReliabilityAdvisory`). */
+  badgeComponentStatus?: BadgeComponentStatus
   startedAt: string
-  /** #1338 — one xAI event across the SpaceXSI API and Grok cards (`xaiCrossEventKey`). */
+  /** #1338, #2209 — one SpaceXSI event across the cards that read it from different sources (`xaiCrossEventKey`). */
   crossEventKey?: string
   /** #1922 — on the card only because this month's accumulator still holds it open (`keepCarriedOpenIncidents`). */
   keptAfterComponentRecovery?: true
@@ -54,16 +59,18 @@ export interface Incident {
    *  outages inside the Score's 30-day window; `score.ts` filters on `startedAt`).
    *
    *  **#1480 (`markZeroLengthResolvedIncidentsUnknown`, over every parser's output)** — the record
-   *  resolved at exactly the instant it started. No page is consulted and BOTH timestamps are left as
+   *  resolved at exactly the instant it started, or (#2219) was posted already resolved — its first update
+   *  `resolved`, its end under a second after its start. No page is consulted and BOTH timestamps are left as
    *  published.
    *
    *  Readers that need a real elapsed time must check this: `buildHistoryRecord` refuses such a record
    *  outright, since `durationMin` would be a fabricated 0 in a corpus with no TTL. */
   startUnknown?: boolean
-  /** #1480 — narrows the `startUnknown` above: this record carries ONE instant for both ends, so the
+  /** #1480 — narrows the `startUnknown` above: this record carries its two ends under a second apart, so the
    *  absence of a duration is a property of the record's shape rather than of two unreliable
    *  timestamps. Read by the reader-facing note ONLY. */
   zeroLengthRecord?: boolean
+  durationPinned?: true
   duration: string | null
   timeline: TimelineEntry[]
   // #983 — this incident was opened by the provider's AUTO-MONITOR, not written by a human.
@@ -142,7 +149,7 @@ export interface ServiceStatus {
   id: string
   name: string
   provider: string
-  category: 'api' | 'app' | 'agent'
+  category: 'api' | 'app' | 'agent' | 'builder'
   /** #1233/#1329 — `unknown` means AIWatch could not READ this service's status source; it is NOT a verdict
    *  about the service. It is the value the fetch-failure paths publish once `trackFetchFailure` crosses
    *  its threshold (they used to publish `degraded` + `sourceUnknown`, leaving every consumer to apply
@@ -181,9 +188,11 @@ export interface ServiceStatus {
   // #1828 — ids of `referenceIncidents` the fetch pipeline would have counted. Read and removed by
   // `holdReferenceClassification`.
   referenceCountable?: string[]
-  // #1614 — the oldest page-wide row of a capped Statuspage-compatible `incidents.json`
+  // #1614 — the depth of a capped Statuspage-compatible `incidents.json`
   // (`cappedFeedDepthStart`). Absent when the feed returned its whole history.
   feedDepthStart?: string
+  // #1618 — `feedRowIdsBeforeDepth`.
+  feedRowsBeforeDepth?: string[]
   // #1618 — `cappedFeedDepthGap`.
   feedDepthGap?: FeedDepthGap
   // #1406 — `aistudioHistoryStart`, then `carryForwardIncidentHistoryStart`.
@@ -363,7 +372,7 @@ export interface ServiceConfig {
   id: string
   name: string
   provider: string
-  category: 'api' | 'app' | 'agent'
+  category: 'api' | 'app' | 'agent' | 'builder'
   statusUrl: string
   apiUrl: string | null
   /** Public Cloudflare Status v3 summary endpoint and the exact component ids this service owns.
@@ -396,10 +405,11 @@ export interface ServiceConfig {
   instatusUrl?: string
   gcloudProduct?: string
   gcloudProductId?: string
-  // Dual-source flag: fetch aistudio.google.com/status in parallel with
-  // the gcloud Vertex feed. Incidents from both sources are merged; IDs get
-  // 'vertex:' / 'aistudio:' prefixes to avoid collision (#310).
+  // Fetch aistudio.google.com/status. Alongside a gcloud Vertex feed its incidents are merged in;
+  // IDs get 'vertex:' / 'aistudio:' prefixes to avoid collision (#310).
   aistudioStatus?: boolean
+  // #2179 — the AI Studio feed is this service's ONLY incident source and it keeps only the component-3 incidents.
+  aistudioOnly?: boolean
   rssFeedUrl?: string
   incidentKeywords?: string[]
   incidentExclude?: string[]
@@ -456,9 +466,9 @@ export interface ServiceConfig {
   // asymmetry when the dependency's incidents don't match the service's
   // `incidentKeywords` filter. See #379 review for the trade-off.
   statusComponentIds?: string[]
-  // #606 — display-only per-component breakdown list, DECOUPLED from the badge.
+  // #606 — per-component breakdown list, DECOUPLED from the badge.
   // `statusComponentIds` drives both the worst-of badge AND the #604 breakdown; this
-  // field drives ONLY the breakdown (read by resolveSvcComponents, never resolveSvcStatus),
+  // field is read by resolveSvcComponents, never resolveSvcStatus,
   // so a service whose badge stays on the overall page indicator (no statusComponentIds)
   // can still surface a curated component card without changing its status determination.
   // Use for single-owner statuspages with rich components where worst-of'ing every
@@ -511,8 +521,8 @@ export interface ServiceConfig {
   // `grep breakdownComponents worker/src/services.ts` for the full consumer set. Falls back to
   // summary.json on fetch error.
   componentsUrl?: string
-  // A list is a worst-of (min) across the components — for a page whose only components are
-  // per-region endpoints and which publishes no group aggregate (turbopuffer, #857). Unlike
+  // A list is a worst-of (min) across the components — for a page whose API components publish
+  // no group aggregate (turbopuffer, #857). Unlike
   // `statusComponentId`/`statusComponentIds`, this field has a single role (which components to read
   // uptime from), so the list form generalizes it rather than needing a sibling field.
   // The tuple forbids `[]`, which would be silently truthy: it passes the `needsHtml` gate, runs the
@@ -539,6 +549,8 @@ export interface ServiceConfig {
   // #1669 — page component ids that are not a service (a developer console, a dashboard). An incident
   // tagged ONLY to these ids goes to `ServiceStatus.referenceIncidents`, never `incidents`.
   referenceComponentIds?: string[]
+  // #2094 — Atlassian-compat pages only: removed from `components[].name`; matching and every other row keep the raw name.
+  componentNamePrefix?: string
   // #1518 — set when this service's uptime scope is a fixed list of anchor component(s) on a page
   // whose OWN roster is structurally unbounded — a per-model catalog
   // (`displayAllComponents`: cohere/groq's incident.io pages, bfl's Atlassian one) rather than a curated
@@ -589,6 +601,8 @@ export interface ServiceConfig {
   // `flapSuppressionKey` stays stable. A static map beats a translation call here: the page emits a
   // handful of fixed titles, so this is zero-latency, no LLM round-trip, and offline-testable.
   titleMap?: Record<string, string>
+  // #2209 — this page also carries events status.x.ai publishes under its own ids: stamp the shared `crossEventKey`.
+  sharesXaiEvents?: true
   // #591 — mark a service whose status page migrated to a server-side-unreachable platform, so
   // the feed AIWatch reads is FROZEN (e.g. DeepSeek → Flashduty, #507). Propagated to
   // ServiceStatus.incidentSourceStale → all ranking surfaces exclude it (a frozen empty 30-day
@@ -619,7 +633,7 @@ export interface ServiceConfig {
   // Atlassian mirror) keeping incidentSourceStale. Pairs with incidentSourceStale (the fallback).
   flashdutyFeed?: boolean
   // #1381 — the service's live status comes from a browser-rendered ROOTLY page pushed to KV by the
-  // mistral-feed Action. Distinct from `flashdutyFeed` in the wall it works around, which is why it
+  // mistral-reader Worker. Distinct from `flashdutyFeed` in the wall it works around, which is why it
   // is a separate flag rather than a shared "fed" boolean: DeepSeek's page blocks on TLS fingerprint
   // (any browser context clears it, so that Action runs headless), while Rootly's Cloudflare managed
   // challenge only a HEADED browser under xvfb has ever gotten past. #1510 — headed does not reliably

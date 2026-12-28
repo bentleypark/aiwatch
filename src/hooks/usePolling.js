@@ -139,9 +139,9 @@ export const MOCK_SERVICES = [
     history30d: hist([24]),
     history3m: [{ month: '2026-01', uptime: 99.82 }, { month: '2026-02', uptime: 99.79 }, { month: '2026-03', uptime: 99.75 }],
     incidents: [
-      { id: 'xa-0', title: 'eu-west-1.api.x.ai went down', startedAt: ago(2 * H), duration: null, status: 'investigating',
+      { id: 'xa-0', title: 'eu-west-1.api.x.ai went down', startedAt: agoNow(2 * H), duration: null, status: 'investigating',
         timeline: [
-          { stage: 'investigating', text: 'EU region API endpoint is experiencing errors.', at: ago(2 * H) },
+          { stage: 'investigating', text: 'EU region API endpoint is experiencing errors.', at: agoNow(2 * H) },
         ] },
       { id: 'xa-1', title: 'Authentication Errors', startedAt: ago(2 * D + 14 * H), duration: '22m', status: 'resolved',
         timeline: [
@@ -184,7 +184,7 @@ export const MOCK_SERVICES = [
     incidents: [],
   },
   {
-    id: 'cohere', category: 'api', name: 'Cohere API', provider: 'Cohere', status: 'operational',
+    id: 'cohere', category: 'api', name: 'Cohere', provider: 'Cohere', status: 'operational',
     latency: 234, uptime30d: 99.50,
     history30d: hist([8]),
     history3m: [{ month: '2026-01', uptime: 99.72 }, { month: '2026-02', uptime: 99.60 }, { month: '2026-03', uptime: 99.50 }],
@@ -317,6 +317,13 @@ export const MOCK_SERVICES = [
     history3m: [{ month: '2026-01', uptime: 99.85 }, { month: '2026-02', uptime: 99.70 }, { month: '2026-03', uptime: 99.89 }],
     incidents: [],
   },
+  {
+    id: 'kilogateway', category: 'api', name: 'Kilo AI Gateway', provider: 'Kilo', status: 'operational',
+    latency: null, uptime30d: null,
+    history30d: hist([]),
+    history3m: [],
+    incidents: [],
+  },
   // ── Inference / Infrastructure ──
   {
     id: 'huggingface', category: 'api', name: 'Hugging Face', provider: 'Hugging Face', status: 'degraded',
@@ -325,11 +332,11 @@ export const MOCK_SERVICES = [
     history3m: [{ month: '2026-01', uptime: 99.20 }, { month: '2026-02', uptime: 98.80 }, { month: '2026-03', uptime: 98.52 }],
     incidents: [
       {
-        id: 'hf-1', title: 'Model Inference Slowdown', startedAt: ago(1 * D), duration: null, status: 'monitoring',
+        id: 'hf-1', title: 'Model Inference Slowdown', startedAt: agoNow(1 * D), duration: null, status: 'monitoring',
         timeline: [
-          { stage: 'investigating', text: '모델 추론 속도가 현저히 저하되고 있습니다.', at: ago(1 * D) },
-          { stage: 'identified',    text: 'GPU 메모리 단편화로 원인이 파악되었습니다.', at: ago(1 * D - 2 * H) },
-          { stage: 'monitoring',    text: '메모리 정리 작업을 수행 중입니다.', at: ago(1 * D - 4 * H) },
+          { stage: 'investigating', text: '모델 추론 속도가 현저히 저하되고 있습니다.', at: agoNow(1 * D) },
+          { stage: 'identified',    text: 'GPU 메모리 단편화로 원인이 파악되었습니다.', at: agoNow(1 * D - 2 * H) },
+          { stage: 'monitoring',    text: '메모리 정리 작업을 수행 중입니다.', at: agoNow(1 * D - 4 * H) },
         ],
       },
       {
@@ -490,6 +497,20 @@ export const MOCK_SERVICES = [
     incidents: [],
   },
   {
+    id: 'tavily', category: 'api', name: 'Tavily', provider: 'Tavily', status: 'operational',
+    latency: null, uptime30d: null,
+    history30d: hist([]),
+    history3m: [],
+    incidents: [],
+  },
+  {
+    id: 'firecrawl', category: 'api', name: 'Firecrawl', provider: 'Firecrawl', status: 'operational',
+    latency: null, uptime30d: null,
+    history30d: hist([]),
+    history3m: [],
+    incidents: [],
+  },
+  {
     id: 'langsmith', category: 'api', name: 'LangChain (LangSmith)', provider: 'LangChain', status: 'operational',
     latency: null, uptime30d: 98.48,
     history30d: hist([9, 18]),
@@ -579,13 +600,6 @@ export const MOCK_SERVICES = [
     ],
   },
   {
-    id: 'characterai', category: 'app', name: 'Character.AI', provider: 'Character AI', status: 'operational',
-    latency: null, uptime30d: null,
-    history30d: hist(),
-    history3m: null,
-    incidents: [],
-  },
-  {
     id: 'deepseekapp', category: 'app', name: 'DeepSeek App', provider: 'DeepSeek', status: 'operational',
     latency: null, uptime30d: 99.48,
     history30d: hist([13, 18, 22]),
@@ -653,7 +667,7 @@ export const MOCK_SERVICES = [
     incidents: [],
   },
   {
-    id: 'cursor', category: 'agent', name: 'Cursor', provider: 'Anysphere', status: 'operational',
+    id: 'cursor', category: 'agent', name: 'Grok Build (Cursor)', provider: 'Anysphere', status: 'operational',
     latency: null, uptime30d: 99.20,
     history30d: hist(),
     history3m: [{ month: '2026-01', uptime: 99.40 }, { month: '2026-02', uptime: 99.30 }, { month: '2026-03', uptime: 99.20 }],
@@ -677,11 +691,11 @@ export const MOCK_SERVICES = [
     history30d: hist([9, 24]),
     history3m: [{ month: '2026-01', uptime: 99.60 }, { month: '2026-02', uptime: 99.50 }, { month: '2026-03', uptime: 99.40 }],
     incidents: [
-      { id: 'cp-1', title: 'Code Completion Degraded', startedAt: ago(1 * D + 2 * H), duration: null, status: 'monitoring',
+      { id: 'cp-1', title: 'Code Completion Degraded', startedAt: agoNow(1 * D + 2 * H), duration: null, status: 'monitoring',
         timeline: [
-          { stage: 'investigating', text: '코드 자동 완성 품질이 저하되고 있습니다.', at: ago(1 * D + 2 * H) },
-          { stage: 'identified', text: '모델 서빙 레이어 이슈로 확인.', at: ago(1 * D + 2 * H - 45 * M) },
-          { stage: 'monitoring', text: '모델 롤백을 적용했습니다. 모니터링 중.', at: ago(1 * D + 2 * H - 90 * M) },
+          { stage: 'investigating', text: '코드 자동 완성 품질이 저하되고 있습니다.', at: agoNow(1 * D + 2 * H) },
+          { stage: 'identified', text: '모델 서빙 레이어 이슈로 확인.', at: agoNow(1 * D + 2 * H - 45 * M) },
+          { stage: 'monitoring', text: '모델 롤백을 적용했습니다. 모니터링 중.', at: agoNow(1 * D + 2 * H - 90 * M) },
         ] },
       { id: 'cp-2', title: 'GitHub Actions Integration Error', startedAt: ago(3 * D + 7 * H), duration: '1h 50m', status: 'resolved',
         timeline: [
@@ -707,6 +721,35 @@ export const MOCK_SERVICES = [
   },
   {
     id: 'junie', category: 'agent', name: 'Junie', provider: 'JetBrains', status: 'operational',
+    latency: null, uptime30d: null,
+    history30d: hist([]),
+    history3m: [],
+    incidents: [],
+  },
+  {
+    id: 'kimicode', category: 'agent', name: 'Kimi Code', provider: 'Moonshot AI', status: 'operational',
+    latency: null, uptime30d: null,
+    history30d: hist([]),
+    history3m: [],
+    incidents: [],
+  },
+  // ── AI App Builders ──
+  {
+    id: 'lovable', category: 'builder', name: 'Lovable', provider: 'Lovable', status: 'operational',
+    latency: 210, uptime30d: 99.89,
+    history30d: hist([]),
+    history3m: [],
+    incidents: [],
+  },
+  {
+    id: 'v0', category: 'builder', name: 'v0', provider: 'Vercel', status: 'operational',
+    latency: 180, uptime30d: 99.90,
+    history30d: hist([]),
+    history3m: [],
+    incidents: [],
+  },
+  {
+    id: 'aistudio', category: 'builder', name: 'AI Studio', provider: 'Google', status: 'operational',
     latency: null, uptime30d: null,
     history30d: hist([]),
     history3m: [],
@@ -794,6 +837,7 @@ function usePollingInternal() {
     estimateAccuracy: null,
     securityAlerts: [],
     reportFeed: {},
+    latestReport: null,
     supplyChainBanner: null, // #574/#1000 — AWS region degraded + a dependent degraded that NAMES that region; null otherwise
   })
   const cancelledRef = useRef(false)
@@ -888,6 +932,7 @@ function usePollingInternal() {
           securityAlerts: data.securityAlerts ?? [],
           reportFeed: data.reportFeed ?? {},
           supplyChainBanner: data.supplyChainBanner ?? null,
+          latestReport: data.latestReport ?? null,
         })
       }
     } catch (err) {

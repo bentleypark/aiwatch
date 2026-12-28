@@ -6,6 +6,8 @@ import { FAR_EXCEEDED_FACTOR as FRONTEND_FAR_EXCEEDED_FACTOR } from '../../src/u
 import { getSEOContent } from '../_is-down/seo-content'
 import { SLUG_TO_SERVICE } from '../_is-down/slug-map'
 import { expectEveryStoreLink } from '../_shared/__tests__/expect-store-links'
+import { noJs } from './local-time-helpers'
+import { loadPageLayout, clearPageLayout } from '../_shared/__tests__/page-layout'
 
 // Guard for #842-B: the audience beacon + click delegation live inside ONE `<script>` template
 // literal. A stray backtick in a comment there once truncated the literal → the Edge SSR built a
@@ -79,6 +81,24 @@ describe('per-service structured data', () => {
     const html = renderPage('claude-api', null as never, getSEOContent('claude-api')!, [], null)
     expect(html).toContain('"@type":"WebSite"')
     expect(html).not.toMatch(/"(Software|Web|Mobile)Application"/)
+  })
+})
+
+describe('bottom clearance for the floating buttons (#2190)', () => {
+  afterEach(clearPageLayout)
+
+  it('a page with the Check connection pill leaves room below its last footer line', () => {
+    const html = renderPage('claude-api', null as never, getSEOContent('claude-api')!, [], null)
+    expect(html).toContain('data-device-check ')
+    loadPageLayout(html)
+    expect(getComputedStyle(document.body).paddingBottom).toBe('120px')
+  })
+
+  it('a page without the pill keeps its own bottom padding', () => {
+    const html = renderPage('claude-ai', null as never, getSEOContent('claude-ai')!, [], null)
+    expect(html).not.toContain('data-device-check ')
+    loadPageLayout(html)
+    expect(getComputedStyle(document.body).paddingBottom).toBe('0px')
   })
 })
 
@@ -212,6 +232,15 @@ describe('buildMetaDescription — recovery estimate exceeded (Mistral 2–4h on
     expect(desc).not.toContain('Exceeded typical pattern')
   })
 
+  it('#1993 — a current estimate still wins over the first one', () => {
+    const desc = buildMetaDescription(seo, degraded, {
+      summary: 'Ongoing degradation.', estimatedRecovery: '8–15h', estimatedRecoveryHours: 15, firstEstimatedRecoveryHours: 4,
+      startedAt: new Date(Date.now() - 295 * 60_000).toISOString(),
+    })
+    expect(desc).toContain('8–15h')
+    expect(desc).not.toContain('Exceeded typical pattern')
+  })
+
   it('meta/share keep the terse "Exceeded typical pattern" wording (not the elapsed detail)', () => {
     const desc = buildMetaDescription(seo, degraded, {
       summary: 'Ongoing degradation.', estimatedRecovery: '2–4h', estimatedRecoveryHours: 4,
@@ -233,6 +262,11 @@ describe('exceededRecoveryTextEn (is-down AI card — elapsed vs estimate)', () 
     expect(exceededRecoveryTextEn(
       { estimatedRecovery: 'N/A', estimatedRecoveryHours: 4, startedAt: '2026-07-01T15:38:30.837Z' }, now,
     )).toBe('Ongoing ~12h · exceeded ~4h est.')
+  })
+  it('#1993 — a live N/A is held to its first estimate', () => {
+    const startedAt = '2026-07-01T21:24:57.000Z' // 6h before now
+    expect(exceededRecoveryTextEn({ estimatedRecovery: 'N/A', firstEstimatedRecoveryHours: 3, startedAt }, now)).toBe('Ongoing ~6h · exceeded ~3h est.')
+    expect(exceededRecoveryTextEn({ estimatedRecovery: 'N/A', firstEstimatedRecoveryHours: 1, startedAt }, now)).toBe('Ongoing ~6h · far exceeded est.')
   })
   it('falls back to terse wording when startedAt is missing', () => {
     expect(exceededRecoveryTextEn({ estimatedRecovery: '2–4h' }, now)).toBe('Exceeded typical pattern')
@@ -511,13 +545,33 @@ describe('the analysis card asks the INCIDENT, not the badge (#1104)', () => {
     // the explanation cannot depend on the analysis being there.
     const html = renderPage('junie', { ...base, status: 'operational', incidents: [ongoing] } as never, seo, [] as never, null as never)
     expect(html).not.toContain('Post-Incident Analysis')
-    expect(html).toContain("are operational, but the provider's incident below is still open")
+    expect(html).toContain(`No &mdash; Junie is operational, <span style="color:#d29922">but the provider's incident is still open</span></p>`)
+    expect(html.match(/<title>[^<]*<\/title>/)![0]).not.toContain('still open')
   })
 
   it('does not explain a state that is not happening', () => {
     // The control: the note is conditional, not unconditional decoration.
-    expect(render({ ...base, status: 'operational', incidents: [done] })).not.toContain('incident below is still open')
-    expect(render({ ...base, status: 'degraded', incidents: [ongoing] })).not.toContain('incident below is still open')
+    expect(render({ ...base, status: 'operational', incidents: [done] })).not.toContain('incident is still open')
+    expect(render({ ...base, status: 'degraded', incidents: [ongoing] })).not.toContain('incident is still open')
+  })
+
+  it('says in the headline that the provider is still monitoring, and keeps the title and meta on the plain answer (#2082)', () => {
+    const html = render({ ...base, status: 'operational', incidents: [{ ...ongoing, status: 'monitoring' }] })
+    expect(html).toContain('No &mdash; Junie is operational, <span style="color:#58a6ff">but the provider is still monitoring an incident</span></p>')
+    expect(html).not.toContain('incident is still open')
+    expect(html.match(/<title>[^<]*<\/title>/)![0]).not.toContain('monitoring')
+    expect(html.match(/<meta name="description" content="[^"]*"/)![0]).toContain('No — Junie is operational.')
+  })
+
+  it('withholds the monitoring clause when a live incident or a non-operational verdict answers instead (#2082)', () => {
+    const monitoring = { ...ongoing, id: 'm1', status: 'monitoring' }
+    expect(render({ ...base, status: 'operational', incidents: [monitoring, ongoing] })).not.toContain('but the provider is still monitoring')
+    expect(render({ ...base, status: 'operational', incidents: [monitoring, ongoing] })).toContain("but the provider's incident is still open")
+    expect(render({ ...base, status: 'degraded', incidents: [monitoring] })).not.toContain('but the provider is still monitoring')
+    expect(render({ ...base, status: 'operational', partialCount: 2, incidents: [monitoring] })).not.toContain('but the provider is still monitoring')
+    expect(render({ ...base, status: 'operational', sourceDead: true, incidents: [monitoring] })).not.toContain('but the provider is still monitoring')
+    expect(render({ ...base, status: 'operational', incidentSourceStale: true, incidents: [monitoring] })).not.toContain('but the provider is still monitoring')
+    expect(render({ ...base, status: 'operational', incidents: [done] })).not.toContain('but the provider is still monitoring')
   })
 
   it('withholds the note in the partial state, whose header already answers otherwise', () => {
@@ -526,7 +580,7 @@ describe('the analysis card asks the INCIDENT, not the badge (#1104)', () => {
     // BetterStack per-model churn makes this state MORE common than the #1104 one the note is for.
     const html = render({ ...base, status: 'operational', partialCount: 2, incidents: [ongoing] })
     expect(html).toContain('components affected')
-    expect(html).not.toContain('incident below is still open')
+    expect(html).not.toContain('incident is still open')
   })
 
   it('withholds the note when the source is unreadable — we publish no verdict then (#1004)', () => {
@@ -535,7 +589,7 @@ describe('the analysis card asks the INCIDENT, not the badge (#1104)', () => {
     // field still reads 'operational' while the page answers "Unknown". Gating on `service.status`
     // would print "our components are operational" under a header that refuses to say so (#1004).
     const html = render({ ...base, status: 'operational', sourceDead: true, incidents: [ongoing] })
-    expect(html).not.toContain('incident below is still open')
+    expect(html).not.toContain('incident is still open')
   })
 
   it('lists an out-of-window monitoring incident but does not call it still open (#1104)', () => {
@@ -553,16 +607,15 @@ describe('the analysis card asks the INCIDENT, not the badge (#1104)', () => {
 
   it('drops the still-open qualifier on a stale source (#591)', () => {
     // A frozen array's "open" incident is frozen too; claiming it is CURRENTLY open is the false
-    // currency the stale branch exists to avoid. The header note above is excluded for the same
+    // currency the stale branch exists to avoid. The headline clause is excluded for the same
     // reason — both are pinned here because they are two separate conditions with one rationale.
     const old = { ...ongoing, id: 'i7', startedAt: new Date(Date.now() - 12 * 86_400_000).toISOString() }
     const html = render({ ...base, status: 'operational', incidentSourceStale: true, incidents: [old] })
     expect(html).toContain('Incident history unavailable')
     expect(html).not.toContain('+ still open')
-    // …and the header note is excluded for the SAME reason, not just the heading. It says "the
-    // provider's incident below is still open" and there is no row below to point at, so it would be
-    // both dangling and a present-tense claim about a frozen array.
-    expect(html).not.toContain('incident below is still open')
+    // …and the headline clause is excluded for the SAME reason: "the provider's incident is still
+    // open" is a present-tense claim about a frozen array.
+    expect(html).not.toContain('incident is still open')
   })
 
   it('hasLiveIncident excludes monitoring — the same cut the worker makes for active analyses', () => {
@@ -612,7 +665,7 @@ describe('#1292 — a reconstructed timestamp is not published at minute precisi
     impact: 'minor', startedAt: startedAt.toISOString(), resolvedAt: resolvedAt.toISOString(),
     duration: '17h 18m', timeline: [],
   }
-  const render = (incident: object) => renderPage('helicone', { ...base, incidents: [incident] } as never, seo, [], null)
+  const render = (incident: object) => noJs(renderPage('helicone', { ...base, incidents: [incident] } as never, seo, [], null))
 
   it('drops the time of day in BOTH the header and the incident row, and says why', () => {
     const html = render({ ...inc, derived: 'status_history' })
@@ -742,7 +795,7 @@ describe('#1622 — a status_history day row on the is-down page', () => {
     const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
     const start = new Date(`${d(10)}T12:00:00Z`)
     expect(html).toContain('&middot; 11 days</span>')
-    expect(html).toContain(`${MONTHS[start.getUTCMonth()]} ${start.getUTCDate()} &rarr; <span style="color:#e86235">ongoing</span>`)
+    expect(noJs(html)).toContain(`${MONTHS[start.getUTCMonth()]} ${start.getUTCDate()} &rarr; <span style="color:#e86235">ongoing</span>`)
   })
 
   it('#1623 — a finished run states its last day', () => {
@@ -753,7 +806,7 @@ describe('#1622 — a status_history day row on the is-down page', () => {
     const html = renderPage('helicone', { ...base, incidents: rows } as never, seo, [], null)
     const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
     const [a, b] = [d(2), d(1)].map((x) => new Date(`${x}T12:00:00Z`)).map((x) => `${MONTHS[x.getUTCMonth()]} ${x.getUTCDate()}`)
-    expect(html).toContain(`${a} &rarr; ${b} &middot; 4h down`)
+    expect(noJs(html)).toContain(`${a} &rarr; ${b} &middot; 4h down`)
   })
 
   it('#1623 — lists today\'s ongoing row above yesterday\'s continuing one', () => {
@@ -768,7 +821,14 @@ describe('#1622 — a status_history day row on the is-down page', () => {
   it('#1623 — the operational-but-open note never calls a today-row the provider\'s incident', () => {
     const today = { ...day, id: 'bs-hist:7615061:today', status: 'investigating', resolvedAt: null, duration: null }
     const html = renderPage('helicone', { ...base, status: 'operational', incidents: [today] } as never, seo, [], null)
-    expect(html).not.toContain("the provider's incident below is still open")
+    expect(html).not.toContain("the provider's incident is still open")
+  })
+
+  it('#1623 — a today-row beside a provider monitoring incident reads as monitoring (#2082)', () => {
+    const today = { ...day, id: 'bs-hist:7615061:today', status: 'investigating', resolvedAt: null, duration: null }
+    const monitoring = { ...day, id: 'p1', derived: undefined, status: 'monitoring', resolvedAt: null, duration: null, startedAt: new Date(Date.now() - 7_200_000).toISOString() }
+    const html = renderPage('helicone', { ...base, status: 'operational', incidents: [today, monitoring] } as never, seo, [], null)
+    expect(html).toContain('but the provider is still monitoring an incident')
   })
 
   it('CONTROL — a provider-published incident gets no qualifier and keeps its own status', () => {
@@ -987,3 +1047,42 @@ describe('is-down handler — which live sections say they could not load (#1742
   })
 })
 
+
+describe('Recent Incidents window (#2193)', () => {
+  const base = { id: 'perplexity', name: 'Perplexity', provider: 'Perplexity', category: 'api', status: 'operational', latency: null, uptime30d: 99, lastChecked: new Date().toISOString(), components: [] }
+  const day = 86_400_000
+  const longOutage = (resolvedAgo: number) => ({
+    id: 'long', title: 'Third-party connectors unavailable', status: 'resolved', impact: 'minor',
+    startedAt: new Date(Date.now() - 10 * day).toISOString(), resolvedAt: new Date(Date.now() - resolvedAgo).toISOString(), duration: '240h', timeline: [],
+  })
+  const render = (incidents: unknown[]) => renderPage('perplexity', { ...base, incidents } as never, getSEOContent('perplexity')!, [], null)
+
+  it('lists an outage that started before the 7 days but resolved inside them', () => {
+    const html = render([longOutage(3_600_000)])
+    expect(html).toContain('Third-party connectors unavailable')
+    expect(html).not.toContain('No incidents in the last 7 days')
+  })
+
+  it('drops the same outage once its resolution is older than 7 days', () => {
+    expect(render([longOutage(8 * day)])).toContain('No incidents in the last 7 days')
+  })
+
+  it('counts in the 30-day summary what the 7-day list shows: started 35 days ago, resolved inside the window', () => {
+    const old = { ...longOutage(3_600_000), startedAt: new Date(Date.now() - 35 * day).toISOString() }
+    const html = render([old])
+    expect(html).toContain('Third-party connectors unavailable')
+    expect(html).toMatch(/AIWatch Data:.*(had|experienced|and) 1 incident\b/)
+    expect(html).not.toContain('zero incidents')
+    expect(html).toContain('1 incidents tracked (30d)')
+  })
+
+  it('counts an open incident that started before the 30 days', () => {
+    const open = { id: 'open30', title: 'Month-long degradation', status: 'investigating', impact: 'minor', duration: null, timeline: [], startedAt: new Date(Date.now() - 35 * day).toISOString() }
+    expect(render([open])).toMatch(/AIWatch Data:.*(had|experienced|and) 1 incident\b/)
+  })
+
+  it('CONTROL — a resolution older than 30 days is not counted', () => {
+    const old = { ...longOutage(31 * day), startedAt: new Date(Date.now() - 40 * day).toISOString() }
+    expect(render([old])).toContain('zero incidents')
+  })
+})

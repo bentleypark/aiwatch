@@ -55,6 +55,27 @@ Heed both; they exist precisely because a prose rule gets only probabilistic com
    (or the generator's draft PR branch). Never author on `main`. `git status` must show only the intended
    `NNNN-NN/` files — this repo often carries an in-progress `report/YYYY-MM` narrative on another branch.
 
+1.3. **Decide the rows that may not be incidents at all (aiwatch#2087).** Every later check takes
+   `incidentList` as given. From the reports checkout (it reads the live archive):
+   ```bash
+   node scripts/list-incident-candidates.js NNNN-NN
+   ```
+   It lists rows whose whole title is a status word or placeholder (`Test`, `Resolved`) or whose title
+   retracts the post (`Erroneous outage status`). For each row, read the provider's own record and run the
+   `gh search issues` line it prints (closed issues included), then write the outcome per row in the report
+   PR body:
+   - **kept** — the provider has not said the post was not an incident and the title is not `Test`. A
+     status-word title, a post time or a length alone does not make a row suppressible: Cerebras
+     `Resolved` (2026-08) described a real incident;
+   - **suppressed** — when the provider itself says the post was not an incident, e.g. OpenRouter
+     `rNB9qLkp-dOw` "Erroneous outage status" (2026-07): "This was in error"; or when the whole title is
+     `Test` (case-insensitive, with or without a trailing period), e.g. ElevenLabs
+     `01M52GCS3NC5PXPV1JHCZSSPH2` (2026-10, #1757). From the aiwatch checkout,
+     `node scripts/suppress-incident.mjs add --scope incident --incId <id> --svc <svc> --reason "..."`, then
+     apply it to the archive as `docs/reference/operator-tools.md` describes ("After adding a suppression
+     for a month already archived"), and start this report again from step 0;
+   - **already decided** — link the issue that holds the decision.
+
 1.5. **List the month's status-source changes (interim, until the archive records them).** The archive
    has no field saying a provider moved its status page, so the generated tables show the effect (a
    service leaving the ranking, an uptime source changing) and never the cause. Find candidates by issue
@@ -70,12 +91,15 @@ Heed both; they exist precisely because a prose rule gets only probabilistic com
    did the service lose its official uptime, change table, or lose incident coverage for part of the
    month? Write the moves in the template's `## Status Source Changes` section, checking each "from" platform
    against the service's pre-move config rather than the issue title, and delete that block when there are
-   none. Point at the section from a Summary bullet (and its KO mirror) only when a move changed a table. The search depends on
+   none. Point at the section from a Summary bullet (and its KO mirror) only when a move changed a table; that bullet says which services' tables changed and links to the section, and does not repeat the section's conclusion or caveat. The search depends on
    title wording and on the issue's creation date, so a move found the following month is missed.
 
 2. **Fill the hand-authored sections** — everything the generator leaves as a placeholder/AUTO-DRAFT:
-   - **Summary** (EN bullets: Most reliable / Riskiest / High incident count / Watch out) **AND the KO
+   - **Summary** (EN bullets: Most reliable / Riskiest / Watch out) **AND the KO
      `<details>` mirror** — keep both in lockstep.
+     **Watch out** carries a figure in this month's tables that a reader would misread, and why: 2026-06
+     through 2026-09 each used it that way (an advisory counted as downtime, one event published against
+     three surfaces, reconstructed incident rows, a change in how downtime is counted).
    - **Recommendations** table (per use-case). **Category coverage is data-driven per month
      (aiwatch-reports#62)** — do NOT ship the frozen 5-row template blindly:
      - **Always-present buyer-intent rows** (any category can win): Production-critical, Low latency /
@@ -142,7 +166,11 @@ Heed both; they exist precisely because a prose rule gets only probabilistic com
      「분해」 (use 「지표별 변화 / 내역」); *N-month window* → **not** 「N개월 창」 (use 「최근 N개월간」);
      *read X as Y* → 「Y로 **해석하다**」 not 「Y로 읽다」; *binary up/down status page* → 「단순 가동/중단만
      표시하는」 not 「이진(up/down)」; an *unnecessary* loanword where an established Korean term exists —
-     e.g. 「스택」 **when it means a product family** (not a genuine tech-stack reference) → 「제품군」. Do NOT
+     e.g. 「스택」 **when it means a product family** (not a genuine tech-stack reference) → 「제품군」;
+     two actions chained with a connective ending the way the EN chains them — 「내려 2위이고」 → two
+     sentences, 「내려갔습니다. 2위입니다」; 「~에 대한」 — 「모델 하나에 대한 항목」 → 「모델 하나를 다룬 항목」;
+     one verb stem twice in a sentence — 「이어진 … 이어지면서」; official-document register —
+     「참고하시기 바랍니다」 → 「참고하세요」. Do NOT
      nativize deliberate technical terms (MTTR, p75, granularity) — those stay. Match the register/tone of
      prior months' KO `<details>` blocks — but the calque-avoidance above wins if a prior month itself reads translated.
      **Run the drift check rather than recalling the established wording** (aiwatch-reports#115).
@@ -160,8 +188,9 @@ Heed both; they exist precisely because a prose rule gets only probabilistic com
      count.** Spawn a `general-purpose` subagent (NOT `review-findings-only` — it is barred from
      supplying the `수정안` column), give it ONLY the text of every KO `<details>` block this report carries
      (markup stripped) plus the calque rules above, and ask for a numbered list of `구절 — 문제 — 수정안`.
-     YOU triage which to apply; the reviewer never edits the file. Re-run it when a later step changes
-     the KO.
+     Tell it that metric names, grade names, service names and section names are deliberate and are not
+     calques. YOU triage which to apply; the reviewer never edits the file.
+   - **Run that reviewer again after ANY later edit to a KO block.**
    - **Claims discipline — hedge, and don't re-teach a standing caveat every month.** (1) *Don't overclaim
      causation.* A reporting artifact doesn't disprove a real problem — say a high per-model count
      **overstates the disruption**, NOT that it is *"not instability" / "not availability loss"* (correlation
@@ -171,6 +200,10 @@ Heed both; they exist precisely because a prose rule gets only probabilistic com
      (e.g. Gemini's count stayed 3→3 while its total 351h→35h collapsed onto one 242h outage not recurring —
      *shorter incidents*, not "closing incidents faster") is not a systematic improvement; report what the
      count and longest actually show.
+     A figure written beside a Score change reads as its reason, so it must be what moved the Score: read
+     both months' `monthlyScoreBreakdown` for the service and name the component that changed most. A true
+     number on a component that barely moved is a wrong reason — the 2026-10 draft gave OpenRouter's
+     downtime for a fall that was mostly Incidents (aiwatch-reports#194).
      (2) *A STANDING methodological caveat* — Anthropic's per-model incident counts, no-official-uptime
      (Bedrock/Azure), probe-RTT-≠-inference-latency — lives in the **About / methodology** section and has already
      appeared in prior months; do NOT re-explain it in full in the narrative every cycle (a regular reader has
@@ -256,6 +289,10 @@ Heed both; they exist precisely because a prose rule gets only probabilistic com
        alternative`, `99.97% uptime (Platform)`).
      - **Cross-references**: `— see [Section](#anchor)` in EN, `(<a href="#anchor">Section</a> 참고)` in KO. A
        Notable Incidents item is `item 4` / `4번`, never `#4`, which reads as an issue number.
+     - **Dates**: day, then the month in full — `5 October`, `29–30 October`.
+     - **Score points**: `12 points`, `<1 point`, never `pts`.
+     - **Zero counts**: `no incidents`. Text the generator wrote keeps its own wording.
+     - **Probe detections**: `RTT degradation signals` (aiwatch-reports#178).
      - **KO mirror**: the same value in the same form, with only the units translated — `65h 32m` →
        `65시간 32분`, a score `58` → `58점` (`Fair 58점`), incidents `N건`, services `N곳`. Grade words,
        service names and section names stay in English.
@@ -269,11 +306,13 @@ Heed both; they exist precisely because a prose rule gets only probabilistic com
    above `## Summary`, a subject (e.g. Together AI) led the same slot in ≥2 recent months. **Do not restate
    it flat** — lead with the **month-over-month change** ("Together 133 → 85") or pick a fresh lens, using
    the MoM delta the block/auto-draft already computed. This is the exact miss the feature exists to catch.
+   The **SCORE CHANGE CHECK** block beside it lists each Score change by component, largest first; a reason
+   you give for a Score change names the component at the head of its line (aiwatch-reports#194).
 
-4. **Delete EVERY AUTO-DRAFT / RECURRENCE CHECK fence** before publishing. Any surviving
-   `<!-- BEGIN AUTO-DRAFT … -->` / `<!-- … RECURRENCE CHECK … -->` in a `published: true` report **hard-fails
-   the pre-publish CI lint (aiwatch-reports#55)** (`scripts/lint-recurrence.js`). Search the file for `AUTO-DRAFT` and
-   `RECURRENCE CHECK` and confirm zero remain.
+4. **Delete EVERY AUTO-DRAFT / RECURRENCE CHECK / SCORE CHANGE CHECK fence** before publishing. Any surviving
+   `<!-- BEGIN AUTO-DRAFT … -->` / `<!-- … RECURRENCE CHECK … -->` / `<!-- … SCORE CHANGE CHECK … -->` in a
+   `published: true` report **hard-fails the pre-publish CI lint (aiwatch-reports#55)** (`scripts/lint-recurrence.js`).
+   Search the file for `AUTO-DRAFT`, `RECURRENCE CHECK` and `SCORE CHANGE CHECK` and confirm zero remain.
 
 4.5. **Check for a story told in full twice — after all four narrative sections are filled
    (aiwatch-reports#122).** Step 2's cross-section rule has no mechanical check; this prints its input:
@@ -314,8 +353,18 @@ Heed both; they exist precisely because a prose rule gets only probabilistic com
      every KO `<details>` mirror:
      each number, rank, grade, duration and percentage against the archive and the report's own tables,
      showing the computation for a mismatch; each superlative or absolute ("only", "highest", "all",
-     "none", "first") against every peer in scope; and any claim about individual services inferred from
-     a net tally.
+     "none", "first") against every peer in scope; any claim about individual services inferred from
+     a net tally; and each figure written beside a Score change against both months'
+     `monthlyScoreBreakdown`, so that it sits on the component that moved most.
+   - For each Summary bullet that points at Status Source Changes and its KO mirror, give it step 1.5's
+     rule on what that bullet may carry and ask it to report each clause that repeats the section's
+     conclusion or caveat, quoting the clause and the sentence it repeats.
+   - Two claims point outside `_data`, so give the reviewer what they point at too (aiwatch#2090):
+     - each `../resilience/#…` link in Observations: give it the reports repo's `resilience.md`, and
+       ask it to quote the pattern sentence that supports the bullet, or report the bullet;
+     - each reason given for a 30-Day Uptime figure moving or not with an incident (rule (5) above):
+       point it at that service's uptime path in this repo's `worker/src/services.ts` and at the
+       incident's own page on the provider's status page (the components it tagged and their statuses).
    - An uptime figure in prose is `officialUptime` — what the 30-Day Uptime table renders
      (`officialUptimeFor`) — never the archive's daily-counter `uptime` (aiwatch#951).
    - Loop fix → re-review until a round has 0 Critical/Important, as in `ship-issue` steps 5–6. Re-run it
@@ -335,11 +384,14 @@ Heed both; they exist precisely because a prose rule gets only probabilistic com
    A pre-written note can be invalidated by the very data it comments on (cf. aiwatch#563: a "scores dropped"
    note was wrong once the scores actually rose). Read the final tables, then write the note.
 
-8. **Commit + publish** (only after the user confirms) — flip `published: false → true`, commit on the
+8. **Commit + publish** (only after the user confirms) — flip `published: false → true`, set
+   `date` to the publish day (the PR lint fails when it is more than a day off, aiwatch-reports#218), commit on the
    `report/NNNN-NN` branch with the issue/footer, open/return the PR. The **aiwatch-reports#55 lint runs on the PR** and
    fails on a leaked fence — treat a red lint as a real defect, not flakiness. Merge → Jekyll auto-deploys.
    If you touched any script, run the suite the way CI does (a bare `node scripts/*.test.js` runs only
    the FIRST file): `for t in scripts/*.test.js; do node "$t"; done`.
+   After the merge, add `/reports/NNNN-NN/` to `STATIC_PATHS` in the aiwatch repo's `api/_sitemap/build.ts`,
+   in its own PR: `/sitemap.xml` is what `robots.txt` names, and it lists report pages only from there.
 
 ## Companions
 - **aiwatch-reports#54** — generate-time RECURRENCE CHECK block (authoring-time surfacing + MoM auto-draft).

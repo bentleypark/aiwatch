@@ -26,8 +26,8 @@ test.describe('Statusline guide page (#400 Phase 0)', () => {
     const code = page.locator('pre').first()
     await expect(code).toBeVisible()
     const text = (await code.textContent()) || ''
-    expect(text).toContain('aiwatch-worker.p2c2kbf.workers.dev/api/statusline/branded')
-    expect(text).not.toContain('ai-watch.dev/api/') // must not poll the Vercel-proxied path
+    expect(text).toContain('api.ai-watch.dev/api/statusline/branded')
+    expect(text).not.toContain('//ai-watch.dev/api/') // must not poll the Vercel-proxied path
     expect(text).not.toContain('jq')                // formatting moved server-side
     expect(text).toContain('--max-time 2')
     expect(text).toContain('|| true')

@@ -9,7 +9,7 @@ describe('STATUS_SOURCES (multi-link services)', () => {
   it('lists Lyceum with its own page first and the Instatus data source second (#1979)', () => {
     expect(STATUS_SOURCES.lyceum.map((s) => s.url)).toEqual([
       'https://status.lyceum.technology',
-      'https://caspar.instatus.com',
+      'https://lyceum-status.instatus.com',
     ])
   })
 

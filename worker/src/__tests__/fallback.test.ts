@@ -464,7 +464,7 @@ describe('buildGroupedFallbackText', () => {
     { id: 'openai', category: 'api', name: 'OpenAI API', status: 'operational', aiwatchScore: 86 },
     { id: 'gemini', category: 'api', name: 'Gemini API', status: 'operational', aiwatchScore: 76 },
     { id: 'chatgpt', category: 'app', name: 'ChatGPT', status: 'operational', aiwatchScore: 67 },
-    { id: 'characterai', category: 'app', name: 'Character.AI', status: 'operational', aiwatchScore: 79 },
+    { id: 'grokbot', category: 'app', name: 'Grok Bot', status: 'operational', aiwatchScore: 79 },
     { id: 'cursor', category: 'agent', name: 'Cursor', status: 'operational', aiwatchScore: 75 },
     { id: 'github-copilot', category: 'agent', name: 'GitHub Copilot', status: 'operational', aiwatchScore: 80 },
   ]
@@ -486,10 +486,10 @@ describe('buildGroupedFallbackText', () => {
   })
 
   it('skips excluded services', () => {
-    const text = buildGroupedFallbackText(['characterai', 'claudeai'], services)
-    // characterai is in EXCLUDE_FALLBACK, only app from claudeai
-    expect(text).toContain('AI Apps:')
-    expect(text).not.toContain('Character.AI:')
+    const text = buildGroupedFallbackText(['grokbot', 'claudeai'], services)
+    // grokbot is in EXCLUDE_FALLBACK: never recommended, even though it is operational
+    expect(text).toContain('AI Apps: ChatGPT (Score 67)')
+    expect(text).not.toContain('Grok Bot')
   })
 
   it('returns an empty string when all services are excluded (#641 — no "no fallback" claim)', () => {
@@ -692,6 +692,14 @@ describe('#1682 — a Score backed by no incident and no probe does not take a f
   it('absent score evidence means unknown, never uncorroborated', () => {
     const bare = { id: 'windsurf', aiwatchScore: 100, scoreConfidence: 'high' }
     expect(orderForFallback([peers[2], bare], 11).map(c => c.id)).toEqual(['windsurf', 'junie'])
+  })
+
+  it('a candidate whose number the coverage gate withholds sinks and leaves the others\' order as it was (#2061)', () => {
+    const [a, b, m] = [agent('junie', 'Junie', 96), agent('copilot', 'GitHub Copilot', 85), agent('cursor', 'Cursor', 80, { scoreConfidence: 'medium' as const })]
+    const gated = agent('windsurf', 'Windsurf (Devin Desktop)', 0, { aiwatchScore: null })
+    const without = orderForFallback([a, b, m], 11).map(c => c.id)
+    expect(orderForFallback([gated, a, b, m], 11).map(c => c.id)).toEqual([...without, 'windsurf'])
+    expect(orderForFallback([gated], 11).map(c => c.id)).toEqual(['windsurf'])
   })
 
   it('a score-withheld candidate with the same evidence is not moved ahead of other score-withheld ones', () => {
@@ -1757,6 +1765,7 @@ describe('#1753 — listed services recommend their substitute lists', () => {
     svc('claude', 'Claude API', 90), svc('openai', 'OpenAI API', 85), svc('kimi', 'Kimi API', 97), svc('perplexity', 'Perplexity', 96),
     svc('voyageai', 'Voyage AI', 80), svc('jina', 'Jina AI', 75), svc('fishaudio', 'Fish Audio', 100),
   ]
+  const routers = { openrouter: svc('openrouter', 'OpenRouter', 66), kilogateway: svc('kilogateway', 'Kilo AI Gateway', 65) }
   const withDown = (...ids: string[]) => board.map((s) => (ids.includes(s.id) ? { ...s, status: 'down' } : s))
 
   it('DeepSeek recommends a host serving its models and a general LLM API, not the higher-scored hosts or vendors', () => {
@@ -1772,7 +1781,7 @@ describe('#1753 — listed services recommend their substitute lists', () => {
   })
 
   it('OpenRouter\'s flat list keeps one candidate from each use', () => {
-    expect(getFallbacks('openrouter', 'api', [down('openrouter', 'OpenRouter'), ...board]).map((f) => f.name)).toEqual(['Claude API', 'GroqCloud'])
+    expect(getFallbacks('openrouter', 'api', [down('openrouter', 'OpenRouter'), routers.kilogateway, ...board]).map((f) => f.name)).toEqual(['Kilo AI Gateway', 'Claude API', 'GroqCloud'])
   })
 
   it('a listed candidate with an active incident or a stale source is never recommended', () => {
@@ -1863,9 +1872,21 @@ describe('#1753 — listed services recommend their substitute lists', () => {
     expect(getGroupedFallbacks(['cohere'], [cohere, ...board])).toEqual([])
   })
 
-  it('OpenRouter recommends closed models at their provider and open models at a host, never a specialized tier', () => {
-    const groups = getGroupedFallbacks(['openrouter'], [down('openrouter', 'OpenRouter'), ...board])
-    expect(groups.map((g) => [g.label, g.fallbacks.map((f) => f.name)])).toEqual([['LLM', ['Claude API']], ['LLM Hosting', ['GroqCloud']]])
+  it('OpenRouter recommends another router, closed models at their provider and open models at a host, never a specialized tier', () => {
+    const groups = getGroupedFallbacks(['openrouter'], [down('openrouter', 'OpenRouter'), routers.kilogateway, ...board])
+    expect(groups.map((g) => [g.label, g.fallbacks.map((f) => f.name)])).toEqual([['LLM Router', ['Kilo AI Gateway']], ['LLM', ['Claude API']], ['LLM Hosting', ['GroqCloud']]])
+  })
+
+  it('#2197 Kilo AI Gateway recommends OpenRouter, closed models at their provider and open models at a host', () => {
+    const groups = getGroupedFallbacks(['kilogateway'], [down('kilogateway', 'Kilo AI Gateway'), routers.openrouter, ...board])
+    expect(groups.map((g) => [g.label, g.fallbacks.map((f) => f.name)])).toEqual([['LLM Router', ['OpenRouter']], ['LLM', ['Claude API']], ['LLM Hosting', ['GroqCloud']]])
+  })
+
+  it('#2197 with both routers down, neither is recommended for the other', () => {
+    const services = [down('openrouter', 'OpenRouter'), down('kilogateway', 'Kilo AI Gateway'), ...board]
+    const names = getGroupedFallbacks(['openrouter', 'kilogateway'], services).flatMap((g) => g.fallbacks.map((f) => f.name))
+    expect(names).not.toContain('OpenRouter')
+    expect(names).not.toContain('Kilo AI Gateway')
   })
 
   it('Together and OpenRouter down together share one LLM Hosting group, whichever comes first', () => {
@@ -1981,5 +2002,58 @@ describe('#1987 — merged group labels stay readable', () => {
     ]
     expect(labels.length).toBeGreaterThan(20)
     expect(labels.filter(l => l.includes(GROUP_LABEL_JOIN.trim()))).toEqual([])
+  })
+})
+
+describe('#392 / #2143 — Search tier (Tavily, Firecrawl)', () => {
+  const svc = (id: string, name: string, aiwatchScore: number, status = 'operational') =>
+    ({ id, category: 'api', name, status, aiwatchScore, scoreConfidence: 'high' as const })
+  const board = [
+    svc('tavily', 'Tavily', 90), svc('firecrawl', 'Firecrawl', 85),
+    svc('claude', 'Claude API', 99), svc('perplexity', 'Perplexity', 98), svc('jina', 'Jina AI', 97),
+  ]
+  const withDown = (...ids: string[]) => board.map((s) => (ids.includes(s.id) ? { ...s, status: 'down' } : s))
+
+  it('each recommends the other, never a higher-scored LLM or embeddings service', () => {
+    expect(getFallbacks('tavily', 'api', withDown('tavily')).map((f) => f.name)).toEqual(['Firecrawl'])
+    expect(getFallbacks('firecrawl', 'api', withDown('firecrawl')).map((f) => f.name)).toEqual(['Tavily'])
+  })
+
+  it('both down → no recommendation', () => {
+    expect(getFallbacks('tavily', 'api', withDown('tavily', 'firecrawl'))).toEqual([])
+  })
+
+  it('an LLM outage never draws a search service', () => {
+    const names = getFallbacks('claude', 'api', withDown('claude')).map((f) => f.name)
+    expect(names).not.toContain('Tavily')
+    expect(names).not.toContain('Firecrawl')
+  })
+
+  it('groups under the Search label', () => {
+    expect(getGroupedFallbacks(['tavily'], withDown('tavily')).map((g) => [g.label, g.fallbacks.map((f) => f.name)])).toEqual([['Search', ['Firecrawl']]])
+  })
+})
+
+describe('#2175 / #2179 — AI app builders', () => {
+  const pool = [
+    ...mockServices,
+    { id: 'lovable', category: 'builder', name: 'Lovable', status: 'operational', aiwatchScore: 70 },
+    { id: 'v0', category: 'builder', name: 'v0', status: 'operational', aiwatchScore: 80 },
+    { id: 'aistudio', category: 'builder', name: 'AI Studio', status: 'operational', aiwatchScore: 90 },
+  ]
+
+  it('recommend each other, best score first, and nothing else', () => {
+    expect(getFallbacks('lovable', 'builder', pool)).toEqual([{ name: 'AI Studio', score: 90 }, { name: 'v0', score: 80 }])
+    expect(getFallbacks('v0', 'builder', pool)).toEqual([{ name: 'AI Studio', score: 90 }, { name: 'Lovable', score: 70 }])
+    expect(getFallbacks('aistudio', 'builder', pool)).toEqual([{ name: 'v0', score: 80 }, { name: 'Lovable', score: 70 }])
+  })
+
+  it('are never offered for another category', () => {
+    for (const [id, category] of [['claude', 'api'], ['cursor', 'agent'], ['chatgpt', 'app']]) {
+      const names = getFallbacks(id, category, pool).map((f) => f.name)
+      expect(names).not.toContain('v0')
+      expect(names).not.toContain('Lovable')
+      expect(names).not.toContain('AI Studio')
+    }
   })
 })

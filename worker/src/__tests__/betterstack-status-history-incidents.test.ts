@@ -452,11 +452,6 @@ describe('parseBetterStackDowntimeIncidents — behaviour', () => {
   })
 })
 
-// #1292 — the is-down card renders `svc.incidents` in ARRAY ORDER (the SPA re-sorts with
-// `compareIncidents`), so the order this parser emits is published as-is. Within a day every row shares
-// one anchor, so a bare `startedAt` sort leaves it to `included` order — an ordering nothing states.
-// Mirrors the SPA rule; the SPA half is `src/utils/__tests__/derived-same-day-order.test.js`, which
-// also fails if the comparator below is deleted.
 describe('parseBetterStackDowntimeIncidents — same-day order (duration desc, then name)', () => {
   const H = 3600
   // Two resources down the same day for different lengths, listed shortest-first in the payload so a

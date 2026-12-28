@@ -1,7 +1,7 @@
 // URL slug ↔ Worker service ID mapping
 // Bedrock + Azure OpenAI excluded — estimate-only sources with no differentiated data (#263).
 //
-// `category` is the COARSE 3-way (api/app/agent) mirroring worker ServiceStatus.category.
+// `category` is the COARSE type (api/app/agent/builder) mirroring worker ServiceStatus.category.
 // `group` is the FINE 6-way display taxonomy (#658) mirroring the dashboard
 // SERVICE_CATEGORIES (apps/llm/voice/inference/video/agents); it drives only the footer "Also
 // check" grouping (renderFooter / FOOTER_CATEGORY_ORDER).
@@ -14,7 +14,7 @@ export const SLUG_TO_SERVICE: Record<string, { id: string; name: string; provide
   'chatgpt':         { id: 'chatgpt',    name: 'ChatGPT',          provider: 'OpenAI',      category: 'app', group: 'apps' },
   'gemini':          { id: 'gemini',     name: 'Gemini API',       provider: 'Google',      category: 'api', group: 'llm' },
   'github-copilot':  { id: 'copilot',    name: 'GitHub Copilot',   provider: 'GitHub',        category: 'agent', group: 'agents' },
-  'cursor':          { id: 'cursor',     name: 'Cursor',           provider: 'Anysphere',   category: 'agent', group: 'agents' },
+  'cursor':          { id: 'cursor',     name: 'Grok Build (Cursor)', provider: 'Anysphere', category: 'agent', group: 'agents' },
   'claude-code':     { id: 'claudecode', name: 'Claude Code',      provider: 'Anthropic',   category: 'agent', group: 'agents' },
   'openai-api':      { id: 'openai',     name: 'OpenAI API',       provider: 'OpenAI',      category: 'api', group: 'llm' },
   // #1430 — Windsurf was renamed Devin Desktop; slug 'devin-desktop' ≠ worker id 'windsurf' (mirrored in
@@ -23,7 +23,7 @@ export const SLUG_TO_SERVICE: Record<string, { id: string; name: string; provide
   'claude-ai':       { id: 'claudeai',   name: 'claude.ai',        provider: 'Anthropic',   category: 'app', group: 'apps' },
   // Phase B — LLM APIs (#263)
   'mistral':         { id: 'mistral',    name: 'Mistral API',      provider: 'Mistral AI',  category: 'api', group: 'llm' },
-  'cohere':          { id: 'cohere',     name: 'Cohere API',       provider: 'Cohere',      category: 'api', group: 'llm' },
+  'cohere':          { id: 'cohere',     name: 'Cohere',           provider: 'Cohere',      category: 'api', group: 'llm' },
   'groq':            { id: 'groq',       name: 'GroqCloud',       provider: 'Groq',        category: 'api', group: 'llm' },
   'together':        { id: 'together',   name: 'Together AI',      provider: 'Together',    category: 'api', group: 'llm' },
   'fireworks':       { id: 'fireworks',  name: 'Fireworks AI',     provider: 'Fireworks',   category: 'api', group: 'llm' },
@@ -37,6 +37,7 @@ export const SLUG_TO_SERVICE: Record<string, { id: string; name: string; provide
   'deepseek':        { id: 'deepseek',   name: 'DeepSeek API',     provider: 'DeepSeek',    category: 'api', group: 'llm' },
   'kimi':            { id: 'kimi',       name: 'Kimi API',         provider: 'Moonshot AI', category: 'api', group: 'llm' },
   'openrouter':      { id: 'openrouter', name: 'OpenRouter',       provider: 'OpenRouter',  category: 'api', group: 'llm' },
+  'kilo-gateway':    { id: 'kilogateway', name: 'Kilo AI Gateway', provider: 'Kilo',        category: 'api', group: 'llm' },
   // Voice & speech AI (#263)
   'elevenlabs':      { id: 'elevenlabs', name: 'ElevenLabs',       provider: 'ElevenLabs',  category: 'api', group: 'voice' },
   'assemblyai':      { id: 'assemblyai', name: 'AssemblyAI',       provider: 'AssemblyAI',  category: 'api', group: 'voice' },
@@ -63,7 +64,9 @@ export const SLUG_TO_SERVICE: Record<string, { id: string; name: string; provide
   'modal':           { id: 'modal',      name: 'Modal',            provider: 'Modal',       category: 'api', group: 'inference' },
   // Twelve Labs (#839) — video-understanding API (search/embed/analyze), not video generation. Slug == worker id.
   'twelvelabs':      { id: 'twelvelabs', name: 'Twelve Labs',      provider: 'Twelve Labs', category: 'api', group: 'inference' },
-  'lyceum':          { id: 'lyceum',     name: 'Lyceum',           provider: 'Lyceum',      category: 'api', group: 'inference' },
+  'lyceum':          { id: 'lyceum',     name: 'Lyceum',           provider: 'Lyceum',      category: 'api', group: 'inference' }, // #1979
+  'tavily':          { id: 'tavily',     name: 'Tavily',           provider: 'Tavily',      category: 'api', group: 'search' }, // #392
+  'firecrawl':       { id: 'firecrawl',  name: 'Firecrawl',        provider: 'Firecrawl',   category: 'api', group: 'search' }, // #2143
   // LangChain (LangSmith) (#561) — slug is 'langchain' (search volume) while the worker id is
   // 'langsmith'; the id≠slug mapping is mirrored in worker/src/rss.ts IS_DOWN_SLUG_OVERRIDE and
   // src/utils/constants.js FEED_SLUG_OVERRIDE, pinned by feed-slug-sync.test.ts / feed-slug.test.js.
@@ -76,7 +79,6 @@ export const SLUG_TO_SERVICE: Record<string, { id: string; name: string; provide
   // Luma / Dream Machine (#602) — generative-video AI; slug == worker id ('luma'), no override needed.
   'luma':            { id: 'luma',       name: 'Luma (Dream Machine)', provider: 'Luma',     category: 'api', group: 'video' },
   // AI apps (#263)
-  'character-ai':    { id: 'characterai', name: 'Character.AI',    provider: 'Character AI', category: 'app', group: 'apps' },
   // DeepSeek App (#619) — DeepSeek's consumer chat app (chat.deepseek.com), distinct from the
   // 'deepseek' (DeepSeek API) page. Slug 'deepseek-app' ≠ worker id 'deepseekapp'; the id≠slug
   // mapping is mirrored in worker/src/rss.ts IS_DOWN_SLUG_OVERRIDE + src/utils/constants.js
@@ -93,6 +95,12 @@ export const SLUG_TO_SERVICE: Record<string, { id: string; name: string; provide
   // distinct from the deprecated 2023 Codex code-generation API.
   'codex':           { id: 'codex',       name: 'Codex',           provider: 'OpenAI',      category: 'agent', group: 'agents' },
   'junie':           { id: 'junie',       name: 'Junie',           provider: 'JetBrains',   category: 'agent', group: 'agents' },
+  'kimi-code':       { id: 'kimicode',    name: 'Kimi Code',       provider: 'Moonshot AI', category: 'agent', group: 'agents' },
+  // #2175 — AI app builders.
+  'lovable':         { id: 'lovable',     name: 'Lovable',         provider: 'Lovable',      category: 'builder', group: 'builders' },
+  'v0':              { id: 'v0',          name: 'v0',              provider: 'Vercel',       category: 'builder', group: 'builders' },
+  // #2179 — Google's builder, read from the AI Studio status feed (component 3).
+  'ai-studio':       { id: 'aistudio',    name: 'AI Studio',       provider: 'Google',       category: 'builder', group: 'builders' },
 }
 
 // Related services for cross-linking (SEO internal links)
@@ -103,7 +111,7 @@ export const RELATED_SLUGS: Record<string, string[]> = {
   // Phase A
   'claude-api':     ['claude-ai', 'claude-code', 'openai-api', 'chatgpt'],
   'claude-ai':      ['claude-api', 'chatgpt', 'claude-code'],
-  'claude-code':    ['claude-api', 'cursor', 'github-copilot', 'devin-desktop', 'codex', 'junie'],
+  'claude-code':    ['claude-api', 'cursor', 'github-copilot', 'devin-desktop', 'codex', 'junie', 'kimi-code'],
   'chatgpt':        ['claude-ai', 'openai-api', 'claude-api', 'gemini'],
   'openai-api':     ['chatgpt', 'claude-api', 'gemini', 'mistral', 'cohere'],
   'gemini':         ['openai-api', 'claude-api', 'chatgpt'],
@@ -112,6 +120,7 @@ export const RELATED_SLUGS: Record<string, string[]> = {
   'devin-desktop':  ['cursor', 'github-copilot', 'claude-code', 'codex', 'junie'],
   'codex':          ['github-copilot', 'cursor', 'devin-desktop', 'claude-code', 'junie'],
   'junie':          ['cursor', 'github-copilot', 'claude-code', 'codex', 'devin-desktop'],
+  'kimi-code':      ['claude-code', 'codex', 'cursor', 'github-copilot', 'devin-desktop'],
   // LLM APIs — same-tier alternatives
   'mistral':        ['cohere', 'groq', 'together', 'openai-api', 'claude-api'],
   'cohere':         ['mistral', 'groq', 'together', 'openai-api'],
@@ -123,7 +132,8 @@ export const RELATED_SLUGS: Record<string, string[]> = {
   'xai-api':        ['openai-api', 'claude-api', 'gemini'],
   'deepseek':       ['deepseek-app', 'mistral', 'groq', 'openai-api'],
   'kimi':           ['kimi-app', 'deepseek', 'mistral', 'openai-api'],
-  'openrouter':     ['openai-api', 'claude-api', 'mistral'],
+  'openrouter':     ['kilo-gateway', 'openai-api', 'claude-api', 'mistral'],
+  'kilo-gateway':   ['openrouter', 'openai-api', 'claude-api', 'mistral'],
   // Voice — same category
   'elevenlabs':     ['fish-audio', 'deepgram', 'assemblyai'],
   'assemblyai':     ['deepgram', 'speechmatics', 'elevenlabs'],
@@ -142,16 +152,22 @@ export const RELATED_SLUGS: Record<string, string[]> = {
   'jina':           ['voyageai', 'pinecone', 'cohere'], // #880
   'modal':          ['replicate', 'huggingface'],
   'twelvelabs':     ['replicate', 'huggingface', 'runway', 'luma'],
-  'lyceum':         ['huggingface', 'replicate', 'fal', 'modal'],
+  'lyceum':         ['together', 'fireworks', 'huggingface', 'replicate'],
+  // Search — same category (#392, #2143)
+  'tavily':         ['firecrawl', 'perplexity'],
+  'firecrawl':      ['tavily', 'perplexity'],
   'langchain':      ['helicone', 'langfuse'],
   'helicone':       ['langchain', 'langfuse'],
   'langfuse':       ['langchain', 'helicone'],
   'runway':         ['replicate', 'stability', 'huggingface'],
   'luma':           ['runway', 'replicate', 'stability'],
+  // App builders (#2175)
+  'lovable':        ['v0', 'cursor', 'claude-code'],
+  'v0':             ['lovable', 'cursor', 'claude-code'],
+  'ai-studio': ['lovable', 'v0', 'claude-code'],
   // Apps
-  'character-ai':   ['chatgpt', 'claude-ai', 'gemini'],
-  'deepseek-app':   ['deepseek', 'chatgpt', 'claude-ai', 'character-ai'],
-  'grok':           ['chatgpt', 'claude-ai', 'deepseek-app', 'character-ai'],
+  'deepseek-app':   ['deepseek', 'chatgpt', 'claude-ai'],
+  'grok':           ['chatgpt', 'claude-ai', 'deepseek-app'],
   'kimi-app':       ['kimi', 'chatgpt', 'claude-ai', 'deepseek-app'],
   'grok-bot':       ['grok', 'cursor', 'chatgpt', 'claude-ai'],
 }
@@ -179,12 +195,10 @@ export const FAMILY_GROUPS: Record<string, ServiceFamily> = {
   // families ("is xai down" / "is grok down" both plausibly mean either surface).
   // Cursor added per explicit product decision after SpaceX's June 2026 agreement to acquire
   // Anysphere (Cursor's parent) — mirrors claude/openai already grouping their coding-agent surface
-  // (claudecode/codex) under the parent provider's family. NOTE: the SpaceX↔Anysphere deal had not
-  // closed as of this writing (agreed 2026-06-16, expected close Q3 2026, subject to regulatory
-  // approval) — `provider` below is intentionally left as 'Anysphere' (slug-map line ~18) since that
-  // remains factually accurate even after this grouping change.
+  // (claudecode/codex) under the parent provider's family. `provider` of the cursor row stays
+  // 'Anysphere' (#2094).
   // #1837 — Grok Bot (x.ai/bot) added per explicit product decision.
-  xai: { slug: 'xai', name: 'SpaceXSI (Grok, Grok Bot, Cursor)', members: ['xai', 'grok', 'grokbot', 'cursor'] },
+  xai: { slug: 'xai', name: 'SpaceXSI (Grok, Grok Bot, Grok Build)', members: ['xai', 'grok', 'grokbot', 'cursor'] },
 }
 
 // #842 — outbound referral wedge. Product/homepage URL per service that can be RECOMMENDED as a
@@ -194,7 +208,7 @@ export const FAMILY_GROUPS: Record<string, ServiceFamily> = {
 // affordance (graceful). NOT an endorsement or paid placement — the link is disclosed + `rel="nofollow"`
 // (unpaid editorial; `sponsored` would falsely mark it paid) and rankings stay Score-only. Kept
 // byte-identical to the SPA mirror in src/utils/constants.js (pinned by service-site-url-sync test).
-// EXCLUDE_FALLBACK services (replicate/huggingface/fal/modal/characterai/bedrock/azureopenai/
+// EXCLUDE_FALLBACK services (replicate/huggingface/fal/modal/bedrock/azureopenai/
 // twelvelabs/lyceum) are intentionally absent — they never appear as a fallback candidate.
 export const SERVICE_SITE_URL: Record<string, string> = {
   // LLM APIs
@@ -202,7 +216,7 @@ export const SERVICE_SITE_URL: Record<string, string> = {
   mistral: 'https://mistral.ai', cohere: 'https://cohere.com', groq: 'https://groq.com',
   together: 'https://together.ai', fireworks: 'https://fireworks.ai', cerebras: 'https://cerebras.ai',
   deepseek: 'https://www.deepseek.com', kimi: 'https://www.moonshot.ai', xai: 'https://x.ai', perplexity: 'https://www.perplexity.ai',
-  openrouter: 'https://openrouter.ai',
+  openrouter: 'https://openrouter.ai', kilogateway: 'https://kilo.ai/gateway',
   // Voice & speech (#842 category extension)
   elevenlabs: 'https://elevenlabs.io', assemblyai: 'https://www.assemblyai.com', deepgram: 'https://deepgram.com', fishaudio: 'https://fish.audio', speechmatics: 'https://www.speechmatics.com',
   // Vector DB (#857) — pinecone + turbopuffer are now fallback candidates (Tier 8), so the "Open ↗"
@@ -227,11 +241,15 @@ export const SERVICE_SITE_URL: Record<string, string> = {
   stability: 'https://stability.ai/brandstudio', bfl: 'https://bfl.ai',
   // Video
   runway: 'https://runwayml.com', luma: 'https://lumalabs.ai/dream-machine',
+  // Search (#392, #2143)
+  tavily: 'https://www.tavily.com', firecrawl: 'https://www.firecrawl.dev',
   // Observability
   langsmith: 'https://www.langchain.com/langsmith', helicone: 'https://helicone.ai', langfuse: 'https://langfuse.com',
   // Coding agents
   cursor: 'https://cursor.com', copilot: 'https://github.com/features/copilot', windsurf: 'https://devin.ai/desktop',
   junie: 'https://junie.jetbrains.com', claudecode: 'https://claude.com/product/claude-code', codex: 'https://developers.openai.com/codex',
+  kimicode: 'https://www.kimi.com/code',
+  lovable: 'https://lovable.dev', v0: 'https://v0.app', aistudio: 'https://aistudio.google.com',
   // Apps
   chatgpt: 'https://chatgpt.com', claudeai: 'https://claude.ai', deepseekapp: 'https://chat.deepseek.com', grok: 'https://grok.com', kimiapp: 'https://www.kimi.com',
 }

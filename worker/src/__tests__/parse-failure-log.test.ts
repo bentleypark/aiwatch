@@ -146,7 +146,7 @@ describe('#1089 follow-up — durable per-service parse-failure counter', () => 
 describe('#1089 follow-up — the guard books into the counter, once per cycle', () => {
   // #1381 → #1390 — the fixture service is FAL: Mistral left Instatus for Rootly, then Perplexity for
   // incident.io, and a test that keeps driving a departed service stops exercising the Instatus wiring
-  // it guards while still passing. fal is the last service on Instatus.
+  // it guards while still passing.
   const instatusSvc = SERVICES.find((s) => s.id === 'fal')!
   afterEach(() => vi.unstubAllGlobals())
 

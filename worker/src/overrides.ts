@@ -22,14 +22,15 @@
 // next cron while the incident is still in the live feed. An override is applied on READ/BUILD instead
 // (the same rebuild-safe shape as `filterSuppressedFromMonthly`), so it never fights the accumulator.
 //
-// APPLY POINTS — search for the callers of `readOverridesFresh` and `readOverridesFreshResult`.
-// The live `/api/status` Score is intentionally NOT overridden here: MTTR is median-based for services
-// with ≥3 resolved incidents (robust to one outlier), and a small-sample prior covers fewer
-// (#1019 Part B, `MTTR_PRIOR_MIN` in score.ts). Its Incidents component, though, counts the days up to the stored
-// `resolvedAt` (#1487), so an overridden incident can cover more days live than in the archive.
+// APPLY POINTS — search for the callers of `readOverridesFresh`, `readOverridesFreshResult` and
+// `readOverrides`. The last is the live serving path (#2165): the snapshot `cacheRead` returns and the
+// list `GET /api/status` serves, with the Score computed over them. The cron's own list, its alerts and
+// the accumulator keep the provider's values.
 
 import type { MonthlyIncidents, MonthlyIncidentServiceData } from './monthly-archive'
 import { classifyOperatorList, type OperatorListRead } from './suppression'
+import type { Incident, ServiceStatus } from './types'
+import { formatDuration } from './utils'
 
 /** KV key holding the operator duration-override list (single JSON array, no TTL — permanent). */
 export const OVERRIDES_KEY = 'incident:duration-overrides'
@@ -38,9 +39,23 @@ export const OVERRIDES_KEY = 'incident:duration-overrides'
 export interface DurationOverride {
   id: string
   durationMin: number
+  /** #2162 — the start the operator means (ISO). Absent: the row keeps its stored `startedAt`. */
+  startedAt?: string
   reason?: string
   createdAt?: string
   by?: string
+}
+
+const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/
+
+/** #2162 — a stated start as ISO Z, or null when the value is not an ISO date-time with a zone. */
+export function parseOverrideStart(v: unknown): string | null {
+  if (typeof v !== 'string' || !ISO_DATE_TIME.test(v)) return null
+  const [y, mo, d, h] = v.slice(0, 13).split(/[-T]/).map(Number)
+  const day = new Date(Date.UTC(y, mo - 1, d))
+  if (day.getUTCMonth() !== mo - 1 || h > 23) return null
+  const ms = Date.parse(v)
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : null
 }
 
 /** Pure: validate/normalize a parsed KV value into well-formed entries, ALSO reporting how many rows
@@ -61,6 +76,11 @@ export function normalizeOverridesCounted(parsed: unknown): { list: DurationOver
     if (typeof e.id !== 'string' || !e.id) { dropped++; continue }
     if (typeof e.durationMin !== 'number' || !Number.isFinite(e.durationMin) || e.durationMin < 0) { dropped++; continue }
     const o: DurationOverride = { id: e.id, durationMin: e.durationMin }
+    if (e.startedAt !== undefined) {
+      const start = parseOverrideStart(e.startedAt)
+      if (!start) { dropped++; continue }
+      o.startedAt = start
+    }
     if (typeof e.reason === 'string') o.reason = e.reason
     if (typeof e.createdAt === 'string') o.createdAt = e.createdAt
     if (typeof e.by === 'string') o.by = e.by
@@ -96,11 +116,11 @@ export function applyDurationOverrides(data: MonthlyIncidents, list: DurationOve
   return applyDurationOverridesCounted(data, list).data
 }
 
-export interface OverrideMatches { matched: string[]; unmatched: string[] }
+export interface OverrideMatches { matched: string[]; unmatched: string[]; startNotApplied: string[] }
 
 /** The ids in `list`, each once, as an outcome in which none was applied. */
 export function noOverridesApplied(list: DurationOverride[]): OverrideMatches {
-  return { matched: [], unmatched: [...new Set(list.map((o) => o.id))] }
+  return { matched: [], unmatched: [...new Set(list.map((o) => o.id))], startNotApplied: [] }
 }
 
 /** `applyDurationOverrides` and the ids it actually pinned: `matched` is every listed id whose
@@ -108,7 +128,9 @@ export function noOverridesApplied(list: DurationOverride[]): OverrideMatches {
 export function applyDurationOverridesCounted(data: MonthlyIncidents, list: DurationOverride[]): { data: MonthlyIncidents; matches: OverrideMatches } {
   if (!list.length || !data?.services || typeof data.services !== 'object') return { data, matches: noOverridesApplied(list) }
   const byId = overrideMap(list)
+  const startById = new Map<string, string | undefined>(list.map((o) => [o.id, o.startedAt]))
   const applied = new Set<string>()
+  const startPinned = new Set<string>()
   const services: Record<string, MonthlyIncidentServiceData> = {}
   let anyChange = false
   for (const [svcId, svc] of Object.entries(data.services)) {
@@ -123,18 +145,18 @@ export function applyDurationOverridesCounted(data: MonthlyIncidents, list: Dura
       if (!byId.has(e.id)) return e
       applied.add(e.id)
       const durationMin = byId.get(e.id)!
-      const next = { ...e, durationMin }
-      // #1390 — KNOWN LIMIT, deliberately not "fixed" here. An override on a `startUnknown` row is
-      // discarded downstream (the Score's Recovery sample, the avg-recovery divisor, the narrative
-      // candidates all skip the row). Clearing the flag was tried and is worse: `startedAt` on such a
-      // row is the instant the outage ENDED, so the `resolvedAt` rewrite below anchors the corrected
-      // window to the end and shifts BOTH endpoints forward by the pinned duration — enough to move a
-      // row out of its own archive month. Pinning a duration needs a START the operator means, which
-      // this layer has no way to ask for. Left to a future issue rather than papered over.
+      const pinnedStart = pinnedStartFor(startById.get(e.id), e.startedAt)
+      if (pinnedStart) startPinned.add(e.id)
+      const next = pinnedStart ? { ...e, durationMin, startedAt: pinnedStart } : { ...e, durationMin }
+      if (pinnedStart) { delete next.startUnknown; delete next.zeroLengthRecord }
+      // #1390 — an override on a `startUnknown` row is discarded downstream (the Score's Recovery
+      // sample, the avg-recovery divisor, the narrative candidates all skip the row). Clearing the flag
+      // without a start is worse: `startedAt` on such a row is the instant the outage ENDED, so the
+      // `resolvedAt` rewrite below would shift BOTH endpoints forward by the pinned duration.
       // Keep resolvedAt consistent with the pinned duration so consumers that derive length from
       // `resolvedAt − startedAt` (not `durationMin`) agree. Only for an already-resolved entry with a
       // parseable start — never fabricate a resolution for a still-open incident.
-      const startMs = e.startedAt ? Date.parse(e.startedAt) : NaN
+      const startMs = next.startedAt ? Date.parse(next.startedAt) : NaN
       if (e.resolvedAt && !Number.isNaN(startMs)) {
         next.resolvedAt = new Date(startMs + durationMin * 60_000).toISOString()
       }
@@ -152,8 +174,52 @@ export function applyDurationOverridesCounted(data: MonthlyIncidents, list: Dura
   const ids = [...new Set(list.map((o) => o.id))]
   return {
     data: anyChange ? { ...data, services } : data,
-    matches: { matched: ids.filter((id) => applied.has(id)), unmatched: ids.filter((id) => !applied.has(id)) },
+    matches: { matched: ids.filter((id) => applied.has(id)), unmatched: ids.filter((id) => !applied.has(id)), startNotApplied: ids.filter((id) => applied.has(id) && startById.get(id) && !startPinned.has(id)) },
   }
+}
+
+/** #2162 — the stated start, when it falls in the same UTC month as the stored one; otherwise none. */
+function pinnedStartFor(stated: string | undefined, storedStart: string | undefined): string | undefined {
+  return stated && stated.slice(0, 7) === storedStart?.slice(0, 7) ? stated : undefined
+}
+
+/** #2165 — the live incident list with each listed, resolved incident pinned as the archive pins it:
+ *  `resolvedAt` = start + `durationMin`, `duration` from the same span, and the stated start when
+ *  `pinnedStartFor` takes it. A still-open incident, and a `startUnknown` one with no stated start,
+ *  are left as they are. Identity-preserving when nothing applies. */
+export function applyOverridesToIncidents(incidents: Incident[], list: DurationOverride[]): Incident[] {
+  if (!list.length) return incidents
+  const byId = new Map(list.map((o) => [o.id, o]))
+  let changed = false
+  const out = incidents.map((i) => {
+    const o = byId.get(i.id)
+    if (!o || !i.resolvedAt) return i
+    const pinnedStart = pinnedStartFor(o.startedAt, i.startedAt)
+    if (i.startUnknown && !pinnedStart) return i
+    const startMs = Date.parse(pinnedStart ?? i.startedAt)
+    if (Number.isNaN(startMs)) return i
+    const start = new Date(startMs)
+    const end = new Date(startMs + o.durationMin * 60_000)
+    const next: Incident = { ...i, startedAt: pinnedStart ?? i.startedAt, resolvedAt: end.toISOString(), duration: formatDuration(start, end), durationPinned: true }
+    if (pinnedStart) { delete next.startUnknown; delete next.zeroLengthRecord }
+    changed = true
+    return next
+  })
+  return changed ? out : incidents
+}
+
+/** #2165 — `applyOverridesToIncidents` over each service's `incidents` and `incidentsBeyondFeed`. */
+export function applyOverridesToServices<T extends ServiceStatus>(services: T[], list: DurationOverride[]): T[] {
+  if (!list.length) return services
+  let changed = false
+  const out = services.map((svc) => {
+    const incidents = applyOverridesToIncidents(svc.incidents, list)
+    const beyond = svc.incidentsBeyondFeed ? applyOverridesToIncidents(svc.incidentsBeyondFeed, list) : undefined
+    if (incidents === svc.incidents && beyond === svc.incidentsBeyondFeed) return svc
+    changed = true
+    return { ...svc, incidents, ...(beyond ? { incidentsBeyondFeed: beyond } : {}) }
+  })
+  return changed ? out : services
 }
 
 /** The current UTC month and the two before it, newest first — the months whose `incidents:monthly`
@@ -162,22 +228,27 @@ export function recentAccumulatorMonths(now: Date): string[] {
   return [0, 1, 2].map((back) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1)).toISOString().slice(0, 7))
 }
 
-export interface OverrideIdLookup { searched: string[]; months: string[] }
+export interface OverrideIdLookup { searched: string[]; months: string[]; startApplied?: boolean }
 
 /** Which of the recent accumulators name `id`. null when any read throws or holds an unparseable value,
  *  since "not found" would then be a guess. */
-export async function findOverrideId(kv: Pick<KVNamespace, 'get'>, id: string, now: Date = new Date()): Promise<OverrideIdLookup | null> {
+export async function findOverrideId(kv: Pick<KVNamespace, 'get'>, id: string, now: Date = new Date(), startedAt?: string): Promise<OverrideIdLookup | null> {
   const searched = recentAccumulatorMonths(now)
   const months: string[] = []
+  let startApplied: boolean | undefined
   try {
     for (const month of searched) {
       const raw = await kv.get(`incidents:monthly:${month}`)
-      if (raw && applyDurationOverridesCounted(JSON.parse(raw) as MonthlyIncidents, [{ id, durationMin: 0 }]).matches.matched.length) months.push(month)
+      if (!raw) continue
+      const { matches } = applyDurationOverridesCounted(JSON.parse(raw) as MonthlyIncidents, [{ id, durationMin: 0, startedAt }])
+      if (!matches.matched.length) continue
+      months.push(month)
+      if (startedAt) startApplied = !matches.startNotApplied.length
     }
   } catch {
     return null
   }
-  return { searched, months }
+  return { searched, months, ...(startApplied !== undefined ? { startApplied } : {}) }
 }
 
 // ── Admin mutation (mirrors mutateSuppressions) ──────────────────────────────
@@ -186,6 +257,7 @@ export interface OverrideMutation {
   action: 'add' | 'remove'
   id?: string
   durationMin?: number
+  startedAt?: string
   reason?: string
   by?: string
   createdAt?: string
@@ -208,16 +280,19 @@ export function mutateOverrides(list: DurationOverride[], m: OverrideMutation): 
     if (typeof m.durationMin !== 'number' || !Number.isFinite(m.durationMin) || m.durationMin < 0) {
       return { ok: false, error: 'durationMin must be a finite number >= 0' }
     }
+    const start = m.startedAt === undefined ? null : parseOverrideStart(m.startedAt)
+    if (m.startedAt !== undefined && !start) return { ok: false, error: 'startedAt must be an ISO date-time with a zone' }
     const entry: DurationOverride = {
       id: m.id,
       durationMin: m.durationMin,
+      ...(start ? { startedAt: start } : {}),
       ...(m.reason ? { reason: m.reason } : {}),
       ...(m.by ? { by: m.by } : {}),
       ...(m.createdAt ? { createdAt: m.createdAt } : {}),
     }
     const existing = list.find((e) => e.id === m.id)
     const next = existing ? list.map((e) => (e.id === m.id ? entry : e)) : [...list, entry]
-    const changed = !existing || existing.durationMin !== entry.durationMin || existing.reason !== entry.reason
+    const changed = !existing || existing.durationMin !== entry.durationMin || existing.startedAt !== entry.startedAt || existing.reason !== entry.reason
     return { ok: true, list: next, changed }
   }
   return { ok: false, error: 'action must be "add" or "remove"' }
@@ -236,6 +311,28 @@ export async function readOverridesFresh(kv?: KVNamespace): Promise<DurationOver
     return raw ? normalizeOverrides(JSON.parse(raw)) : []
   } catch {
     return []
+  }
+}
+
+let liveCache: { at: number; list: DurationOverride[] } | null = null
+const LIVE_CACHE_MS = 60_000
+
+export function invalidateOverrideCache(): void {
+  liveCache = null
+}
+
+/** #2165 — the list for the live serving path, cached per isolate for `LIVE_CACHE_MS` as
+ *  `readSuppressions` is. A failed read returns the last list this isolate held, else none. */
+export async function readOverrides(kv?: KVNamespace, nowMs: number = Date.now()): Promise<DurationOverride[]> {
+  if (!kv) return []
+  if (liveCache && nowMs - liveCache.at < LIVE_CACHE_MS) return liveCache.list
+  try {
+    const raw = await kv.get(OVERRIDES_KEY)
+    const list = raw ? normalizeOverrides(JSON.parse(raw)) : []
+    liveCache = { at: nowMs, list }
+    return list
+  } catch {
+    return liveCache?.list ?? []
   }
 }
 

@@ -9,6 +9,7 @@ export interface ServiceSEO {
   insight?: string
   whenDown: string
   faqs: Array<{ q: string; a: string }>
+  outageFrequencyFaq?: string
   errors?: {
     source: { label: string; url: string }
     items: Array<{ message: string; side?: 'provider' | 'yours'; meaning: string; fix: string }>
@@ -26,11 +27,11 @@ const SEO_CONTENT: Record<string, ServiceSEO> = {
     displayName: 'Claude',
     description: 'Claude is a large language model API developed by Anthropic. It powers applications ranging from chatbots to code generation tools, offering multiple model tiers for different performance and cost trade-offs.',
     whenDown: 'When Claude API is down, developers may experience API request failures, increased latency, or model unavailability. Applications built on the Claude API will be unable to generate responses.',
+    outageFrequencyFaq: 'How often does Claude API go down?',
     faqs: [
       { q: 'Is Claude API down right now?', a: 'Check the live status indicator at the top of this page. AIWatch monitors Claude API every 5 minutes and shows real-time operational status, uptime percentage, and recent incidents.' },
       { q: 'How do I check Claude API status?', a: 'You can check Claude API status on this page (updated every 5 minutes), on the official Anthropic status page at status.claude.com, or on the AIWatch dashboard at ai-watch.dev.' },
       { q: 'What should I do when Claude API is down?', a: 'Consider switching to an alternative LLM API such as OpenAI or Gemini. AIWatch provides real-time fallback recommendations based on which services are currently operational and reliable.' },
-      { q: 'How often does Claude API go down?', a: 'Claude API uptime and incident history are tracked on this page. Check the recent incidents section and uptime percentage for current reliability data.' },
       { q: 'What does Claude API error 529 overloaded_error mean?', a: 'A 529 overloaded_error means the API is temporarily overloaded. Anthropic\'s documentation says it can occur when the API has high traffic across all users, so it is not a rate limit on your account (that is a 429). Retry with exponential backoff, and check the live status at the top of this page.' },
     ],
     errors: {
@@ -53,11 +54,11 @@ const SEO_CONTENT: Record<string, ServiceSEO> = {
     description: 'ChatGPT is a conversational AI assistant by OpenAI, available on web, iOS, Android, and desktop. Used by millions for writing, research, coding, and creative tasks, it is powered by OpenAI\'s latest language models.',
     insight: 'ChatGPT and OpenAI API are tracked separately by AIWatch. A ChatGPT outage does not always mean the API is down — and vice versa.',
     whenDown: 'When ChatGPT is down, users cannot access the web interface for conversations, file uploads, or image generation. Mobile apps and API integrations through the OpenAI platform may also be affected.',
+    outageFrequencyFaq: 'How often does ChatGPT go down?',
     faqs: [
       { q: 'Is ChatGPT down right now?', a: 'Check the live status indicator at the top of this page. AIWatch monitors ChatGPT every 5 minutes and shows real-time operational status, uptime percentage, and recent incidents.' },
       { q: 'Why is ChatGPT not working?', a: 'ChatGPT may be experiencing server issues, high traffic, or a planned maintenance. Check the recent incidents section on this page for details on any ongoing issues.' },
       { q: 'What are alternatives to ChatGPT?', a: 'When ChatGPT is down, claude.ai, Grok, or the DeepSeek App are other AI chat apps that AIWatch monitors. AIWatch shows which AI chat services are currently operational.' },
-      { q: 'How long do ChatGPT outages usually last?', a: 'ChatGPT outage durations vary. Check the recent incidents section on this page for average resolution times and incident history.' },
       { q: 'What does "Something went wrong" mean in ChatGPT?', a: 'OpenAI describes it as a general error that may indicate a temporary server issue or a problem with your local setup. Refresh the page or start a new chat, and check the live status at the top of this page for a known outage.' },
     ],
     errors: {
@@ -91,20 +92,21 @@ const SEO_CONTENT: Record<string, ServiceSEO> = {
     faqs: [
       { q: 'Is GitHub Copilot down right now?', a: 'Check the live status indicator at the top of this page. AIWatch monitors GitHub Copilot every 5 minutes using GitHub Status data.' },
       { q: 'Why is Copilot not suggesting code?', a: 'Copilot may be experiencing service issues. Check this page for current status. Also verify your subscription is active and your IDE extension is up to date.' },
-      { q: 'What can I use instead of GitHub Copilot?', a: 'When Copilot is down, Cursor and Windsurf (Devin Desktop) are alternative AI coding assistants. Claude Code by Anthropic is another option for terminal-based AI coding.' },
+      { q: 'What can I use instead of GitHub Copilot?', a: 'When Copilot is down, Grok Build (Cursor) and Windsurf (Devin Desktop) are alternative AI coding assistants. Claude Code by Anthropic is another option for terminal-based AI coding.' },
       { q: 'Does GitHub Copilot downtime affect GitHub?', a: 'Copilot outages may coincide with broader GitHub infrastructure issues. Check the incidents section for details on whether the outage is Copilot-specific or platform-wide.' },
     ],
   },
   cursor: {
-    displayName: 'Cursor',
-    description: 'Cursor is a coding agent built on the VS Code codebase, integrating multiple LLM providers for code editing, chat, and codebase understanding.',
-    insight: 'Cursor depends on upstream model providers as well as its own models, so outages can originate from either Cursor infrastructure or its AI backends. AIWatch monitors Cursor independently — when Cursor reports an issue, check the AIWatch dashboard to see whether a provider it uses is also down.',
-    whenDown: 'When Cursor is down, developers cannot use AI features including code completions, chat, and intelligent editing.',
+    displayName: 'Grok Build (Cursor)',
+    description: 'Grok Build is SpaceXSI\'s AI coding product: a desktop app for working with coding agents, plus cloud agents and a companion terminal product. SpaceXSI announced on 2026-11-30 that Cursor is now Grok Build.',
+    insight: 'Grok Build depends on upstream model providers as well as its own models, so outages can originate from either its own infrastructure or its AI backends. AIWatch monitors it independently — when Grok Build (Cursor) reports an issue, check the AIWatch dashboard to see whether a provider it uses is also down.',
+    whenDown: 'When Grok Build (Cursor) is down, developers cannot use AI features including code completions, chat, and intelligent editing.',
     faqs: [
-      { q: 'Is Cursor down right now?', a: 'Check the live status indicator at the top of this page. AIWatch monitors Cursor every 5 minutes and shows real-time operational status.' },
-      { q: 'Why is Cursor AI not working?', a: 'Cursor AI features may be down due to server issues or an upstream model provider outage. Check this page for current status details.' },
-      { q: 'What are alternatives to Cursor?', a: 'When Cursor is down, GitHub Copilot, Windsurf (Devin Desktop), or Claude Code are alternative AI coding tools. AIWatch shows which are currently operational.' },
-      { q: 'Is Cursor down because of an upstream model provider?', a: 'Cursor relies on external model providers as well as its own models. Check the AIWatch dashboard at ai-watch.dev to see whether a provider it uses is also experiencing issues.' },
+      { q: 'Is Grok Build (Cursor) down right now?', a: 'Check the live status indicator at the top of this page. AIWatch monitors Grok Build (Cursor) every 5 minutes and shows real-time operational status.' },
+      { q: 'Why is Grok Build (Cursor) not working?', a: 'Its AI features may be down due to server issues or an upstream model provider outage. Check this page for current status details.' },
+      { q: 'What are alternatives to Grok Build (Cursor)?', a: 'When Grok Build (Cursor) is down, GitHub Copilot, Windsurf (Devin Desktop), or Claude Code are alternative AI coding tools. AIWatch shows which are currently operational.' },
+      { q: 'Is Grok Build (Cursor) down because of an upstream model provider?', a: 'It relies on external model providers as well as its own models. Check the AIWatch dashboard at ai-watch.dev to see whether a provider it uses is also experiencing issues.' },
+      { q: 'Are Cursor and Grok Build the same product?', a: 'Yes. SpaceXSI announced on 2026-11-30 that Cursor is now Grok Build. cursor.com still answers, and status.cursor.com now redirects to status.x.ai. Incidents the official feed tags "Grok (Build)" are listed on the Grok page, not here.' },
     ],
   },
   'claude-code': {
@@ -115,7 +117,7 @@ const SEO_CONTENT: Record<string, ServiceSEO> = {
     faqs: [
       { q: 'Is Claude Code down right now?', a: 'Check the live status indicator at the top of this page. AIWatch monitors Claude Code every 5 minutes and shows real-time operational status, uptime percentage, and recent incidents.' },
       { q: 'Why is Claude Code not working?', a: 'Claude Code\'s default backend is Anthropic\'s Claude API, so a Claude API incident (model errors, rate limiting) can reach Claude Code too. Check this page for current status.' },
-      { q: 'What can I use instead of Claude Code?', a: 'When Claude Code is down, GitHub Copilot, Cursor, or Windsurf (Devin Desktop) are alternative AI coding tools. AIWatch shows which are currently operational.' },
+      { q: 'What can I use instead of Claude Code?', a: 'When Claude Code is down, GitHub Copilot, Grok Build (Cursor), or Windsurf (Devin Desktop) are alternative AI coding tools. AIWatch shows which are currently operational.' },
       { q: 'Is Claude Code down because of Claude API?', a: 'Not always — enterprise deployments can route inference through a cloud provider instead. Check the AIWatch dashboard at ai-watch.dev to see if Claude API is also experiencing issues — they often share the same incidents.' },
       { q: 'What does "API Error: Repeated 529 Overloaded errors" mean in Claude Code?', a: 'The API is temporarily at capacity across all users, and Claude Code has already retried several times. It is not your usage limit. Try again in a few minutes or switch models with /model, and check this page for an active incident.' },
       { q: 'What does "API Error: 500 Internal server error" mean in Claude Code?', a: 'It is a server-side failure inside the API, not caused by your prompt, settings, or account. Wait a minute and send your message again, and check this page for an active incident.' },
@@ -177,7 +179,7 @@ const SEO_CONTENT: Record<string, ServiceSEO> = {
     faqs: [
       { q: 'Is Windsurf down right now?', a: 'Check the live status indicator at the top of this page. AIWatch checks it every 5 minutes.' },
       { q: 'Why is Windsurf not working?', a: 'If this page shows an open incident, the problem is on Cognition\'s side.' },
-      { q: 'What are alternatives to Windsurf?', a: 'Cursor, GitHub Copilot, and Claude Code are other AI coding tools. AIWatch shows which are currently operational.' },
+      { q: 'What are alternatives to Windsurf?', a: 'Grok Build (Cursor), GitHub Copilot, and Claude Code are other AI coding tools. AIWatch shows which are currently operational.' },
       { q: 'Are Windsurf and Devin Desktop the same product?', a: 'Yes. Cognition renamed Windsurf to Devin Desktop, and windsurf.com now redirects to devin.ai/desktop.' },
     ],
   },
@@ -189,8 +191,20 @@ const SEO_CONTENT: Record<string, ServiceSEO> = {
     faqs: [
       { q: 'Is Junie down right now?', a: 'Check the live status indicator at the top of this page. AIWatch monitors Junie every 5 minutes via the JetBrains Cloud Platform status feed and shows real-time operational status.' },
       { q: 'Why are Junie\'s AI features not working?', a: 'Junie may be down due to JetBrains-specific issues or an upstream model provider outage.' },
-      { q: 'What are alternatives to Junie?', a: 'When Junie is down, Cursor, Claude Code, GitHub Copilot, Codex, or Windsurf (Devin Desktop) are alternative AI coding agents. AIWatch shows which are currently operational.' },
+      { q: 'What are alternatives to Junie?', a: 'When Junie is down, Grok Build (Cursor), Claude Code, GitHub Copilot, Codex, or Windsurf (Devin Desktop) are alternative AI coding agents. AIWatch shows which are currently operational.' },
       { q: 'Does Junie work in every JetBrains IDE?', a: 'No — JetBrains ships the Junie plugin for a subset of its IDEs, each with its own minimum version. Check JetBrains\' documentation for the one you use.' },
+    ],
+  },
+  'kimi-code': {
+    displayName: 'Kimi Code',
+    description: 'Kimi Code is Moonshot AI\'s AI coding service, included in Kimi membership benefits. It reads code, edits files and runs commands through the Kimi Code Desktop app, the CLI and a VS Code extension, and subscribers can also use an API key in third-party tools such as Claude Code.',
+    insight: 'Kimi Code shares status.moonshot.cn with Moonshot AI\'s Kimi API and Kimi App. AIWatch follows the page\'s Kimi Code group, and Moonshot publishes the incident titles in Chinese.',
+    whenDown: 'When Kimi Code is down, the Kimi Code Desktop app, the CLI, the VS Code extension and third-party tools that use a Kimi Code API key may fail or respond slowly.',
+    faqs: [
+      { q: 'Is Kimi Code down right now?', a: 'Check the live status indicator at the top of this page. AIWatch monitors Kimi Code every 5 minutes via the Moonshot AI status page and shows real-time operational status.' },
+      { q: 'Why is Kimi Code slow today?', a: 'Moonshot AI\'s status page records Kimi Code slowdowns as incidents on the affected model, such as elevated time to first token or reduced output speed. Check this page for active incidents.' },
+      { q: 'What are alternatives to Kimi Code?', a: 'When Kimi Code is down, Claude Code, Codex, Grok Build (Cursor), GitHub Copilot, or Windsurf (Devin Desktop) are alternative AI coding agents. AIWatch shows which are currently operational.' },
+      { q: 'Is Kimi Code the same as the Kimi API or the Kimi app?', a: 'No. Moonshot AI lists Kimi Code as its own group on the shared status page, separate from the Kimi API and the Kimi app, and AIWatch tracks it as a separate service.' },
     ],
   },
   // Phase B — LLM APIs (#263)
@@ -208,10 +222,10 @@ const SEO_CONTENT: Record<string, ServiceSEO> = {
   },
   cohere: {
     displayName: 'Cohere',
-    description: 'Cohere API provides enterprise-grade language models specializing in retrieval-augmented generation (RAG), reranking, and multilingual embeddings.',
-    whenDown: 'When Cohere API is down, applications relying on Chat, Embed, or Rerank endpoints will fail. Enterprise search and RAG applications built on Cohere will not return results.',
+    description: 'Cohere provides enterprise-grade language models specializing in retrieval-augmented generation (RAG), reranking, and multilingual embeddings.',
+    whenDown: 'When Cohere is down, applications relying on Chat, Embed, or Rerank endpoints will fail. Enterprise search and RAG applications built on Cohere will not return results.',
     faqs: [
-      { q: 'Is Cohere API down right now?', a: 'Check the live status indicator at the top of this page. AIWatch monitors Cohere every 5 minutes and shows real-time operational status.' },
+      { q: 'Is Cohere down right now?', a: 'Check the live status indicator at the top of this page. AIWatch monitors Cohere every 5 minutes and shows real-time operational status.' },
       { q: 'How do I check Cohere status?', a: 'You can check Cohere status on this page, on the official Cohere status page at status.cohere.com, or on the AIWatch dashboard at ai-watch.dev.' },
       { q: 'Are Cohere embeddings affected during incidents?', a: 'Cohere\'s status page lists its embed models as components separate from its generative models. Check this page for the current overall status, and the official status page for component-level breakdowns.' },
       { q: 'What can I use instead of Cohere?', a: substitutesAnswer('cohere', 'Cohere') },
@@ -338,6 +352,18 @@ const SEO_CONTENT: Record<string, ServiceSEO> = {
       { q: 'Why is OpenRouter not working?', a: 'OpenRouter may be experiencing gateway issues or its upstream model providers may be having outages. Check this page and the AIWatch dashboard to see which underlying providers are affected.' },
       { q: 'What can I use instead of OpenRouter?', a: substitutesAnswer('openrouter', 'OpenRouter') },
       { q: 'How do I check OpenRouter status?', a: 'You can check OpenRouter status on this page, on the official OpenRouter status page at status.openrouter.ai, or on the AIWatch dashboard at ai-watch.dev.' },
+    ],
+  },
+  'kilo-gateway': {
+    displayName: 'Kilo AI Gateway',
+    description: 'Kilo AI Gateway is Kilo\'s hosted model router: one OpenAI-compatible API at ai-gateway.kilo.ai and one API key for hundreds of models from providers such as Anthropic, OpenAI, Google and Mistral. It also accepts your own provider keys (BYOK).',
+    insight: 'Kilo\'s status page also covers the Kilo website, Kilo Cloud Platform (app.kilo.ai), KiloClaw and Kilo Bot. AIWatch follows the page\'s Kilo AI Gateway component and the incidents filed on the gateway; an incident tagged only to Kilo Cloud Platform is shown for reference and not counted.',
+    whenDown: 'When Kilo AI Gateway is down, applications that call models through ai-gateway.kilo.ai may get errors or slow responses. Kilo has also filed incidents where a single model or a single upstream provider was unavailable.',
+    faqs: [
+      { q: 'Is Kilo AI Gateway down right now?', a: 'Check the live status indicator at the top of this page. AIWatch monitors Kilo AI Gateway every 5 minutes via the Kilo status page and shows real-time operational status.' },
+      { q: 'What can I use instead of Kilo AI Gateway?', a: substitutesAnswer('kilogateway', 'Kilo AI Gateway') },
+      { q: 'Is Kilo AI Gateway the same as Kilo Code?', a: 'No. Kilo Code is Kilo\'s coding agent; Kilo AI Gateway is a model API any OpenAI-compatible client can call.' },
+      { q: 'How do I check Kilo AI Gateway status?', a: 'You can check Kilo AI Gateway status on this page, on the official Kilo status page at status.kilo.ai, or on the AIWatch dashboard at ai-watch.dev.' },
     ],
   },
   // Voice & Speech AI (#263)
@@ -515,6 +541,28 @@ const SEO_CONTENT: Record<string, ServiceSEO> = {
       { q: 'How do I check Modal status?', a: 'You can check Modal status on this page, on the official Modal status page at status.modal.com, or on the AIWatch dashboard at ai-watch.dev.' },
     ],
   },
+  tavily: {
+    displayName: 'Tavily',
+    description: 'Tavily provides a web search API built for AI agents and LLM applications, with Search, Extract, Crawl, Map and Research endpoints and a hosted MCP server.',
+    whenDown: 'When Tavily is down, agents and RAG pipelines that ground answers in live web results lose their search step — tool calls return errors, so answers fall back to the model\'s own knowledge or fail outright until the API recovers.',
+    faqs: [
+      { q: 'Is Tavily down right now?', a: 'Check the live status indicator at the top of this page. AIWatch monitors Tavily every 5 minutes and shows real-time operational status.' },
+      { q: 'Is the Tavily MCP server covered?', a: 'Yes — this page tracks both the Tavily API and the hosted Tavily MCP server, the two components on Tavily\'s status page that developers call directly.' },
+      { q: 'What are alternatives to Tavily?', a: 'For web search and page extraction, Firecrawl offers search, scrape and crawl endpoints. AIWatch shows current availability.' },
+      { q: 'How do I check Tavily status?', a: 'You can check Tavily status on this page, on the official Tavily status page at status.tavily.com, or on the AIWatch dashboard at ai-watch.dev.' },
+    ],
+  },
+  firecrawl: {
+    displayName: 'Firecrawl',
+    description: 'Firecrawl provides an API that turns websites into LLM-ready data, with scrape, crawl, map, search and extract endpoints.',
+    whenDown: 'When Firecrawl is down, scrape and crawl jobs fail or stall, so ingestion pipelines stop picking up new pages and agents that read the web through it lose that step until the API recovers.',
+    faqs: [
+      { q: 'Is Firecrawl down right now?', a: 'Check the live status indicator at the top of this page. AIWatch monitors Firecrawl every 5 minutes and shows real-time operational status.' },
+      { q: 'Why is Firecrawl /scrape timing out?', a: 'Firecrawl posts /scrape timeouts and latency degradation as incidents on its status page, so check this page for an active one first. If none is open, the slowness may come from the site you are scraping.' },
+      { q: 'What are alternatives to Firecrawl?', a: 'For web search and page extraction, Tavily offers search, extract and crawl endpoints. AIWatch shows current availability.' },
+      { q: 'How do I check Firecrawl status?', a: 'You can check Firecrawl status on this page, on the official Firecrawl status page at status.firecrawl.dev, or on the AIWatch dashboard at ai-watch.dev.' },
+    ],
+  },
   langchain: {
     displayName: 'LangChain (LangSmith)',
     description: 'LangSmith is LangChain\'s hosted observability, evaluation, and prompt-management platform for LLM applications and agents. Developers use it to trace runs, debug chains, evaluate prompts, and monitor agents in production.',
@@ -573,17 +621,6 @@ const SEO_CONTENT: Record<string, ServiceSEO> = {
     ],
   },
   // AI apps (#263)
-  'character-ai': {
-    displayName: 'Character.AI',
-    description: 'Character.AI is a consumer AI chatbot platform where users create and interact with custom AI characters.',
-    whenDown: 'When Character.AI is down, users cannot start conversations, continue existing chats, or create new characters.',
-    faqs: [
-      { q: 'Is Character.AI down right now?', a: 'Check the live status indicator at the top of this page. AIWatch monitors Character.AI every 5 minutes and shows real-time operational status.' },
-      { q: 'Why is Character.AI not loading?', a: 'Character.AI may be experiencing high traffic, server issues, or maintenance. Check this page for current status.' },
-      { q: 'What are alternatives to Character.AI?', a: 'When Character.AI is down, ChatGPT, claude.ai, Grok, or the DeepSeek App are other AI chat apps that AIWatch monitors. AIWatch shows which AI chat services are currently operational.' },
-      { q: 'How long do Character.AI outages usually last?', a: 'Character.AI outage durations vary by cause.' },
-    ],
-  },
   // DeepSeek App (#619) — the consumer chat app (chat.deepseek.com + the "DeepSeek - AI Assistant"
   // mobile app), distinct from the 'deepseek' (DeepSeek API) page for developers.
   'deepseek-app': {
@@ -614,9 +651,9 @@ const SEO_CONTENT: Record<string, ServiceSEO> = {
   // connection) and the `grokbot` config (Cursor's status page, Grok Bot component, no uptime, no probe).
   'grok-bot': {
     displayName: 'Grok Bot',
-    description: 'Grok Bot is SpaceXSI\'s personal assistant agent. Each bot has its own computer in the cloud, which users reach from their phone or desktop. It is a separate product from the Grok chat app and from Cursor.',
-    insight: 'Grok Bot is listed as a component on Cursor\'s status page (status.cursor.com, which now redirects to status.x.ai). AIWatch reads the Grok Bot component and its incidents from that page.',
-    whenDown: 'When Grok Bot is down, bots may respond slowly or not at all, routines may not run, and bot computers may be unreachable or fail to reset. The Grok chat app and Cursor are tracked on their own pages and can stay operational.',
+    description: 'Grok Bot is SpaceXSI\'s personal assistant agent. Each bot has its own computer in the cloud, which users reach from their phone or desktop. It is a separate product from the Grok chat app and from Grok Build (Cursor).',
+    insight: 'Grok Bot is listed as a component on Grok Build (Cursor)\'s status page (status.cursor.com, which now redirects to status.x.ai). AIWatch reads the Grok Bot component and its incidents from that page.',
+    whenDown: 'When Grok Bot is down, bots may respond slowly or not at all, routines may not run, and bot computers may be unreachable or fail to reset.',
     faqs: [
       { q: 'Is Grok Bot down right now?', a: 'Check the live status indicator at the top of this page. AIWatch checks the Grok Bot component on the official status page every 5 minutes.' },
       { q: 'Is this the same as Grok?', a: 'No. Grok is the chat app on grok.com, mobile and X, and has its own page on AIWatch. Grok Bot is an agent with its own cloud computer, tracked on this page.' },
@@ -634,8 +671,49 @@ const SEO_CONTENT: Record<string, ServiceSEO> = {
     faqs: [
       { q: 'Is Codex down right now?', a: 'Check the live status indicator at the top of this page. AIWatch monitors Codex every 5 minutes across its published surfaces and shows real-time operational status.' },
       { q: 'Is this the old Codex code-generation API?', a: 'No. This page tracks the current OpenAI Codex coding agent. The older code-generation API was retired in 2023 and is not what AIWatch monitors here.' },
-      { q: 'Why is Codex not working?', a: 'Check the Recent Incidents section for current context.' },
-      { q: 'What are alternatives to Codex?', a: 'When Codex is down, Claude Code, GitHub Copilot, Cursor, or Windsurf (Devin Desktop) are alternative coding agents. AIWatch shows which are currently operational.' },
+      { q: 'Why is Codex not working?', a: 'If this page shows an open incident, the problem is on OpenAI\'s side.' },
+      { q: 'What are alternatives to Codex?', a: 'When Codex is down, Claude Code, GitHub Copilot, Grok Build (Cursor), or Windsurf (Devin Desktop) are alternative coding agents. AIWatch shows which are currently operational.' },
+    ],
+  },
+  // #2175 — sources: docs.lovable.dev/introduction/welcome (product), read 2026-12-11, and
+  // status.lovable.dev (components and outage windows), read 2026-12-24.
+  lovable: {
+    displayName: 'Lovable',
+    description: 'Lovable is a development platform for building and deploying web applications from natural-language prompts. Its status page lists chat, app hosting, a built-in backend, an API, an MCP server, and desktop and mobile apps.',
+    insight: 'AIWatch computes Lovable\'s uptime from the outage times on its status page. This page\'s status follows the worst of the components Lovable lists there, except Credits and billing.',
+    whenDown: 'When Lovable is down, building and editing apps may fail. Lovable lists hosting for published apps and preview links as their own components, so a problem with chat or building does not necessarily affect a site that is already published.',
+    faqs: [
+      { q: 'Is Lovable down right now?', a: 'Check the live status indicator at the top of this page. AIWatch checks Lovable\'s official status page every 5 minutes.' },
+      { q: 'Are my published Lovable sites down too?', a: 'Not necessarily. Lovable\'s status page lists Hosting, which covers published apps, separately from Chat, where apps are built, so check which component the incident names.' },
+      { q: 'What are alternatives to Lovable?', a: 'v0 and AI Studio are the other AI app builders AIWatch monitors. AIWatch shows their current availability.' },
+      { q: 'How do I check Lovable status?', a: 'You can check Lovable status on this page, on the official status page at status.lovable.dev, or on the AIWatch dashboard at ai-watch.dev.' },
+    ],
+  },
+  // #2175 — sources: v0.app/docs (product) and v0-status.com (components), read 2026-12-11.
+  v0: {
+    displayName: 'v0',
+    description: 'v0 is Vercel\'s AI agent for creating code and full-stack apps from prompts. Its status page lists the website, an iOS app, and the v0 Platform API.',
+    insight: 'AIWatch reads v0\'s own status page at v0-status.com (status.v0.dev redirects there) and counts its three components: Website, Platform API and iOS App.',
+    whenDown: 'When v0 is down, creating or editing apps in v0 may fail, and integrations that call the v0 Platform API may return errors.',
+    faqs: [
+      { q: 'Is v0 down right now?', a: 'Check the live status indicator at the top of this page. AIWatch checks v0\'s official status page every 5 minutes.' },
+      { q: 'Is a v0 outage the same as a Vercel outage?', a: 'Not necessarily. v0 has its own status page, separate from Vercel\'s, and this page follows v0\'s.' },
+      { q: 'What are alternatives to v0?', a: 'Lovable and AI Studio are the other AI app builders AIWatch monitors. AIWatch shows their current availability.' },
+      { q: 'How do I check v0 status?', a: 'You can check v0 status on this page, on the official status page at v0-status.com, or on the AIWatch dashboard at ai-watch.dev.' },
+    ],
+  },
+  // #2179 — sources: ai.google.dev/gemini-api/docs/aistudio-build-mode (product) and the AI Studio status
+  // feed behind aistudio.google.com/status (incidents), read 2026-12-14.
+  'ai-studio': {
+    displayName: 'AI Studio',
+    description: 'Google AI Studio is Google\'s web app for working with Gemini models. Its Build mode creates web apps and native Android apps from natural-language prompts.',
+    insight: 'AIWatch reads the AI Studio status feed at aistudio.google.com/status and lists the incidents Google files under its Google AI Studio component, such as Build, billing and API keys. The feed publishes no uptime figure, so AIWatch shows none for it.',
+    whenDown: 'When AI Studio is down, the web app, its Build mode, or its billing and API key pages may fail. Gemini API incidents have their own page; an incident Google files for both appears on both.',
+    faqs: [
+      { q: 'Is AI Studio down right now?', a: 'Check the live status indicator at the top of this page. AIWatch checks the AI Studio status feed every 5 minutes.' },
+      { q: 'Does this page cover the Gemini API?', a: 'Only incidents Google also files under AI Studio. Gemini API incidents are on the Gemini API page.' },
+      { q: 'What are alternatives to AI Studio?', a: 'Lovable and v0 are the other AI app builders AIWatch monitors. AIWatch shows their current availability.' },
+      { q: 'How do I check AI Studio status?', a: 'You can check it on this page, on the official status page at aistudio.google.com/status, or on the AIWatch dashboard at ai-watch.dev.' },
     ],
   },
   twelvelabs: {
@@ -643,23 +721,25 @@ const SEO_CONTENT: Record<string, ServiceSEO> = {
     description: 'Twelve Labs is a video understanding AI platform that provides search, embed, and analyze capabilities over video using the Marengo and Pegasus foundation models. It enables developers to build applications that can search within videos, generate embeddings, and analyze video content.',
     insight: 'Twelve Labs is a video understanding API focused on search, embed, and analyze workflows — not video generation. It uses an Atlassian Statuspage (status.twelvelabs.io).',
     whenDown: 'When Twelve Labs API is down, applications relying on video search, embedding, or analysis capabilities will be unable to process video content. Video indexing tasks and search queries will fail or timeout.',
+    outageFrequencyFaq: 'How often does Twelve Labs go down?',
     faqs: [
       { q: 'Is Twelve Labs API down right now?', a: 'Check the live status indicator at the top of this page. AIWatch monitors Twelve Labs every 5 minutes and shows real-time operational status, uptime percentage, and recent incidents.' },
       { q: 'How do I check Twelve Labs status?', a: 'You can check Twelve Labs status on this page (updated every 5 minutes), on the official status page at status.twelvelabs.io, or on the AIWatch dashboard at ai-watch.dev.' },
       { q: 'What should I do when Twelve Labs API is down?', a: 'If Twelve Labs is experiencing downtime, consider checking the official status page for updates. For video understanding workflows, you may need to wait for the service to recover or implement retry logic with exponential backoff.' },
-      { q: 'How often does Twelve Labs go down?', a: 'Twelve Labs uptime and incident history are tracked on this page. Check the recent incidents section and uptime percentage for current reliability data.' },
+      { q: 'Does Twelve Labs generate video?', a: 'No. Twelve Labs is a video understanding API for searching, embedding, and analyzing existing video.' },
     ],
   },
   lyceum: {
     displayName: 'Lyceum',
     description: 'Lyceum is an inference provider for open-source models. Its site describes running them through one API billed per token, and on dedicated GPUs as usage grows.',
-    insight: 'Lyceum publishes its status on an Instatus page, which AIWatch reads for uptime and incidents. AIWatch counts the inference API components (Model Inference, Serverless Inference API, API Gateway); the dashboard, website and docs are not counted.',
+    insight: 'Lyceum publishes its status on an Instatus page, which AIWatch reads for uptime and incidents. AIWatch counts its two API components, Serverless Inference API and API Gateway.',
     whenDown: 'When the Lyceum inference API is down, requests to its models fail or time out. If your application depends on Lyceum, check which of the counted components is affected on this page before changing anything.',
     faqs: [
       { q: 'Is Lyceum down right now?', a: 'Check the live status indicator at the top of this page. AIWatch monitors Lyceum every 5 minutes and shows real-time operational status, uptime percentage, and recent incidents.' },
       { q: 'How do I check Lyceum status?', a: 'You can check Lyceum status on this page (updated every 5 minutes), on the official status page at status.lyceum.technology, or on the AIWatch dashboard at ai-watch.dev.' },
       { q: 'What should I do when Lyceum is down?', a: 'If Lyceum is experiencing downtime, check the official status page for updates. For production workloads, retry with exponential backoff and keep a second inference provider configured.' },
-      { q: 'How often does Lyceum go down?', a: 'Lyceum uptime and incident history are tracked on this page. Check the recent incidents section and uptime percentage for current reliability data.' },
+      { q: 'What can I use instead of Lyceum?', a: substitutesAnswer('lyceum', 'Lyceum') },
+      { q: 'Which Lyceum components does AIWatch count?', a: 'Two: Serverless Inference API and API Gateway. Model Inference, which reports Lyceum\'s own test requests to individual models, is not counted, so failures limited to some models may not appear here. The dashboard, website and docs are not counted either.' },
     ],
   },
 }

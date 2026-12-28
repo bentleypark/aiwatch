@@ -182,7 +182,7 @@ export async function runWithMistralFeedObservation(workerUrl, token, run, repor
 }
 
 /** The component icon's colour class → the status word `mapRootlyComponentStatus` reads. */
-const V3_ICON_STATUS = [[/\btext-pothos-/, 'Operational'], [/\btext-amber-/, 'Degraded'], [/\btext-red-/, 'Major Outage']]
+const V3_ICON_STATUS = [[/\btext-pothos-/, 'Operational'], [/\btext-amber-/, 'Degraded'], [/\btext-tangerine-/, 'Partial Outage'], [/\btext-red-/, 'Major Outage']]
 
 export const COMPONENT_STATES_WORDS = V3_ICON_STATUS.map((entry) => String(entry[1]))
 
@@ -262,12 +262,15 @@ const V3_BAR_IMPACTED = 'bg-red-v2-12'
 const V3_BAR_NO_DATA = 'bg-dove-grey-5'
 const V3_BAR_PARTIAL = 'bg-tangerine-9'
 /** Impacted bar colour → the tooltip status words it may carry (#1851). */
-const V3_IMPACT_BARS = { [V3_BAR_IMPACTED]: ['Impacted'], [V3_BAR_PARTIAL]: ['Partial outage', 'Degraded performance'] }
+const V3_IMPACT_BARS = { [V3_BAR_IMPACTED]: ['Impacted', 'Major outage'], [V3_BAR_PARTIAL]: ['Partial outage', 'Degraded performance'] }
+// #2108 — the page draws `Major outage` and `Impacted` in one colour, so a `Major outage` day is sent
+// under the class `rootlySegmentImpact` (worker/src/parsers/rootly.ts) reads as major, not the drawn one.
+const SENT_MAJOR_CLASS = 'bg-red-500'
 const MINUTES_PER_DAY = 1440
 
 /** "July 24, 2026 Impacted 1h 5m Related …" → the day, its status word and its downtime; null without a duration after the status. */
 export function parseV3DayTooltip(text) {
-  const m = /^([A-Z][a-z]+ \d{1,2}, \d{4}) (Impacted|Partial outage|Degraded performance) (?:(\d+)h)? ?(?:(\d+)m)?(?: Related .+)?$/.exec(String(text ?? ''))
+  const m = /^([A-Z][a-z]+ \d{1,2}, \d{4}) (Impacted|Major outage|Partial outage|Degraded performance) (?:(\d+)h)? ?(?:(\d+)m)?(?: Related .+)?$/.exec(String(text ?? ''))
   if (!m || (m[3] === undefined && m[4] === undefined)) return null
   return { date: m[1], status: m[2], minutes: Number(m[3] ?? 0) * 60 + Number(m[4] ?? 0) }
 }
@@ -297,7 +300,7 @@ export function readV3Chart(card) {
     if (!day || !V3_IMPACT_BARS[cls].includes(day.status)) return
     days.push({
       date: day.date,
-      segments: [{ cls, width: Math.min(100, (day.minutes / MINUTES_PER_DAY) * 100) }],
+      segments: [{ cls: day.status === 'Major outage' ? SENT_MAJOR_CLASS : cls, width: Math.min(100, (day.minutes / MINUTES_PER_DAY) * 100) }],
       label: bar.titles.join(' | '),
     })
   })
@@ -381,7 +384,12 @@ export function readIncidentPage(doc = document) {
     [...container.children].map((row) =>
       // The row's content column, read per element.
       [...(row.lastElementChild?.children ?? [])].map((cell) => cell.textContent)))
-  return { title: h2 ? h2.textContent.replace(/\s+/g, ' ').trim() : null, rows }
+  const impactedLabel = [...doc.querySelectorAll('main .text-eyebrow')].find((el) => el.textContent.trim() === 'Impacted:')
+  const impacted = impactedLabel
+    ? [...impactedLabel.parentElement.querySelectorAll('[data-role="label"]')]
+      .map((el) => el.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean)
+    : null
+  return { title: h2 ? h2.textContent.replace(/\s+/g, ' ').trim() : null, rows, impacted }
 }
 
 /** The four status words the page renders; anything else is not an update row. */
@@ -416,6 +424,21 @@ export function parseUpdateRows(rows) {
     updates.push({ status, at: stripAge(cell), body: texts.filter((c) => c !== status && c !== cell).join(' ').trim() })
   }
   return dropped > 0 ? { updates: [], dropped } : { updates, dropped }
+}
+
+/** One read incident page as a feed incident, or null (with a warning) when it cannot be published. */
+export function feedIncident(id, detail, url) {
+  const { updates, dropped } = parseUpdateRows(detail.rows)
+  if (detail.title === null) {
+    console.warn(`[scrape] incident page has no title element — selector moved?: ${url}`)
+    return null
+  }
+  if (updates.length === 0) {
+    console.warn(`[scrape] incident page had no readable updates (${dropped} rows dropped): ${url}`)
+    return null
+  }
+  if (!detail.impacted?.length) console.warn(`[scrape] incident page has no Impacted list: ${url}`)
+  return { id, title: detail.title, updates, ...(detail.impacted?.length ? { impacted: detail.impacted } : {}) }
 }
 
 /**
@@ -462,18 +485,9 @@ export async function readMistralFeed(page, { maxIncidents = DEFAULT_MAX_INCIDEN
         if (!r || !r.ok()) throw new Error(`HTTP ${r ? r.status() : 'none'}`)
         return await page.evaluate(readIncidentPage);
       })
-      const { updates, dropped } = parseUpdateRows(detail.rows)
-      if (detail.title === null) {
-        failed++
-        console.warn(`[scrape] incident page has no title element — selector moved?: ${url}`)
-        continue
-      }
-      if (updates.length === 0) {
-        failed++
-        console.warn(`[scrape] incident page had no readable updates (${dropped} rows dropped): ${url}`)
-        continue
-      }
-      incidents.push({ id, title: detail.title, updates })
+      const incident = feedIncident(id, detail, url)
+      if (!incident) { failed++; continue }
+      incidents.push(incident)
       await new Promise((r) => setTimeout(r, paceMs))
     } catch (err) {
       failed++
