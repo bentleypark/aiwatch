@@ -441,8 +441,8 @@ describe('#1390 Score — an anchored incident makes Recovery ABSTAIN, never sco
 })
 
 describe('#1480 zero-length resolved incidents', () => {
-  it('marks EXACT equality only — a real sub-minute outage keeps its duration', () => {
-    // The whole predicate is `start === end`. Widening it by any tolerance blanks every genuine
+  it('marks equality without a posted-resolved timeline — a real sub-minute outage keeps its duration', () => {
+    // Without the #2219 posted-resolved shape, the predicate is `start === end`. Widening it by any tolerance blanks every genuine
     // short outage on every service, dropping each from the Recovery sample, the no-TTL corpus and
     // the archive divisor — so the negative case is what pins the axis, not the positive one.
     const base = { status: 'resolved' as const, impact: 'minor' as const, title: 't', timeline: [] }
@@ -454,6 +454,52 @@ describe('#1480 zero-length resolved incidents', () => {
     expect(out[0]).toMatchObject({ startUnknown: true, duration: null })
     expect(out[1]).toEqual(short)
     expect(out[2]).toEqual(active)
+  })
+
+  it('#2219 marks a record posted already resolved — first update resolved, ends milliseconds apart', () => {
+    const base = { status: 'resolved' as const, impact: 'minor' as const, title: 't', duration: '1m' }
+    const resolvedAt = '2026-12-01T11:49:37.553Z'
+    const oneResolved = [{ at: resolvedAt, stage: 'resolved' as const, text: 'between 11:28 AM and 11:33 AM UTC' }]
+    // cerebras ylx4fjc1by5d: created_at 11:49:37.490, resolved_at 11:49:37.553, one `resolved` update.
+    const posted = { ...base, id: 'ylx4fjc1by5d', startedAt: '2026-12-01T11:49:37.490Z', resolvedAt, timeline: oneResolved }
+    // deepgram s5h5nk80k8s5: a real 13-second window, published with two updates.
+    const twoUpdates = { ...base, id: 's5h5nk80k8s5', startedAt: '2026-11-05T16:08:11.000Z', resolvedAt: '2026-11-05T16:08:24.000Z',
+      timeline: [{ at: '2026-11-05T16:08:11.000Z', stage: 'investigating' as const }, { at: '2026-11-05T16:08:24.000Z', stage: 'resolved' as const }] }
+    // The same sub-second span opened as `investigating`: the first update's stage, not the span, decides.
+    const subSecondTwoUpdates = { ...posted, id: 'two', timeline: [{ at: posted.startedAt, stage: 'investigating' as const }, ...oneResolved] }
+    // Posted resolved, then a later update appended: still the record that was posted resolved.
+    const laterUpdate = { ...posted, id: 'later', timeline: [...oneResolved, { at: '2026-12-01T13:00:00.000Z', stage: 'resolved' as const, text: 'postmortem' }] }
+    // One resolved update whose span is a second or more.
+    const oneUpdateOneSecond = { ...posted, id: 'sec', startedAt: '2026-12-01T11:49:36.553Z' }
+    // Fireworks' automated rows carry no timeline at all.
+    const noTimeline = { ...posted, id: 'none', timeline: [] }
+    const nonResolvedStage = { ...posted, id: 'mon', timeline: [{ ...oneResolved[0], stage: 'monitoring' as const }] }
+    const reversed = { ...posted, id: 'rev', startedAt: '2026-12-01T11:49:38.053Z' }
+
+    const out = markZeroLengthResolvedIncidentsUnknown([posted, laterUpdate, twoUpdates, subSecondTwoUpdates, oneUpdateOneSecond, noTimeline, nonResolvedStage, reversed] as never)
+    expect(out[0]).toMatchObject({ startUnknown: true, zeroLengthRecord: true, duration: null, startedAt: posted.startedAt, resolvedAt })
+    expect(out[1]).toMatchObject({ startUnknown: true, zeroLengthRecord: true, duration: null })
+    expect(out.slice(2)).toEqual([twoUpdates, subSecondTwoUpdates, oneUpdateOneSecond, noTimeline, nonResolvedStage, reversed])
+  })
+
+  it('#2219 reaches a Statuspage record posted already resolved before it scores as a 1-minute recovery', async () => {
+    const cerebras = SERVICES.find((s) => s.id === 'cerebras')!
+    const end = Date.now() - 24 * 60 * 60 * 1000
+    const summary = {
+      page: { id: 'p', name: 'Cerebras', updated_at: new Date(end).toISOString() },
+      status: { indicator: 'none', description: 'All Systems Operational' },
+      components: [{ id: cerebras.statusComponentId, name: 'Inference', status: 'operational' }],
+      incidents: [{
+        id: 'posted-resolved', name: 'Partial Service Disruption', status: 'resolved', impact: 'minor',
+        created_at: new Date(end - 63).toISOString(), updated_at: new Date(end).toISOString(), resolved_at: new Date(end).toISOString(),
+        incident_updates: [{ status: 'resolved', body: 'a partial service disruption occurred between 11:28 AM and 11:33 AM UTC', created_at: new Date(end).toISOString() }],
+        components: [],
+      }],
+    }
+
+    const svc = await fetchService(cerebras, { summary: summary as never, incidents: null } as never, undefined, {})
+    expect(svc.incidents[0]).toMatchObject({ id: 'posted-resolved', startUnknown: true, zeroLengthRecord: true, duration: null })
+    expect(calculateAIWatchScore(svc, 30, { kind: 'unsupported' }).breakdown.recovery).toBe(15)
   })
 
   it('carries zeroLengthRecord, which the #1390 anchored path must NOT', () => {
@@ -468,7 +514,7 @@ describe('#1480 zero-length resolved incidents', () => {
     // Through the REAL production order: the #1390 repair runs first and collapses `startedAt` onto
     // `resolvedAt`, so the anchored record now looks zero-length to the predicate. Only the
     // `inc.startUnknown` skip keeps it from acquiring #1480's flag — and therefore #1480's note,
-    // which would tell an inverted record that its source published one instant for both ends.
+    // which would tell an inverted record that its source published its two ends under a second apart.
     const repaired = correctIncidentIoImpossibleTimes([
       { ...base, id: 'a', startedAt: '2026-09-11T08:00:00.000Z', resolvedAt: '2026-09-11T07:00:00.000Z', duration: '1m' },
     ] as never, undefined)

@@ -66,8 +66,8 @@ export interface MonthlyIncidentEntry {
   // archives → treated as a normal incident, as before.
   startUnknown?: boolean
   // #1480 — persisted for the same reason, and it is NOT re-derivable here either: both populations of
-  // `startUnknown` store `startedAt === resolvedAt` (the #1390 anchor collapses them; a zero-length
-  // record had them equal already), so the stored row cannot tell which one it is. Only the
+  // `startUnknown` store `startedAt` and `resolvedAt` under a second apart (the #1390 anchor collapses
+  // them; a zero-length record had them so already), so the stored row cannot tell which one it is. Only the
   // reader-facing note reads it, and without it an archive-served row is told the #1390 story — that
   // the provider published a recovery before its start — which a zero-length record never did.
   zeroLengthRecord?: boolean

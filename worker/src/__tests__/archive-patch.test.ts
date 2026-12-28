@@ -451,6 +451,78 @@ describe('#1664 — planRowReplacement (2026-09 azureopenai)', () => {
   })
 })
 
+describe('#2219 — a row replacement that marks a zero-length record', () => {
+  const NOV = monthWindow('2026-11')
+  const spec = ROW_REPLACEMENTS['2026-11-claude-posted-resolved']
+  const storedTimeline = [{ at: '2026-11-10T21:47:48.885Z', stage: 'resolved' as const, text: 'Overloaded errors on Fable 5.2 and Mythos 5.2 for four minutes. Incident has been mitigated.' }]
+  const stored: MonthlyIncidentEntry = {
+    id: 'pgz8r13pk4sm', title: 'Elevated errors on Fable 52 and Mythos 52', startedAt: '2026-11-10T21:47:48.748Z', resolvedAt: '2026-11-10T21:47:48.885Z',
+    durationMin: 1, finalStatus: 'resolved', impact: null, timeline: storedTimeline,
+  }
+  const real: MonthlyIncidentEntry = {
+    id: 'real', title: 'Elevated errors', startedAt: '2026-11-08T08:00:00.000Z', resolvedAt: '2026-11-08T08:40:00.000Z',
+    durationMin: 40, finalStatus: 'resolved', impact: 'minor',
+  }
+  const archive = (rows: MonthlyIncidentEntry[]): PatchableArchive => {
+    const svc: Record<string, unknown> = { incidentList: rows, officialUptime: 99.8 }
+    return { services: { claude: { ...svc, ...figuresFrom('claude', svc, rows, NOV) } } }
+  }
+
+  it('flags the row, leaves both published times, and takes it out of the recovery figures', () => {
+    const { changes, refusals } = planRowReplacement(archive([real, stored]), NOV, spec)
+    expect(refusals).toEqual([])
+    expect(changes[0].keptList.find((e) => e.id === 'pgz8r13pk4sm')).toEqual({
+      ...stored, durationMin: 0, startUnknown: true, zeroLengthRecord: true,
+    })
+    expect(changes[0].before).toMatchObject({ incidents: 2, countedIncidents: 2, avgResolutionMin: 21 })
+    expect(changes[0].after).toMatchObject({ incidents: 2, countedIncidents: 1, avgResolutionMin: 40 })
+  })
+
+  it('the applied document reproduces under its own gate', () => {
+    const arch = archive([real, stored])
+    const out = applyArchivePatch(arch, planRowReplacement(arch, NOV, spec).changes).services!.claude
+    expect(figureDiff(storedFigures(out), figuresFrom('claude', out, out.incidentList as MonthlyIncidentEntry[], NOV))).toEqual([])
+  })
+
+  it('REFUSES a record the ingest rule would not mark', () => {
+    const opened = { ...stored, timeline: [{ at: stored.startedAt, stage: 'investigating' as const }, ...storedTimeline] }
+    const wide = { ...spec, add: [{ ...spec.add[0], startedAt: '2026-11-10T21:47:47.885Z' }] }
+    const reversed = { ...spec, add: [{ ...spec.add[0], startedAt: '2026-11-10T21:47:49.385Z', resolvedAt: '2026-11-10T21:47:48.885Z' }] }
+    expect(planRowReplacement(archive([real, opened]), NOV, spec).refusals.join(' | ')).toMatch(/not a zero-length record/)
+    expect(planRowReplacement(archive([real, stored]), NOV, wide).refusals.join(' | ')).toMatch(/not a zero-length record/)
+    expect(planRowReplacement(archive([real, stored]), NOV, reversed).refusals.join(' | ')).toMatch(/not a zero-length record/)
+  })
+
+  it('marks a stored row that has no timeline from the update the entry carries', () => {
+    const cb = ROW_REPLACEMENTS['2026-07-cerebras-posted-resolved']
+    const row: MonthlyIncidentEntry = {
+      id: '0b1z10b9b7wn', title: 'Partial Service Disruption', startedAt: '2026-07-29T14:14:25.906Z', resolvedAt: '2026-07-29T14:14:25.948Z',
+      durationMin: 1, finalStatus: 'resolved', impact: 'minor',
+    }
+    const { window, archive: arch } = specArchiveWith(cb, [row])
+    const { changes, refusals } = planRowReplacement(arch, window, cb)
+    expect(refusals).toEqual([])
+    expect(changes[0].keptList).toEqual([{ ...row, durationMin: 0, startUnknown: true, zeroLengthRecord: true, timeline: cb.add[0].timeline }])
+    expect(changes[0].after).toMatchObject({ incidents: 1, countedIncidents: 0, avgResolutionMin: null })
+    const bare = { ...cb, add: [{ ...cb.add[0], timeline: undefined }] }
+    expect(planRowReplacement(arch, window, bare).refusals.join(' | ')).toMatch(/not a zero-length record/)
+  })
+
+  it('accepts equal endpoints, which an ordinary replacement refuses', () => {
+    const SEPT = monthWindow('2026-09')
+    const ws = ROW_REPLACEMENTS['2026-09-windsurf-zero-length']
+    const row: MonthlyIncidentEntry = { ...ws.add[0], durationMin: 1, finalStatus: 'resolved', impact: null }
+    delete (row as { zeroLengthRecord?: true }).zeroLengthRecord
+    const svc: Record<string, unknown> = { incidentList: [row], officialUptime: null }
+    const arch: PatchableArchive = { services: { windsurf: { ...svc, ...figuresFrom('windsurf', svc, [row], SEPT) } } }
+    const { changes, refusals } = planRowReplacement(arch, SEPT, ws)
+    expect(refusals).toEqual([])
+    expect(changes[0].keptList[0]).toMatchObject({ durationMin: 0, startUnknown: true, zeroLengthRecord: true })
+    const plain = { ...ws, add: [{ ...ws.add[0], zeroLengthRecord: undefined }] }
+    expect(planRowReplacement(arch, SEPT, plain).refusals.join(' | ')).toMatch(/end after it starts/)
+  })
+})
+
 describe('#1735 — planSuppressionPatch', () => {
   const SEPT = monthWindow('2026-09')
   const row = (id: string, title: string, day: string, durationMin: number): MonthlyIncidentEntry => ({
@@ -488,6 +560,17 @@ describe('#1735 — planSuppressionPatch', () => {
     const after = applyArchivePatch(structuredClone(before), planSuppressionPatch(before, SEPT, supp).changes)
     expect(after.services!.kimiapp).toEqual(before.services!.kimiapp)
     expect(after.services!.kimi).toMatchObject({ officialUptime: 99.91, score: 69, grade: 'fair' })
+  })
+
+  it('plans no month score for an archive that was built without one', () => {
+    const arch = archive()
+    for (const k of Object.keys(arch.services!.kimi)) if (k.startsWith('monthly')) delete arch.services!.kimi[k]
+    const { changes, refusals } = planSuppressionPatch(arch, SEPT, supp)
+    expect(refusals).toEqual([])
+    expect(changes[0].after).toMatchObject({ totalDowntimeMin: 23, monthlyScore: null, monthlyGrade: null, monthlyScoreConfidence: null })
+    const out = applyArchivePatch(arch, changes).services!.kimi
+    expect(storedFigures(out)).toMatchObject({ totalDowntimeMin: 23, monthlyScore: null })
+    expect(Object.keys(out).filter((k) => k.startsWith('monthly'))).toEqual([])
   })
 
   it('an incident-scoped suppression drops that id wherever it is stored', () => {
@@ -1105,6 +1188,9 @@ describe('#2217 — single-update rows given the window their one update states'
   })
   const cases: Array<[string, MonthlyIncidentEntry, string, string, number]> = [
     ['2026-09-assemblyai-stated-window', stored('qmqsf2bvtv42', 'Elevated turnaround times for async transcription', '2026-09-13T23:30:00.000Z', '2026-09-13T23:30:00.000Z', 0, null, true), '2026-09-13T23:30:00.000Z', '2026-09-13T23:37:00.000Z', 7],
+    ['2026-05-copilot-stated-window', stored('ykb44v068g8v', 'Incident with Copilot', '2026-05-19T05:30:00.000Z', '2026-05-19T05:30:00.000Z', 1, null, false), '2026-05-19T05:30:00.000Z', '2026-05-19T14:50:00.000Z', 560],
+    ['2026-07-assemblyai-stated-window', stored('sskcwdjjnt9v', 'Degraded streaming session creation for Universal Streaming English in us-west', '2026-07-07T15:00:00.000Z', '2026-07-07T15:00:00.000Z', 1, null, false), '2026-07-07T15:00:00.000Z', '2026-07-07T15:10:00.000Z', 10],
+    ['2026-08-cerebras-stated-window', stored('sv05qtgc6m9w', 'Resolved', '2026-08-27T12:05:37.817Z', '2026-08-27T12:05:37.876Z', 1, 'minor', false), '2026-08-27T11:00:00.000Z', '2026-08-27T11:15:00.000Z', 15],
     ['2026-11-assemblyai-stated-window', stored('12vrf6ym227h', 'Increase in errors on new connects for Real-time STT sessions in the US region', '2026-11-20T15:30:00.000Z', '2026-11-20T15:30:00.000Z', 0, 'minor', true), '2026-11-20T15:35:00.000Z', '2026-11-20T16:15:00.000Z', 40],
     ['2026-11-claude-stated-window', stored('yl30wkjblcm6', 'Elevated errors for multiple models', '2026-11-25T05:32:26.193Z', '2026-11-25T05:32:26.264Z', 1, null, false), '2026-11-25T04:52:00.000Z', '2026-11-25T05:16:00.000Z', 24],
     ['2026-11-cerebras-stated-window', stored('09117tynqxw2', 'Partial Service Disruption', '2026-11-17T08:00:20.746Z', '2026-11-17T08:00:20.802Z', 1, null, false), '2026-11-17T07:23:00.000Z', '2026-11-17T07:25:00.000Z', 2],
@@ -1121,6 +1207,34 @@ describe('#2217 — single-update rows given the window their one update states'
     expect(kept).not.toHaveProperty('startUnknown')
     expect(kept).not.toHaveProperty('zeroLengthRecord')
     expect(changes[0].after).toMatchObject({ incidents: 1, totalDowntimeMin: durationMin })
+  })
+
+  it('writes no month score into an archive that was built without one', () => {
+    const spec = ROW_REPLACEMENTS['2026-05-copilot-stated-window']
+    const row = stored('ykb44v068g8v', 'Incident with Copilot', '2026-05-19T05:30:00.000Z', '2026-05-19T05:30:00.000Z', 1, null, false)
+    const svc = { score: 92, grade: 'excellent', officialUptime: 99.92, incidents: 1, totalDowntimeMin: 1, longestIncidentMin: 1, avgResolutionMin: 1, incidentList: [row] }
+    const archive: PatchableArchive = { services: { copilot: svc } }
+    const { changes, refusals } = planRowReplacement(archive, monthWindow('2026-05'), spec, new Set(['copilot']))
+    expect(refusals).toEqual([])
+    expect(changes[0].acceptedDrift).toEqual(['countedIncidents null→1'])
+    expect(changes[0].after).toMatchObject({ totalDowntimeMin: 560, monthlyScore: null, monthlyGrade: null, monthlyScoreConfidence: null })
+    const out = applyArchivePatch(archive, changes).services!.copilot
+    expect(out).toMatchObject({ score: 92, grade: 'excellent', totalDowntimeMin: 560, longestIncidentMin: 560 })
+    expect(Object.keys(out).filter((k) => k.startsWith('monthly'))).toEqual([])
+  })
+
+  it('2026-08 gives both Deepgram rows their stated windows in one correction', () => {
+    const spec = ROW_REPLACEMENTS['2026-08-deepgram-stated-windows']
+    const api = stored('kp3y1k6jbzcy', '[Deepgram API] Elevated Streaming STT Error Rates', '2026-08-24T23:00:00.000Z', '2026-08-24T23:00:00.000Z', 1, null, false)
+    const eu = stored('ylpqs8187js3', '[Deepgram EU API] Flux-Multi STT Outage', '2026-08-25T07:00:00.000Z', '2026-08-25T07:00:00.000Z', 1, null, false)
+    const { window, archive } = specArchiveWith(spec, [api, eu])
+    const { changes, refusals } = planRowReplacement(archive, window, spec)
+    expect(refusals).toEqual([])
+    expect(new Map(changes[0].keptList.map((e) => [e.id, e]))).toEqual(new Map([
+      [api.id, { ...api, startedAt: '2026-08-24T23:18:00.000Z', resolvedAt: '2026-08-24T23:45:00.000Z', durationMin: 27 }],
+      [eu.id, { ...eu, startedAt: '2026-08-25T07:13:00.000Z', resolvedAt: '2026-08-25T09:00:00.000Z', durationMin: 107 }],
+    ]))
+    expect(changes[0].after).toMatchObject({ incidents: 2, totalDowntimeMin: 134, longestIncidentMin: 107 })
   })
 
   it('2026-10 drops the ElevenLabs "Test" incident and nothing else', () => {

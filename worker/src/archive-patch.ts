@@ -28,7 +28,7 @@ export { normalizeSuppressionsCounted, SUPPRESSIONS_KEY } from './suppression'
 import type { Incident, ProbeSummary, TimelineEntry } from './types'
 import { parseIncidentIoDetailUpdates } from './parsers/incident-io'
 import type { AIWatchScore } from './score'
-import { formatDuration } from './utils'
+import { formatDuration, isZeroLengthResolvedInterval } from './utils'
 
 /** STATUS_CACHE (worker/wrangler.toml). Pinned against the toml by the test beside this file. */
 export const NAMESPACE_ID = 'e49508d80bb144e9a7ff872f2be771a4'
@@ -156,6 +156,13 @@ export function figuresFrom(
   }
 }
 
+const hasMonthScore = (svc: Record<string, unknown>): boolean => 'monthlyScore' in svc
+
+const plannedFigures: typeof figuresFrom = (id, svc, list, window) => {
+  const f = figuresFrom(id, svc, list, window)
+  return hasMonthScore(svc) ? f : { ...f, monthlyScore: null, monthlyGrade: null, monthlyScoreConfidence: null }
+}
+
 /** What the archive currently stores, in the same shape `figuresFrom` returns. */
 export function storedFigures(svc: Record<string, unknown>): ArchiveServiceFigures {
   const num = (v: unknown) => (typeof v === 'number' ? v : null)
@@ -207,7 +214,7 @@ export function planArchivePatch(
     if (dupes.length === 0) continue
 
     const stored = storedFigures(svc)
-    const reproduced = figuresFrom(id, svc, entries, window)
+    const reproduced = plannedFigures(id, svc, entries, window)
     const drift = figureDiff(stored, reproduced)
     if (drift.length > 0) {
       refusals.push(`${id}: stored figures do not reproduce from the stored list — ${drift.join(', ')}`)
@@ -220,7 +227,7 @@ export function planArchivePatch(
       id,
       removed: [...drop],
       before: stored,
-      after: figuresFrom(id, svc, kept, window),
+      after: plannedFigures(id, svc, kept, window),
       keptList: kept,
     })
   }
@@ -238,10 +245,12 @@ export function applyArchivePatch(archive: PatchableArchive, changes: ArchivePat
     svc.longestIncidentMin = c.after.longestIncidentMin
     svc.avgResolutionMin = c.after.avgResolutionMin
     svc.countedIncidents = c.after.countedIncidents
-    svc.monthlyScore = c.after.monthlyScore
-    svc.monthlyGrade = c.after.monthlyGrade
-    svc.monthlyScoreConfidence = c.after.monthlyScoreConfidence
-    svc.monthlyScoreBreakdown = c.after.monthlyScoreBreakdown
+    if (hasMonthScore(svc)) {
+      svc.monthlyScore = c.after.monthlyScore
+      svc.monthlyGrade = c.after.monthlyGrade
+      svc.monthlyScoreConfidence = c.after.monthlyScoreConfidence
+      svc.monthlyScoreBreakdown = c.after.monthlyScoreBreakdown
+    }
   }
   const followThrough = archiveFollowThrough(archive)
   if (followThrough) archive.degradation!.followThrough = followThrough
@@ -256,6 +265,8 @@ export interface ProviderEvent {
   resolvedAt: string
   impact: MonthlyIncidentEntry['impact']
   timeline?: CompactTimelineEntry[]
+  /** #2219 — the provider's record carries no duration; refused unless `isZeroLengthResolvedInterval` agrees. */
+  zeroLengthRecord?: true
 }
 
 /** #1664 — one service's archived rows replaced with the provider's own record of the same event. */
@@ -351,6 +362,122 @@ export const ROW_REPLACEMENTS: Record<string, RowReplacement> = {
       startedAt: '2026-11-17T07:23:00.000Z',
       resolvedAt: '2026-11-17T07:25:00.000Z',
       impact: null,
+    }],
+  },
+  '2026-05-copilot-stated-window': {
+    period: '2026-05',
+    service: 'copilot',
+    source: 'https://www.githubstatus.com/api/v2/incidents/ykb44v068g8v.json read 2026-12-28, its one update: "On May 19, 2026, between 05:30 UTC and 14:50 UTC" (#2219)',
+    remove: ['ykb44v068g8v'],
+    add: [{
+      id: 'ykb44v068g8v',
+      title: 'Incident with Copilot',
+      startedAt: '2026-05-19T05:30:00.000Z',
+      resolvedAt: '2026-05-19T14:50:00.000Z',
+      impact: null,
+    }],
+  },
+  '2026-07-assemblyai-stated-window': {
+    period: '2026-07',
+    service: 'assemblyai',
+    source: 'https://status.assemblyai.com/api/v2/incidents/sskcwdjjnt9v.json read 2026-12-28, its one update: "on July 7 between 15:00 and 15:10 UTC" (#2219)',
+    remove: ['sskcwdjjnt9v'],
+    add: [{
+      id: 'sskcwdjjnt9v',
+      title: 'Degraded streaming session creation for Universal Streaming English in us-west',
+      startedAt: '2026-07-07T15:00:00.000Z',
+      resolvedAt: '2026-07-07T15:10:00.000Z',
+      impact: null,
+    }],
+  },
+  '2026-08-deepgram-stated-windows': {
+    period: '2026-08',
+    service: 'deepgram',
+    source: 'https://status.deepgram.com/api/v2/incidents/{id}.json read 2026-12-28, one update each: kp3y1k6jbzcy, dated 2026-08-24T23:00Z, "Between 23:18 and 23:45 UTC"; ylpqs8187js3, dated 2026-08-25T07:00Z, "Between 07:13 and 09:00 UTC", then "A low rate of residual failures continued until 11:30 UTC", which is not counted (#2219)',
+    remove: ['kp3y1k6jbzcy', 'ylpqs8187js3'],
+    add: [{
+      id: 'kp3y1k6jbzcy',
+      title: '[Deepgram API] Elevated Streaming STT Error Rates',
+      startedAt: '2026-08-24T23:18:00.000Z',
+      resolvedAt: '2026-08-24T23:45:00.000Z',
+      impact: null,
+    }, {
+      id: 'ylpqs8187js3',
+      title: '[Deepgram EU API] Flux-Multi STT Outage',
+      startedAt: '2026-08-25T07:13:00.000Z',
+      resolvedAt: '2026-08-25T09:00:00.000Z',
+      impact: null,
+    }],
+  },
+  '2026-08-cerebras-stated-window': {
+    period: '2026-08',
+    service: 'cerebras',
+    source: 'https://status.cerebras.ai/api/v2/incidents/sv05qtgc6m9w.json read 2026-12-28, its one update, posted 2026-08-27T12:05Z: "Between 11:00 and 11:15 UTC" (#2219)',
+    remove: ['sv05qtgc6m9w'],
+    add: [{
+      id: 'sv05qtgc6m9w',
+      title: 'Resolved',
+      startedAt: '2026-08-27T11:00:00.000Z',
+      resolvedAt: '2026-08-27T11:15:00.000Z',
+      impact: 'minor',
+    }],
+  },
+  '2026-07-cerebras-posted-resolved': {
+    period: '2026-07',
+    service: 'cerebras',
+    source: 'https://status.cerebras.ai/api/v2/incidents/0b1z10b9b7wn.json read 2026-12-28: created_at 14:14:25.906Z, resolved_at 14:14:25.948Z, one update, status resolved: "between 18:20 UTC to 18:45 UTC", later than the post itself (#2219)',
+    remove: ['0b1z10b9b7wn'],
+    add: [{
+      id: '0b1z10b9b7wn',
+      title: 'Partial Service Disruption',
+      startedAt: '2026-07-29T14:14:25.906Z',
+      resolvedAt: '2026-07-29T14:14:25.948Z',
+      impact: 'minor',
+      timeline: [{ at: '2026-07-29T14:14:25.948Z', stage: 'resolved', text: 'GPT-OSS-120B was having partial service disruption between 18:20 UTC to 18:45 UTC. This is resolved now.' }],
+      zeroLengthRecord: true,
+    }],
+  },
+  '2026-09-windsurf-zero-length': {
+    period: '2026-09',
+    service: 'windsurf',
+    source: 'https://status.windsurf.com/incidents/550t8qt2ms4h.json read 2026-12-23: created_at and resolved_at both 2026-09-11T08:00:00.000Z, one update (#2219)',
+    remove: ['550t8qt2ms4h'],
+    add: [{
+      id: '550t8qt2ms4h',
+      title: 'GPT 5.6 Sol Partial Degradation',
+      startedAt: '2026-09-11T08:00:00.000Z',
+      resolvedAt: '2026-09-11T08:00:00.000Z',
+      impact: null,
+      zeroLengthRecord: true,
+    }],
+  },
+  '2026-10-claude-posted-resolved': {
+    period: '2026-10',
+    service: 'claude',
+    source: 'https://status.claude.com/incidents/vmys9qn874h4.json read 2026-12-23: created_at 21:23:29.603Z, resolved_at 21:23:29.656Z, one update, status resolved, states no window (#2219)',
+    remove: ['vmys9qn874h4'],
+    add: [{
+      id: 'vmys9qn874h4',
+      title: 'Issue with spend limits',
+      startedAt: '2026-10-07T21:23:29.603Z',
+      resolvedAt: '2026-10-07T21:23:29.656Z',
+      impact: null,
+      timeline: [{ at: '2026-10-07T21:23:29.656Z', stage: 'resolved', text: 'We have identified an issue which resulted in some organizations to be incorrectly paused for having reached their spend limit, resulting in refused requests on the Claude API, Claude.ai, Claude Code, Claude Security, and Claude Cowork. This is now resolved.' }],
+      zeroLengthRecord: true,
+    }],
+  },
+  '2026-11-claude-posted-resolved': {
+    period: '2026-11',
+    service: 'claude',
+    source: 'https://status.claude.com/incidents/pgz8r13pk4sm.json read 2026-12-23: created_at 21:47:48.748Z, resolved_at 21:47:48.885Z, one update, status resolved: "for four minutes", no clock time (#2219)',
+    remove: ['pgz8r13pk4sm'],
+    add: [{
+      id: 'pgz8r13pk4sm',
+      title: 'Elevated errors on Fable 52 and Mythos 52',
+      startedAt: '2026-11-10T21:47:48.748Z',
+      resolvedAt: '2026-11-10T21:47:48.885Z',
+      impact: null,
+      zeroLengthRecord: true,
     }],
   },
   '2026-09-azureopenai': {
@@ -671,7 +798,7 @@ export function planRowReplacement(
   for (const e of spec.add) {
     if (!isCanonicalUtc(e.startedAt) || !isCanonicalUtc(e.resolvedAt)) return refuse(`${e.id} timestamps are not canonical UTC`)
     const start = Date.parse(e.startedAt)
-    if (Date.parse(e.resolvedAt) <= start) return refuse(`${e.id} does not end after it starts`)
+    if (!e.zeroLengthRecord && Date.parse(e.resolvedAt) <= start) return refuse(`${e.id} does not end after it starts`)
     if (start < lo || start >= hi) return refuse(`${e.id} starts outside ${window.startISO.slice(0, 7)}`)
   }
 
@@ -684,7 +811,7 @@ export function planRowReplacement(
   const missing = spec.remove.filter((id) => !present.has(id))
   if (missing.length) return refuse(`rows to remove are not in the archive — ${missing.join(', ')}`)
 
-  const drift = figureDiff(storedFigures(svc), figuresFrom(spec.service, svc, entries, window))
+  const drift = figureDiff(storedFigures(svc), plannedFigures(spec.service, svc, entries, window))
   const accepted = acceptDrift.has(spec.service)
   if (drift.length && !accepted) return refuse(`stored figures do not reproduce from the stored list — ${drift.join(', ')}`)
   if (!drift.length && accepted) return refuse('named to accept drift, but its stored figures reproduce')
@@ -694,11 +821,13 @@ export function planRowReplacement(
   for (const e of spec.add) {
     if (next.some((k) => k.id === e.id)) return refuse(`added id collides with another row — ${e.id}`)
     const timeline = mergeCompactTimelines(entries.find((k) => k.id === e.id)?.timeline, e.timeline ?? [])
+    if (e.zeroLengthRecord && !isZeroLengthResolvedInterval({ ...e, timeline })) return refuse(`${e.id} is not a zero-length record`)
     next.push({
       ...e,
-      durationMin: parseDurationMin(formatDuration(new Date(e.startedAt), new Date(e.resolvedAt))),
+      durationMin: e.zeroLengthRecord ? 0 : parseDurationMin(formatDuration(new Date(e.startedAt), new Date(e.resolvedAt))),
       finalStatus: 'resolved',
       ...(timeline.length ? { timeline } : {}),
+      ...(e.zeroLengthRecord ? { startUnknown: true } : {}),
     })
   }
   return {
@@ -706,7 +835,7 @@ export function planRowReplacement(
       id: spec.service,
       removed: [...drop],
       before: storedFigures(svc),
-      after: figuresFrom(spec.service, svc, next, window),
+      after: plannedFigures(spec.service, svc, next, window),
       keptList: next,
       ...(drift.length ? { acceptedDrift: drift } : {}),
     }],
@@ -735,13 +864,13 @@ export function planSuppressionPatch(
     if (drop.size === 0) continue
 
     const stored = storedFigures(svc)
-    const drift = figureDiff(stored, figuresFrom(id, svc, entries, window))
+    const drift = figureDiff(stored, plannedFigures(id, svc, entries, window))
     if (drift.length > 0 && !acceptDrift.has(id)) {
       refusals.push(`${id}: stored figures do not reproduce from the stored list — ${drift.join(', ')}`)
       continue
     }
     const kept = entries.filter((e) => !drop.has(e.id))
-    const change: ArchivePatchChange = { id, removed: [...drop], before: stored, after: figuresFrom(id, svc, kept, window), keptList: kept }
+    const change: ArchivePatchChange = { id, removed: [...drop], before: stored, after: plannedFigures(id, svc, kept, window), keptList: kept }
     if (drift.length > 0) {
       change.acceptedDrift = drift
       usedAccept.add(id)
@@ -782,7 +911,7 @@ export function planRecompute(
       continue
     }
     const before = storedFigures(svc)
-    const after = { ...figuresFrom(id, svc, entries, window), monthlyScoreBreakdown: svc.monthlyScoreBreakdown as PatchedFigures['monthlyScoreBreakdown'] }
+    const after = { ...plannedFigures(id, svc, entries, window), monthlyScoreBreakdown: svc.monthlyScoreBreakdown as PatchedFigures['monthlyScoreBreakdown'] }
     const moved = (Object.keys(before) as (keyof ArchiveServiceFigures)[]).filter((k) => before[k] !== after[k])
     if (moved.length === 0) {
       refusals.push(`${id}: stored figures already reproduce — nothing to recompute`)
