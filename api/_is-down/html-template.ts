@@ -683,7 +683,7 @@ export function renderPage(
 <meta name="description" content="${esc(desc)}">
 <link rel="canonical" href="${esc(canonical)}">
 <link rel="icon" type="image/png" href="/favicon.png">
-<link rel="alternate" type="application/rss+xml" title="${esc(seo.displayName)} incidents — AIWatch" href="https://ai-watch.dev/feed/${esc(slug)}">
+<link rel="alternate" type="application/rss+xml" title="${esc(seo.displayName)} incidents — AIWatch" href="https://api.ai-watch.dev/feed/${esc(slug)}">
 
 <!-- Open Graph -->
 <meta property="og:type" content="website">
@@ -1590,8 +1590,8 @@ export function renderCTA(seo: ServiceSEO, status: string, slug: string, svcId: 
   return `<div class="cta">
 <p class="cta-title">${esc(message)}</p>
 <div class="cta-buttons">
-<button type="button" class="btn btn-brand btn-slack" data-slack="/feed subscribe https://ai-watch.dev/feed/${esc(slug)}" data-svc="${esc(svcId)}" data-action="copy-slack" ${slackCtaAttr('copy')}>${slackLogoSvg()}<span class="btn-label">Copy Slack /feed command</span></button>
-<button type="button" class="btn btn-brand" data-rss="https://ai-watch.dev/feed/${esc(slug)}" data-svc="${esc(svcId)}" data-action="copy-rss">${RSS_ICON_SVG}<span class="btn-label">Copy RSS feed</span></button>
+<button type="button" class="btn btn-brand btn-slack" data-slack="/feed subscribe https://api.ai-watch.dev/feed/${esc(slug)}" data-svc="${esc(svcId)}" data-action="copy-slack" ${slackCtaAttr('copy')}>${slackLogoSvg()}<span class="btn-label">Copy Slack /feed command</span></button>
+<button type="button" class="btn btn-brand" data-rss="https://api.ai-watch.dev/feed/${esc(slug)}" data-svc="${esc(svcId)}" data-action="copy-rss">${RSS_ICON_SVG}<span class="btn-label">Copy RSS feed</span></button>
 </div>
 <p class="cta-alt">Or install the AIWatch app in a Slack channel: <a href="${esc(slackInstallUrl([svcId]))}" data-ga="click_add_to_slack" data-ga-loc="is_down_page" data-ga-svc="${esc(svcId)}" ${slackCtaAttr('install')}>Add to Slack</a></p>
 <p class="cta-alt"><a href="https://ai-watch.dev/#settings?focus=alerts" data-ga="click_cta_alerts" data-ga-loc="is_down_page" data-ga-source="status_banner_secondary">Prefer Discord push alerts? Set up here &rarr;</a></p>

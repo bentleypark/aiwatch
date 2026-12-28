@@ -552,7 +552,7 @@ ${clarityInitScript(nonce)}
       <a href="https://ai-watch.dev" data-i18n="footer.dashboard" data-ga="click_dashboard" data-ga-loc="methodology_footer">Live dashboard</a>
       <a href="/reports/" data-i18n="footer.reports">Monthly reports</a>
       <a href="https://github.com/bentleypark/aiwatch" data-i18n="footer.github" data-ga="click_github" data-ga-loc="methodology_footer">GitHub (open source)</a>
-      <a href="https://ai-watch.dev/feed.xml" data-i18n="footer.rss">RSS</a>
+      <a href="https://api.ai-watch.dev/feed.xml" data-i18n="footer.rss">RSS</a>
     </div>
   </div>
 </footer>

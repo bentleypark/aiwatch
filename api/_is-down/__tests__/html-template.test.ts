@@ -1384,14 +1384,14 @@ describe('RSS feed surfacing on /is-*-down (#430)', () => {
   it('emits a per-service RSS autodiscovery <link> in <head>', () => {
     const html = renderPage('claude', mkService(), mkSeo({ displayName: 'Claude' }), [])
     expect(html).toContain(
-      '<link rel="alternate" type="application/rss+xml" title="Claude incidents — AIWatch" href="https://ai-watch.dev/feed/claude">',
+      '<link rel="alternate" type="application/rss+xml" title="Claude incidents — AIWatch" href="https://api.ai-watch.dev/feed/claude">',
     )
   })
 
   it('uses the page slug, not the service ID, for the feed URL', () => {
     const html = renderPage('claude-code', mkService({ id: 'claudecode' }), mkSeo({ displayName: 'Claude Code' }), [])
-    expect(html).toContain('href="https://ai-watch.dev/feed/claude-code"')
-    expect(html).toContain('data-rss="https://ai-watch.dev/feed/claude-code"')
+    expect(html).toContain('href="https://api.ai-watch.dev/feed/claude-code"')
+    expect(html).toContain('data-rss="https://api.ai-watch.dev/feed/claude-code"')
     expect(html).not.toContain('feed/claudecode')
   })
 
@@ -1404,10 +1404,10 @@ describe('RSS feed surfacing on /is-*-down (#430)', () => {
     for (const slug of Object.keys(SLUG_TO_SERVICE)) {
       const html = renderPage(slug, mkService(), seo, [])
       expect(html, `autodiscovery <link> for ${slug}`).toContain(
-        `type="application/rss+xml" title="${seo.displayName} incidents — AIWatch" href="https://ai-watch.dev/feed/${slug}">`,
+        `type="application/rss+xml" title="${seo.displayName} incidents — AIWatch" href="https://api.ai-watch.dev/feed/${slug}">`,
       )
       expect(html, `RSS copy button for ${slug}`).toContain(
-        `data-rss="https://ai-watch.dev/feed/${slug}"`,
+        `data-rss="https://api.ai-watch.dev/feed/${slug}"`,
       )
     }
   })
@@ -1415,7 +1415,7 @@ describe('RSS feed surfacing on /is-*-down (#430)', () => {
   it('renders the /feed copy command as the PRIMARY button, scoped to this service (#696 → #2129)', () => {
     const html = renderPage('claude', mkService(), mkSeo(), [])
     expect(html).toContain(
-      `<button type="button" class="btn btn-brand btn-slack" data-slack="/feed subscribe https://ai-watch.dev/feed/claude" data-svc="claude" data-action="copy-slack" data-slack-cta="copy">${slackLogoSvg()}<span class="btn-label">Copy Slack /feed command</span></button>`,
+      `<button type="button" class="btn btn-brand btn-slack" data-slack="/feed subscribe https://api.ai-watch.dev/feed/claude" data-svc="claude" data-action="copy-slack" data-slack-cta="copy">${slackLogoSvg()}<span class="btn-label">Copy Slack /feed command</span></button>`,
     )
     // First in the button row, ahead of RSS — the order is the point of #2129.
     expect(html.indexOf('data-action="copy-slack"')).toBeLessThan(html.indexOf('data-action="copy-rss"'))
@@ -1468,7 +1468,7 @@ describe('RSS feed surfacing on /is-*-down (#430)', () => {
   it('renders the secondary RSS button labelled with what it does, and no helper line (#696 → #1581)', () => {
     const html = renderPage('claude', mkService(), mkSeo(), [])
     expect(html).toContain(
-      `<button type="button" class="btn btn-brand" data-rss="https://ai-watch.dev/feed/claude" data-svc="claude" data-action="copy-rss">${RSS_ICON_SVG}<span class="btn-label">Copy RSS feed</span></button>`,
+      `<button type="button" class="btn btn-brand" data-rss="https://api.ai-watch.dev/feed/claude" data-svc="claude" data-action="copy-rss">${RSS_ICON_SVG}<span class="btn-label">Copy RSS feed</span></button>`,
     )
     expect(html).toContain('function copyRss(b)')
     expect(html).toContain('navigator.clipboard.writeText(u)')

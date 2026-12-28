@@ -34,6 +34,8 @@ All served by the Cloudflare Worker (`aiwatch-worker`, domain `aiwatch-worker.p2
 
 ## Incident RSS feed (#54, #467)
 
+Handed out as `https://api.ai-watch.dev/feed…`; the `ai-watch.dev/feed…` rewrites in `vercel.json` stay for existing subscribers.
+
 | Endpoint | Notes |
 |---|---|
 | `GET /feed.xml` | All-services incident RSS 2.0; served as `text/xml` with an `<?xml-stylesheet href="/feed.xsl"?>` PI so browsers render a friendly page (#467). A multi-surface incident (one incidentId across several services) is collapsed to ONE item via `dedupeSharedIncidents` (#520) |

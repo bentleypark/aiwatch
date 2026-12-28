@@ -2223,8 +2223,8 @@ describe('is-down-group.ts — the alert block matches the per-service page, per
     expect(html).toContain('<option value="claude" data-slug="claude-api">Claude API</option>')
     expect(html).toContain('<option value="claudeai" data-slug="claude-ai">claude.ai</option>')
     expect(html).toContain('<option value="claudecode" data-slug="claude-code">Claude Code</option>')
-    expect(html).toContain('data-slack="/feed subscribe https://ai-watch.dev/feed/claude-api" data-svc="claude"')
-    expect(html).toContain('data-rss="https://ai-watch.dev/feed/claude-api" data-svc="claude"')
+    expect(html).toContain('data-slack="/feed subscribe https://api.ai-watch.dev/feed/claude-api" data-svc="claude"')
+    expect(html).toContain('data-rss="https://api.ai-watch.dev/feed/claude-api" data-svc="claude"')
     expect(html).toContain('Get notified the next time Anthropic (Claude) goes down.')
   })
 
@@ -2241,7 +2241,7 @@ describe('is-down-group.ts — the alert block matches the per-service page, per
     picker.value = 'claudecode'
     picker.dispatchEvent(new Event('change'))
     slack.click()
-    expect(writeText).toHaveBeenCalledWith('/feed subscribe https://ai-watch.dev/feed/claude-code')
+    expect(writeText).toHaveBeenCalledWith('/feed subscribe https://api.ai-watch.dev/feed/claude-code')
     await vi.waitFor(() => expect(gtag).toHaveBeenCalledWith('event', 'copy_slack_feed', { location: 'is_down_group_page', service_id: 'claudecode' }))
   })
 
@@ -2257,7 +2257,7 @@ describe('is-down-group.ts — the alert block matches the per-service page, per
     ;(document.getElementById('alert-service') as HTMLSelectElement).value = 'claudecode'
     new Function(script)()
     ;(document.getElementById('alert-slack') as HTMLButtonElement).click()
-    expect(writeText).toHaveBeenCalledWith('/feed subscribe https://ai-watch.dev/feed/claude-code')
+    expect(writeText).toHaveBeenCalledWith('/feed subscribe https://api.ai-watch.dev/feed/claude-code')
   })
 
   it('points Add to Slack at the selected member (#1581)', async () => {
@@ -2340,7 +2340,7 @@ describe('is-down-group.ts — the alert block matches the per-service page, per
     picker.value = 'claudeai'
     picker.dispatchEvent(new Event('change'))
     rss.click()
-    expect(writeText).toHaveBeenCalledWith('https://ai-watch.dev/feed/claude-ai')
+    expect(writeText).toHaveBeenCalledWith('https://api.ai-watch.dev/feed/claude-ai')
     await vi.waitFor(() => expect(gtag).toHaveBeenCalledWith('event', 'copy_rss', { location: 'is_down_group_page', service_id: 'claudeai' }))
     expect(rss.querySelector('.btn-label')!.textContent).toBe('Copied! Paste into your RSS reader')
     expect(rss.querySelector('svg'), 'the copied state keeps the RSS icon').not.toBeNull()

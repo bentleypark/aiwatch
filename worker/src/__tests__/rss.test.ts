@@ -45,7 +45,7 @@ describe('buildRssFeed — all scope', () => {
     expect(xml).toContain('<rss version="2.0"')
     expect(xml).toContain('<channel>')
     expect(xml).toContain('<title>AIWatch — AI Service Incidents</title>')
-    expect(xml).toContain('<atom:link href="https://ai-watch.dev/feed.xml" rel="self"')
+    expect(xml).toContain('<atom:link href="https://api.ai-watch.dev/feed.xml" rel="self"')
     // #860 — an empty feed OMITS <lastBuildDate> so its body is byte-stable across
     // polls (stable ETag → the no-incident steady state actually 304s).
     expect(xml).not.toContain('<lastBuildDate>')
@@ -110,14 +110,14 @@ describe('buildRssFeed — service scope', () => {
     expect(xml).toContain('<title>AIWatch — OpenAI Incidents</title>')
     expect(xml).toContain('OpenAI issue')
     expect(xml).not.toContain('Claude issue')
-    expect(xml).toContain('href="https://ai-watch.dev/feed/openai-api"')
+    expect(xml).toContain('href="https://api.ai-watch.dev/feed/openai-api"')
   })
 
   it('uses the is-down slug in the self link for dash-dropped IDs', () => {
     const target = service({ id: 'claudecode', name: 'Claude Code', incidents: [incident()] })
     const xml = buildRssFeed([target], { scope: 'service', service: target }, NOW)
-    expect(xml).toContain('href="https://ai-watch.dev/feed/claude-code"')
-    expect(xml).not.toContain('href="https://ai-watch.dev/feed/claudecode"')
+    expect(xml).toContain('href="https://api.ai-watch.dev/feed/claude-code"')
+    expect(xml).not.toContain('href="https://api.ai-watch.dev/feed/claudecode"')
   })
 
   it('produces a valid empty feed for a service with no incidents', () => {

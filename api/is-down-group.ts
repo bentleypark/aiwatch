@@ -429,7 +429,7 @@ ${communityReports.slice(0, 20).map((report) => `<div class="community-report"><
 ${memberErrors.map(({ member, errors }) => `<details class="err-group"${SLUG_TO_SERVICE[member.slug]?.category === 'api' ? ' open' : ''}><summary>${esc(member.name)} errors <span class="incidents-window">(${errors.items.length})</span></summary>
 <div class="err-body">${renderErrorList(errors)}</div></details>`).join('\n')}`
 
-  const alertFeed = (slug: string) => `https://ai-watch.dev/feed/${esc(slug)}`
+  const alertFeed = (slug: string) => `https://api.ai-watch.dev/feed/${esc(slug)}`
   const alertOptions = members.map((member) => `<option value="${esc(member.id)}" data-slug="${esc(member.slug)}">${esc(member.name)}</option>`).join('')
   const firstMember = members[0]
   const alertSection = `<div class="cta">
@@ -705,7 +705,7 @@ ${alertCopyClientJs('is_down_group_page')};(function(){
   var picker = document.getElementById('alert-service'), slackBtn = document.getElementById('alert-slack'), rssBtn = document.getElementById('alert-rss'), installLink = document.getElementById('alert-slack-install')
   if (!picker || !slackBtn || !rssBtn || !installLink) return
   picker.addEventListener('change', function(){ installLink.href = ${JSON.stringify(slackInstallUrl())} + '?services=' + encodeURIComponent(picker.value); installLink.dataset.gaSvc = picker.value })
-  function selectedFeed(){ return 'https://ai-watch.dev/feed/' + picker.options[picker.selectedIndex].getAttribute('data-slug') }
+  function selectedFeed(){ return 'https://api.ai-watch.dev/feed/' + picker.options[picker.selectedIndex].getAttribute('data-slug') }
   slackBtn.addEventListener('click', function(){ slackBtn.dataset.slack = '/feed subscribe ' + selectedFeed(); slackBtn.dataset.svc = picker.value; copySlackFeed(slackBtn) })
   rssBtn.addEventListener('click', function(){ rssBtn.dataset.rss = selectedFeed(); rssBtn.dataset.svc = picker.value; copyRss(rssBtn) })
 })()
