@@ -8,8 +8,8 @@
  * since been pruned (`prune-monthly-derived-dupes.mjs`); this applies the same correction to the copy
  * the reports site publishes.
  *
- * **TypeScript, not `.mjs`, on purpose.** Every figure is produced by the functions that built the
- * archive — see `worker/src/archive-patch.ts`. A node-side mirror of `computeMonthlyScore` was the
+ * **TypeScript, not `.mjs`, on purpose.** The figures come from
+ * `worker/src/archive-patch.ts`. A node-side mirror of `computeMonthlyScore` was the
  * first design and was abandoned: a drifting mirror would publish a wrong score into a permanent
  * record with nothing to catch it. The cost is that this runs under `tsx` rather than plain node.
  *
