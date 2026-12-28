@@ -213,12 +213,12 @@ export const NO_FEED_SERVICES = ['bedrock', 'azureopenai']
 // Per-service incident RSS feed URL, or null when the service has no feed.
 export function feedUrlOf(serviceId) {
   if (!serviceId || NO_FEED_SERVICES.includes(serviceId)) return null
-  return `https://ai-watch.dev/feed/${FEED_SLUG_OVERRIDE[serviceId] ?? serviceId}`
+  return `https://api.ai-watch.dev/feed/${FEED_SLUG_OVERRIDE[serviceId] ?? serviceId}`
 }
 
 // All-services incident feed — surfaced wherever a global subscribe affordance
 // makes sense (Settings Alerts, incident banner, sidebar footer — #433).
-export const ALL_SERVICES_FEED_URL = 'https://ai-watch.dev/feed.xml'
+export const ALL_SERVICES_FEED_URL = 'https://api.ai-watch.dev/feed.xml'
 
 /**
  * Get top 2 fallback recommendations for a service, ordered by tier proximity then by

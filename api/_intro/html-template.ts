@@ -1230,7 +1230,7 @@ function setLang(lang) {
 // contexts; copy_rss fires only on a confirmed copy. Labels come from i18n so
 // the copied/restored text follows the current language.
 function copyRss(btn) {
-  var url = 'https://ai-watch.dev/feed.xml';
+  var url = 'https://api.ai-watch.dev/feed.xml';
   var el = btn.querySelector('.rss-label') || btn; // swap only the label, keep the icon
   if (el.getAttribute('data-busy')) return;         // ignore re-clicks during the pending write + feedback window
   var orig = el.textContent;
@@ -1252,7 +1252,7 @@ function copyRss(btn) {
 // Slack /feed subscribe (#824) — zero-config: copies the command to paste into any channel.
 // Mirrors copyRss (i18n label swap, data-busy re-click guard); swaps the button's .slack-label.
 function copySlackFeed(btn) {
-  var cmd = '/feed subscribe https://ai-watch.dev/feed.xml';
+  var cmd = '/feed subscribe https://api.ai-watch.dev/feed.xml';
   var el = btn.querySelector('.slack-label') || btn;
   if (el.getAttribute('data-busy')) return;
   var orig = el.textContent;

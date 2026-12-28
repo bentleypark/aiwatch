@@ -18,6 +18,7 @@ import { withdrawalHold, pagePresence, republishedIncidentIds, type WithdrawnInc
 import { pageIncidents } from './incident-presence'
 
 const SITE = 'https://ai-watch.dev'
+const FEED_ORIGIN = 'https://api.ai-watch.dev'
 
 // #724 — public-safe subset of an AIAnalysisResult the RSS/Slack item surfaces, keyed per service.
 // Mirrors the Discord embed's 🤖 AI ANALYSIS block (summary + recovery + scope) — the operator-only
@@ -779,7 +780,7 @@ export function buildFeedWithMeta(
     <description>${xml(description)}</description>
     <language>en</language>
     <ttl>1</ttl>${lastModified ? `\n    <lastBuildDate>${lastModified.toUTCString()}</lastBuildDate>` : ''}
-    <atom:link href="${SITE}${xml(feedPath)}" rel="self" type="application/rss+xml"/>
+    <atom:link href="${FEED_ORIGIN}${xml(feedPath)}" rel="self" type="application/rss+xml"/>
 ${itemsXml}${itemsXml ? '\n' : ''}  </channel>
 </rss>`
   return { xml: xmlOut, lastModified }
