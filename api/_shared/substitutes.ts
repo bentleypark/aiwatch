@@ -32,6 +32,10 @@ export const SUBSTITUTES: Record<string, readonly SubstituteGroup[]> = {
       evidence: [{ url: 'https://docs.together.ai/docs/serverless-models', checked: '2026-10-22' }, { url: 'https://fireworks.ai/models/fireworks/kimi-k3', checked: '2026-10-22' }] },
     { use: 'another LLM API', label: 'LLM', ids: GENERAL_LLM },
   ],
+  lyceum: [
+    { use: 'open models on another host', label: 'Open models', ids: ['together', 'fireworks'],
+      evidence: [{ url: 'https://lyceum.technology/models/', checked: '2026-12-28' }, { url: 'https://docs.together.ai/docs/serverless/models', checked: '2026-12-28' }, { url: 'https://docs.fireworks.ai/serverless/pricing', checked: '2026-12-28' }] },
+  ],
   openrouter: [
     { use: 'the same models through another router', label: 'LLM Router', ids: ['kilogateway'],
       evidence: [{ url: 'https://kilo.ai/docs/gateway', checked: '2026-12-16' }] },

@@ -2,7 +2,7 @@
 
 import { isNonReliabilityAdvisory } from './utils'
 import { isAffectedStatus, asServiceStatus } from './status-verdict'
-import { substituteGroupsFor, pickSubstitutes, flattenSubstitutes, type SubstituteGroup } from '../../api/_shared/substitutes'
+import { SUBSTITUTES, substituteGroupsFor, pickSubstitutes, flattenSubstitutes, type SubstituteGroup } from '../../api/_shared/substitutes'
 
 // #756 — stability un-excluded now that the image category has ≥2 members (Stability + FLUX recommend
 // each other in Tier 7); bfl is fallback-eligible from the start (never added here).
@@ -10,7 +10,12 @@ import { substituteGroupsFor, pickSubstitutes, flattenSubstitutes, type Substitu
 // each other in Tier 8); turbopuffer is fallback-eligible from the start (never added here).
 // #880 — voyageai un-excluded now that the embeddings category has ≥2 members (Voyage + Jina recommend
 // each other in Tier 9); jina is fallback-eligible from the start (never added here).
-export const EXCLUDE_FALLBACK = ['replicate', 'huggingface', 'fal', 'modal', 'bedrock', 'azureopenai', 'twelvelabs', 'grokbot']
+export const EXCLUDE_FALLBACK = ['replicate', 'huggingface', 'fal', 'modal', 'bedrock', 'azureopenai', 'twelvelabs', 'grokbot', 'lyceum']
+
+/** No recommendation is given for this service as the source: excluded, and without a substitute list. */
+export function noFallbackFor(id: string): boolean {
+  return EXCLUDE_FALLBACK.includes(id) && !SUBSTITUTES[id]
+}
 
 // Tier-based priority — same-tier services first via orderForFallback (#1186 — a confidence-aware
 // proportional interleave, NOT a raw Score sort; see that function's doc comment), then adjacent tiers
@@ -507,7 +512,7 @@ export function selectFallbacks<T extends FallbackCandidate>(
   category: string,
   services: T[],
 ): { groups: Array<{ group: SubstituteGroup; items: T[] }>; items?: undefined } | { groups?: undefined; items: T[] } {
-  if (EXCLUDE_FALLBACK.includes(serviceId)) return { items: [] }
+  if (noFallbackFor(serviceId)) return { items: [] }
   if (services.find(s => s.id === serviceId)?.fallbackSuppressed) return { items: [] }
   // #1062 facet B — if the outage is a single secondary-capability component (e.g. OpenAI 'Images'),
   // route candidates to that capability's tier; if it has no peer tier (realtime), suppress.
@@ -599,7 +604,7 @@ export function substituteFallbacks<T extends FallbackCandidate>(
   if (source?.fallbackSuppressed || routingTier(source) === ROUTE_SUPPRESS) return []
   const clean = services.filter(s => !EXCLUDE_FALLBACK.includes(s.id) && s.id !== serviceId
     && isLiveCandidate(s))
-  return pickSubstitutes(groups, clean, (inGroup) => orderForFallback(inGroup, tierFor(serviceId)))
+  return pickSubstitutes(groups, clean, (inGroup) => orderForFallback(inGroup, API_TIER[serviceId] ?? 99))
 }
 
 export function buildFallbackText(fallbacks: Array<{ name: string; score: number | null }>): string {
@@ -721,7 +726,7 @@ export function getGroupedFallbacks(
   // operational-but-carrying-an-active-incident (#550, the partial-degradation case where status stays
   // 'operational'). Matches the frontend getGroupedFallbacks intent (which trusts its `affected` list);
   // here the list comes from the incident's own surfaces, so an operational member is the #550 edge, not
-  // a clean service. EXCLUDE_FALLBACK members never anchor (we have no recommendation discipline for them).
+  // a clean service. `noFallbackFor` services never anchor (we have no recommendation discipline for them).
   const eligible = affectedServiceIds
     .map(id => services.find(s => s.id === id))
     .filter((s): s is FallbackCandidate =>
@@ -730,7 +735,7 @@ export function getGroupedFallbacks(
       // form — on 2026-08-14 the extension told users to switch off Claude to ChatGPT / Grok / Junie /
       // Codex because `status.claude.com` was unreachable. An `unknown` service with a genuine active
       // incident still anchors, via `hasActiveIncident`.
-      !!s && !EXCLUDE_FALLBACK.includes(s.id) && (isAffectedStatus(asServiceStatus(s.status)) || hasActiveIncident(s)))
+      !!s && !noFallbackFor(s.id) && (isAffectedStatus(asServiceStatus(s.status)) || hasActiveIncident(s)))
   // #1062 facet B — resolve each anchor's candidates FIRST, keeping only groups that will actually
   // render. A routed service that SUPPRESSES (Realtime) yields no candidates, and its
   // `effectiveTierFor` falls back to its own (LLM) tier — so if it reserved the `api:LLM` key (as a

@@ -4,7 +4,7 @@ import { SLUG_TO_SERVICE } from './_is-down/slug-map'
 import { getSEOContent } from './_is-down/seo-content'
 import { renderPage } from './_is-down/html-template'
 import type { EstimateAccuracy, RecoveryBaseline } from '../worker/src/recovery-baseline-text'
-import { EXCLUDE_FALLBACK } from '../worker/src/fallback'
+import { noFallbackFor } from '../worker/src/fallback'
 import { parseReportNotice, type ReportNotice } from './_shared/report-notice'
 import { cspForHtml } from './_shared/csp-hash'
 import { deviceCheckConnectSrc } from './_shared/device-check'
@@ -246,7 +246,7 @@ export default async function handler(req: Request) {
       }
     }
 
-    const html = renderPage(slug, serviceData as Parameters<typeof renderPage>[1], seo, fallbacks, aiInsight, regionRec, reports, ogStatusHint, supplyChainNote, ogIncidentToken, aiInsights, upstreamNote, fallbackCapabilityLabel, recoveryBaseline, (serviceData === null || viewMissing) && !EXCLUDE_FALLBACK.includes(entry.id), fallbackGroups, estimateAccuracy, sharedUpstreamNotes, reportNotice)
+    const html = renderPage(slug, serviceData as Parameters<typeof renderPage>[1], seo, fallbacks, aiInsight, regionRec, reports, ogStatusHint, supplyChainNote, ogIncidentToken, aiInsights, upstreamNote, fallbackCapabilityLabel, recoveryBaseline, (serviceData === null || viewMissing) && !noFallbackFor(entry.id), fallbackGroups, estimateAccuracy, sharedUpstreamNotes, reportNotice)
 
     // #378: when the upstream Worker fetch failed and we're rendering the
     // "Status data is temporarily unavailable" fallback, the response must NOT

@@ -71,6 +71,17 @@ describe('is-down.ts — Alternatives card routing and tier gates', () => {
     }
   })
 
+  it('#1979 — a Lyceum outage lists the hosts that share its models, under their use', async () => {
+    const body = JSON.parse(await payload(svc('lyceum', 'Lyceum', 'api', 'down', 90)).text())
+    body.services.push(svc('groq', 'GroqCloud', 'api', 'operational', 99), svc('together', 'Together AI', 'api', 'operational', 80), svc('fireworks', 'Fireworks AI', 'api', 'operational', 70))
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    const alt = alternatives(await (await handler(req('lyceum'))).text())!
+    expect(alt).toContain('Alternatives for open models on another host')
+    expect(alt.indexOf('Fireworks AI')).toBeGreaterThan(alt.indexOf('Together AI'))
+    expect(alt).toContain('Together AI')
+    expect(alt).not.toContain('GroqCloud')
+  })
+
   it('#1062 facet B — a secondary capability with no peer tier (Realtime) renders no Alternatives card', async () => {
     fetchMock.mockResolvedValueOnce(payload(svc('openai', 'OpenAI API', 'api', 'degraded', 95, {
       components: [{ name: 'Chat Completions', status: 'operational' }, { name: 'Realtime', status: 'degraded' }],

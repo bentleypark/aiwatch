@@ -729,6 +729,19 @@ const SEO_CONTENT: Record<string, ServiceSEO> = {
       { q: 'Does Twelve Labs generate video?', a: 'No. Twelve Labs is a video understanding API for searching, embedding, and analyzing existing video.' },
     ],
   },
+  lyceum: {
+    displayName: 'Lyceum',
+    description: 'Lyceum is an inference provider for open-source models. Its site describes running them through one API billed per token, and on dedicated GPUs as usage grows.',
+    insight: 'Lyceum publishes its status on an Instatus page, which AIWatch reads for uptime and incidents. AIWatch counts its two API components, Serverless Inference API and API Gateway.',
+    whenDown: 'When the Lyceum inference API is down, requests to its models fail or time out. If your application depends on Lyceum, check which of the counted components is affected on this page before changing anything.',
+    faqs: [
+      { q: 'Is Lyceum down right now?', a: 'Check the live status indicator at the top of this page. AIWatch monitors Lyceum every 5 minutes and shows real-time operational status, uptime percentage, and recent incidents.' },
+      { q: 'How do I check Lyceum status?', a: 'You can check Lyceum status on this page (updated every 5 minutes), on the official status page at status.lyceum.technology, or on the AIWatch dashboard at ai-watch.dev.' },
+      { q: 'What should I do when Lyceum is down?', a: 'If Lyceum is experiencing downtime, check the official status page for updates. For production workloads, retry with exponential backoff and keep a second inference provider configured.' },
+      { q: 'What can I use instead of Lyceum?', a: substitutesAnswer('lyceum', 'Lyceum') },
+      { q: 'Which Lyceum components does AIWatch count?', a: 'Two: Serverless Inference API and API Gateway. Model Inference, which reports Lyceum\'s own test requests to individual models, is not counted, so failures limited to some models may not appear here. The dashboard, website and docs are not counted either.' },
+    ],
+  },
 }
 
 export function getSEOContent(slug: string): ServiceSEO | null {

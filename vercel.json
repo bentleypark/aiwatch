@@ -79,6 +79,7 @@
     { "source": "/is-jina-down", "destination": "/api/is-down?slug=jina" },
     { "source": "/is-modal-down", "destination": "/api/is-down?slug=modal" },
     { "source": "/is-twelvelabs-down", "destination": "/api/is-down?slug=twelvelabs" },
+    { "source": "/is-lyceum-down", "destination": "/api/is-down?slug=lyceum" },
     { "source": "/is-tavily-down", "destination": "/api/is-down?slug=tavily" },
     { "source": "/is-firecrawl-down", "destination": "/api/is-down?slug=firecrawl" },
     { "source": "/is-langchain-down", "destination": "/api/is-down?slug=langchain" },

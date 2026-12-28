@@ -1,16 +1,18 @@
 // Instatus Next.js pages as served on 2026-12-20: component definitions without a `group` field, keys
-// between `notices` and `metrics`, and notices that no longer list their components. Both fixtures are
-// bytes cut from the live pages (status.fal.ai; instatus.instatus.com, which had two open incidents).
+// between `notices` and `metrics`, and notices that no longer list their components. The fixtures are
+// cut from the live pages (status.fal.ai; instatus.instatus.com, which had two open incidents; and
+// lyceum-status.instatus.com, read 2026-12-24).
 
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { describe, it, expect } from 'vitest'
-import { parseInstatusComponents, parseInstatusIncidentsResult, parseInstatusReportedUptime, parseInstatusUptime } from '../parsers/instatus'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
+import { __resetInstatusUptimeWarnings, parseInstatusComponents, parseInstatusIncidentsResult, parseInstatusReportedUptime, parseInstatusUptime } from '../parsers/instatus'
 import { SERVICES, filterIncidents } from '../services'
 
 const read = (name: string) => readFileSync(fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)), 'utf8')
 const falPage = read('instatus-next-fal-2026-12-20.html')
 const ongoingPage = read('instatus-next-ongoing-2026-12-20.html')
+const lyceumPage = read('instatus-next-lyceum-2026-12-24.html')
 const fal = SERVICES.find((s) => s.id === 'fal')!
 
 const incidentsOf = (page: string) => {
@@ -71,5 +73,54 @@ describe('component definitions outside a `components` list', () => {
       console.warn = original
     }
     expect(warnings.join()).toContain('no `components` list')
+  })
+})
+
+describe('a component with no `outages` key (Lyceum page, 2026-12-24)', () => {
+  const NOW = Date.parse('2026-12-24T05:00:00Z')
+  const SCOPE = ['Model Inference', 'Serverless Inference API', 'API Gateway']
+  // Rewrites the page's componentsUptime entries, asserting the rewrite took.
+  const withUptime = (edit: (entries: Record<string, { uptime: string; outages?: unknown }>) => void) => {
+    const [, escaped] = lyceumPage.match(/push\(\[1,("[\s\S]*")\]\)/)!
+    const payload = JSON.parse(JSON.parse(escaped) as string)
+    const before = JSON.stringify(payload)
+    edit(payload.componentsUptime)
+    expect(JSON.stringify(payload)).not.toBe(before)
+    return `<script>self.__next_f.push([1,${JSON.stringify(JSON.stringify(payload))}])</script>`
+  }
+  const SERVERLESS_ID = 'cmrjn3yjw02pv1bo2ap0pac7p'
+  let warn: ReturnType<typeof vi.spyOn>
+
+  beforeEach(() => {
+    __resetInstatusUptimeWarnings()
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  it('reads 100% when the page records no outage for it, without a shape warning', () => {
+    expect(parseInstatusUptime(lyceumPage, 'Serverless Inference API', NOW)).toEqual({ pct: 100, todayWeightedOutageSec: 0 })
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('reads the two counted components as 100%, with neither missing from the scope', () => {
+    expect(parseInstatusUptime(lyceumPage, ['Serverless Inference API', 'API Gateway'], NOW)?.pct).toBe(100)
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('a wider scope takes its worst component and is not partial', () => {
+    expect(parseInstatusUptime(lyceumPage, SCOPE, NOW)?.pct).toBe(91.06)
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('has no figure when the page shows less than 100 with no records', () => {
+    const page = withUptime((e) => { e[SERVERLESS_ID].uptime = '99.50' })
+    expect(parseInstatusUptime(page, 'Serverless Inference API', NOW)).toBeNull()
+    expect(warn).toHaveBeenCalled()
+  })
+
+  it('has no figure when no component carries the key (a renamed key reads the same)', () => {
+    const page = withUptime((e) => { for (const entry of Object.values(e)) delete entry.outages })
+    expect(parseInstatusUptime(page, 'Model Inference', NOW)).toBeNull()
+    expect(warn).toHaveBeenCalled()
   })
 })

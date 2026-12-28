@@ -157,6 +157,7 @@ coverage-additive, **not** a fallback gap. Do not let them block the gap work ab
 | Candidate | Status page | Platform | Monitorable | Note |
 |---|---|---|---|---|
 | **DeepInfra** | status.deepinfra.com | unknown | Re-check | Serverless LLM inference. `api.deepinfra.com/v1/openai/models` → 200 (2026-12-11). 2026-12-11: no `/api/v2`, `/index.json` or RSS feed found |
+| ~~Lyceum~~ | lyceum-status.instatus.com (read by status.lyceum.technology) | Instatus ✅ | **ADDED** (#1979) | Probe `GET /openai/v1/models` answers 401 |
 | ~~Kimi (Moonshot AI)~~ | status.moonshot.cn | Atlassian ✅ | **ADDED** (#989) | The Kimi Code plan on the same page is its own coding-agent card, `kimicode` (#1690) |
 
 ## Areas with no monitored service

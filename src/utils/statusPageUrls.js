@@ -34,6 +34,7 @@ export const STATUS_URL = {
   jina:        'https://status.jina.ai',
   modal:       'https://status.modal.com',
   twelvelabs:  'https://status.twelvelabs.io',
+  lyceum:      'https://status.lyceum.technology', // #1979
   tavily:      'https://status.tavily.com', // #392
   firecrawl:   'https://status.firecrawl.dev', // #2143
   langsmith:   'https://global.status.smith.langchain.com/gcp-us',
@@ -62,4 +63,18 @@ export const STATUS_URL = {
   lovable:     'https://status.lovable.dev',
   v0:          'https://v0-status.com',
   aistudio: 'https://aistudio.google.com/status',
+}
+
+// #717 — services that link MORE THAN ONE status page. Gemini's status merges two upstream feeds
+// (AI Studio + Google Cloud / Vertex), so both are linked. Services absent here fall back to the
+// single STATUS_URL.
+export const STATUS_SOURCES = {
+  gemini: [
+    { url: 'https://aistudio.google.com/status', labelKey: 'svc.status.linkAistudio' },
+    { url: 'https://status.cloud.google.com',    labelKey: 'svc.status.linkGcloud' },
+  ],
+  lyceum: [
+    { url: 'https://status.lyceum.technology', labelKey: 'svc.status.linkLyceum' },
+    { url: 'https://lyceum-status.instatus.com', labelKey: 'svc.status.linkLyceumInstatus' },
+  ],
 }

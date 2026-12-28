@@ -446,6 +446,13 @@ export const SERVICES: ServiceConfig[] = [
   // The provider's REAL, human-written incidents use distinct titles ("Search API failure", "API
   // server failure") and never match this anchored pattern.
   { id: 'twelvelabs', name: 'Twelve Labs', provider: 'Twelve Labs', category: 'api', statusUrl: 'https://status.twelvelabs.io', apiUrl: 'https://status.twelvelabs.io/api/v2/summary.json', statusComponentId: 'mvv53x91b74m', statusComponentIds: ['mvv53x91b74m', '28vf3d4r3tjg'], referenceComponentIds: ['29c68cnyd14l', '20930d4nz774'], rosterAuditExclude: ['blny8xq0yq7p', '29c68cnyd14l', '20930d4nz774'], displayComponentIds: ['mrclkkqtj01j', '2zsl201s8df5', 'jnvb5r3v74q1', '751304vy1s9x', 'hr353rqqmwmk', 'yklrkrhkd1by', '3t1cjx55dyrf', 'j21c5rdfj8kf', '91lzwtn6071h', 'p1hx7t867896', '3ng4ddpvmv3r', '12vp1vm9smc2', 'qkmbnw1n5mgh', 'j86pqszy5w90', '27kd6568skjp', '3pksbw640gn9', 'rgbmm56z696d', 'sjbv0n38bs7n', 'cns848tdzn22', 'jzy4m39608m3'], componentGroups: { 'mrclkkqtj01j': 'APIs', '2zsl201s8df5': 'APIs', 'jnvb5r3v74q1': 'APIs', '751304vy1s9x': 'APIs', 'hr353rqqmwmk': 'APIs', 'yklrkrhkd1by': 'APIs', '3t1cjx55dyrf': 'APIs', 'j21c5rdfj8kf': 'APIs', '91lzwtn6071h': 'APIs', 'p1hx7t867896': 'APIs', '3ng4ddpvmv3r': 'APIs', '12vp1vm9smc2': 'APIs', 'qkmbnw1n5mgh': 'APIs', 'j86pqszy5w90': 'Jockey', '27kd6568skjp': 'Jockey', '3pksbw640gn9': 'Jockey', 'rgbmm56z696d': 'Jockey', 'sjbv0n38bs7n': 'Jockey', 'cns848tdzn22': 'Jockey', 'jzy4m39608m3': 'Jockey' }, autoMonitorTitles: [/^Some (?:Jockey )?API features are experiencing issues\.?$/i], flapSuppression: true, addedAt: '2026-07-02' },
+  // Lyceum (#1979) — inference provider on an Instatus (Next.js) page; its own `status.lyceum.technology` is a front
+  // end that reads that page, so `statusUrl` stays on the page whose HTML carries the components and uptime. Counted:
+  // the two API surfaces. Model Inference is not: it is Lyceum's own test requests across tracked models, and
+  // status.lyceum.technology leaves it out of its service list (2026-12-24).
+  // Dashboard, Website and Docs are not either (the Instatus path carries no reference components).
+  // `statusComponent` is only the fallback for a cycle where no displayComponentIds resolves.
+  { id: 'lyceum', name: 'Lyceum', provider: 'Lyceum', category: 'api', statusUrl: 'https://lyceum-status.instatus.com', apiUrl: null, instatusUrl: 'https://lyceum-status.instatus.com', incidentComponents: ['Serverless Inference API', 'API Gateway'], statusComponent: 'Serverless Inference API', displayComponentIds: ['cmrjn3yjw02pv1bo2ap0pac7p', 'cmrjfshxl01bv0ko2mmt64j4e'], uptimeOverDisplayComponents: true, addedAt: '2026-12-28' },
   // #392 — Tavily (search). incident.io behind a summary.json shim. Counted: API Service + MCP (#1821 Q3:
   // the hosted MCP server is called by users). Excluded, and so in `rosterAuditExclude`: Tavily Website.
   { id: 'tavily', name: 'Tavily', provider: 'Tavily', category: 'api', statusUrl: 'https://status.tavily.com', apiUrl: 'https://status.tavily.com/api/v2/summary.json', incidentIoBaseUrl: 'https://status.tavily.com/incidents', incidentIoComponentId: ['01K0PS9C0NX33MC3S68V3G6E6M', '01K4F2RMPZ41ZM1WAQJV9KP4TC'], statusComponentId: '01K0PS9C0NX33MC3S68V3G6E6M', statusComponentIds: ['01K0PS9C0NX33MC3S68V3G6E6M', '01K4F2RMPZ41ZM1WAQJV9KP4TC'], incidentComponents: ['Tavily API Service', 'Tavily MCP'], rosterAuditExclude: ['01K7XTQ5XX8J7G4X4JTCM2RED3'], addedAt: '2026-12-08' },
@@ -1045,7 +1052,7 @@ export function stripComponentPrefix<T extends { name: string }>(components: T[]
  *      `componentDenylist` names (case-insensitive) and the page's own group headers (#1525). For per-model statuspages where a
  *      hardcoded id list would go stale; the UI collapses the long list. Takes precedence.
  *   2. `displayComponentIds ?? statusComponentIds` (#606/#604) — an explicit curated allowlist
- *      (display-only, decoupled from the badge) or the multi-component badge ids reused.
+ *      (decoupled from the badge) or the multi-component badge ids reused.
  *
  * Self-gates to the display rule: returns the matched subset ONLY when **≥2** components
  * resolve, else `[]`. A single row is redundant with the badge, so the ≥2 gate lives
@@ -1644,6 +1651,28 @@ export function referenceIncidentsOf(
     const taggedIds = inc.componentIds ?? []
     return taggedIds.length > 0 && taggedIds.every((id) => nameOf.has(id))
   }).map((inc) => (inc.componentNames?.length ? inc : { ...inc, componentNames: inc.componentIds!.map((id) => nameOf.get(id)!) }))
+}
+
+/** The component name(s) an Instatus card's uptime is read from: the single `statusComponent`, or with
+ *  `uptimeOverDisplayComponents` the names of the `displayComponentIds` found on this page's own
+ *  component list. No id resolving (or no set to widen to) falls back to `statusComponent` and warns. */
+export function instatusUptimeScope(
+  config: Pick<ServiceConfig, 'id' | 'statusComponent' | 'displayComponentIds' | 'uptimeOverDisplayComponents'>,
+  pageComponents: ReadonlyArray<{ id: string; name: string }>,
+): string | string[] | undefined {
+  if (!config.uptimeOverDisplayComponents) return config.statusComponent
+  if (!config.displayComponentIds?.length) {
+    console.warn(`[fetchService] ${config.id} sets uptimeOverDisplayComponents but has no displayComponentIds — uptime stays on statusComponent "${config.statusComponent}"`)
+    return config.statusComponent
+  }
+  const names = config.displayComponentIds
+    .map((id) => pageComponents.find((c) => c.id === id)?.name)
+    .filter((n): n is string => !!n)
+  if (names.length > 0) return names
+  console.warn(config.statusComponent
+    ? `[fetchService] ${config.id} uptimeOverDisplayComponents: no displayComponentIds resolved to a component name — falling back to statusComponent "${config.statusComponent}"`
+    : `[fetchService] ${config.id} uptimeOverDisplayComponents: no displayComponentIds resolved to a component name and no statusComponent is set — NO uptime this cycle`)
+  return config.statusComponent
 }
 
 export function filterIncidents(incidents: Incident[], config: ServiceConfig): Incident[] {
@@ -3430,7 +3459,7 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
           await trackPartialResolve(kv, config.id, missing, Date.now(), viaSummary, 'badge')
         }
       }
-      // #606 — drift signal for the display-only breakdown list. Without this a renamed/removed
+      // #606 — drift signal for the breakdown list. Without this a renamed/removed
       // curated component would silently shrink the breakdown (or drop it under the ≥2 gate) with
       // no operator signal. Checks
       // breakdownComponents (the resolved source), so componentsUrl-backed ids aren't false-flagged.
@@ -3741,20 +3770,18 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
         if (res.ok) {
           const mainHtml = await res.text()
           const instatusComps = parseInstatusComponents(mainHtml)
-          // The uptime SCOPE is the single `statusComponent`. #1177 once widened it to the whole
-          // `displayComponentIds` set for perplexity (`uptimeOverDisplayComponents`); #1390 moved
-          // perplexity to incident.io, where `statusComponentIds` expresses that same scope, leaving
-          // `fal` — a deliberately single-component API-surface card — as the only Instatus service.
-          // The flag, its multi-name parser branch and their tests were deleted with it rather than
-          // left as a config path no service takes.
-          if (config.statusComponent) {
-            const instatusResult = parseInstatusUptime(mainHtml, config.statusComponent)
+          const uptimeScope = instatusUptimeScope(config, instatusComps)
+          if (uptimeScope) {
+            const instatusResult = parseInstatusUptime(mainHtml, uptimeScope)
             instatusUptime = instatusResult?.pct ?? null
             instatusTodayWeightedOutageSec = instatusResult?.todayWeightedOutageSec ?? null // #1017
             // #1006 — the % the page itself shows (over its own ~90-day period), for the side-by-side
-            // disclosure. Only kept when it differs from our computed figure.
-            instatusReported = parseInstatusReportedUptime(mainHtml, config.statusComponent)
-            instatusReportedDays = parseInstatusUptimeDays(mainHtml)
+            // disclosure. Only kept when it differs from our computed figure. Withheld for a
+            // multi-component scope: the page publishes one figure per component, never one for the set.
+            if (typeof uptimeScope === 'string') {
+              instatusReported = parseInstatusReportedUptime(mainHtml, uptimeScope)
+              instatusReportedDays = parseInstatusUptimeDays(mainHtml)
+            }
           }
           if (instatusComps.length > 0) {
             instatusComponents = resolveSvcComponents(config, { components: instatusComps })

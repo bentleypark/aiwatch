@@ -162,7 +162,7 @@ const STATUSPAGE_SEVERITY_ORDER = ['operational', 'degraded_performance', 'parti
 // marks degraded WITHOUT opening an incident reads `operational` here. That state is unrepresentable
 // in the Nuxt payload — it publishes no component status at all — so this is an upper bound of the
 // source, not a gap in the derivation. (Runtime-indistinguishable from a step-2 drift on its own,
-// which is exactly why the drift gets its own warn.) Display-only: the badge never reads this (#606).
+// which is exactly why the drift gets its own warn.) The badge never reads this (#606).
 export function parseInstatusNuxtComponents(html: string): Array<{ id: string; name: string; status: string }> {
   const match = html.match(/__NUXT_DATA__[^>]*>([\s\S]*?)<\/script/)
   if (!match) return []
@@ -463,15 +463,11 @@ function matchBrace(s: string, open: number): number {
 //   • Nuxt (Mistral): a flat-array index ref to a direct float (e.g. the "API" group component on
 //     status.mistral.ai → 99.599).
 //   • Next.js (Perplexity, #635): a `componentsUptime` object keyed by component id, each entry
-//     carrying a precomputed aggregate `"uptime":"99.82"` string. The parser reads only the % — not
-//     the page's window (observed ~90d on status.perplexity.com via `maxUptimeDays:90`; per #654 the
-//     window isn't surfaced since it varies by source).
+//     carrying a precomputed aggregate `"uptime":"99.82"` string.
 //     (The #627 "Next.js has no inline uptime" note was outdated — Instatus now serializes it.)
 // Returns null when the component isn't found or the value is out of range, so the caller falls back
 // to estimate/null.
-/** #1006 — the period the Instatus page says its uptime % covers. We cannot recompute these services on
- *  our common 30-day window (they publish an aggregate, never per-day records), so the honest thing is to
- *  name the period their number DOES cover rather than hand-wave "the provider's own window".
+/** #1006 — the period the Instatus page says its uptime % covers.
  *  Both SSR shapes state it: Next.js serialises `maxUptimeDays` (Perplexity, fal → 90); Nuxt renders the
  *  range as a label (Mistral → "90 days ago"). Verified on all three pages, 2026-07-14. null when neither
  *  is present — the caller then falls back to the unqualified wording. */
@@ -539,10 +535,27 @@ export interface InstatusUptime {
 
 export function parseInstatusUptime(
   html: string,
-  componentName: string | undefined,
+  componentName: string | string[] | undefined,
   nowMs: number = Date.now(),
   windowDays = 30,
 ): InstatusUptime | null {
+  // A multi-component scope is the worst of its components (the badge's #379 convention);
+  // `todayWeightedOutageSec` worst-of's independently of `pct`. A member with no figure is skipped
+  // with a warning, since a partial scope can only look better than the card claims.
+  if (Array.isArray(componentName)) {
+    let worst: InstatusUptime | null = null
+    const unresolved: string[] = []
+    for (const name of componentName) {
+      const one = parseInstatusUptime(html, name, nowMs, windowDays)
+      if (one === null) { unresolved.push(name); continue }
+      worst = worst === null ? one : {
+        pct: Math.min(worst.pct, one.pct),
+        todayWeightedOutageSec: Math.max(worst.todayWeightedOutageSec, one.todayWeightedOutageSec),
+      }
+    }
+    if (worst !== null && unresolved.length > 0) warnPartialUptimeScope(componentName, unresolved)
+    return worst
+  }
   if (!componentName) return null
   if (html.includes('__NUXT_DATA__')) return parseInstatusNuxtUptime(html, componentName, nowMs, windowDays)
   if (html.includes('__next_f')) return parseInstatusNextUptime(html, componentName, nowMs, windowDays)
@@ -651,6 +664,15 @@ function instatusSeverityWeight(severity: string): number {
  *  makes the second test in a file silent). */
 export function __resetInstatusUptimeWarnings(): void {
   warnedInstatusNextUptime.clear()
+  warnedPartialUptimeScope.clear()
+}
+
+const warnedPartialUptimeScope = new Set<string>()
+function warnPartialUptimeScope(scope: string[], unresolved: string[]): void {
+  const key = `${scope.join('|')}→${unresolved.join('|')}`
+  if (warnedPartialUptimeScope.has(key)) return
+  warnedPartialUptimeScope.add(key)
+  console.warn(`[parseInstatusUptime] PARTIAL uptime scope: ${unresolved.join(', ')} of [${scope.join(', ')}] yielded no uptime — the published figure covers only the remaining components`)
 }
 
 const warnedInstatusNextUptime = new Set<string>()
@@ -685,14 +707,18 @@ function parseInstatusNextUptime(html: string, componentName: string, nowMs: num
     // is the page's own aggregate over ITS period (these pages declare `maxUptimeDays: 90`). This puts
     // Instatus on the same trailing 30 days as the other sources. NOT "the same weighting everywhere"
     // (#1110): a published `customImpactPercentage` wins over the 1.0/0.3 default just below.
-    if (!Array.isArray(entry.outages)) {
+    // A component with no recorded outage has no `outages` key. That reads as "none" only while a sibling
+    // still carries the key; with no sibling to compare, a renamed key would look the same.
+    const outages = entry.outages === undefined && Number(entry.uptime) === 100
+      && Object.values(cu).some((e) => Array.isArray(e.outages)) ? [] : entry.outages
+    if (!Array.isArray(outages)) {
       return warnNextUptimeShape(componentName, 'componentsUptime entry carries no outages array')
     }
     const windowStart = nowMs - windowDays * 86_400_000
     // Collect (from, to, weight); the shared accumulator clamps an OPEN outage (`to` null → NaN) to now
     // and merges overlaps (worst-weight-wins) so an escalation isn't summed on top of itself.
     const intervals: OutageInterval[] = []
-    for (const outage of entry.outages) {
+    for (const outage of outages) {
       // Instatus states the impact fraction itself on a partial outage (`customImpactPercentage: 50`) —
       // use the provider's own number when they give it, and fall back to our documented weights when
       // they don't. Their figure is strictly better evidence than our 0.3 default.

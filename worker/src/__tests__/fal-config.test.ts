@@ -1,6 +1,6 @@
 // #758 — pin the fal.ai service config. fal is a generative-media inference platform (image/video/
-// audio/3D, 600+ models) added as a Replicate/Hugging Face peer. Its status page is Instatus (Next.js)
-// — since #1390 moved perplexity to incident.io, the only one left: a wrong statusComponent /
+// audio/3D, 600+ models) added as a Replicate/Hugging Face peer. Its status page is Instatus (Next.js):
+// a wrong statusComponent /
 // incidentKeywords would silently break uptime parsing or badge scoping with no runtime signal, so pin
 // the load-bearing fields.
 // Mirrors image-services-config.test.ts (#756) / observability-services-config.test.ts (#601).

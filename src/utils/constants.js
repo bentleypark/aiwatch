@@ -2,7 +2,7 @@ import { regionStatusOf } from './regionStatus'
 import { isDisplayAffected } from './statusDisplay'
 import { substituteGroupsFor, pickSubstitutes, flattenSubstitutes } from '../../api/_shared/substitutes'
 import {
-  EXCLUDE_FALLBACK, ROUTE_SUPPRESS, tierFor, tierLabelFor, isSpecializedSubTier, sharesCapability,
+  EXCLUDE_FALLBACK, API_TIER, noFallbackFor, ROUTE_SUPPRESS, tierFor, tierLabelFor, isSpecializedSubTier, sharesCapability,
   CAPABILITY_LABEL, CAPABILITY_TAG_LABEL, isCapabilityProvider, REQUIRED_CAPABILITY, REQUIRED_CAPABILITY_LABEL,
   meetsRequiredCapability, routingTier, routedCapability, capabilityTagsOf, effectiveTierFor, hasActiveIncident,
   orderForFallback, mergeGroupsShowingSameItems,
@@ -30,7 +30,7 @@ export const API_SERVICE_IDS = [
   'claude', 'openai', 'gemini', 'mistral', 'cohere', 'groq',
   'together', 'fireworks', 'cerebras', 'perplexity', 'huggingface', 'replicate', 'fal',
   'elevenlabs', 'xai', 'deepseek', 'kimi', 'openrouter', 'kilogateway', 'bedrock', 'azureopenai',
-  'pinecone', 'turbopuffer', 'stability', 'bfl', 'voyageai', 'jina', 'modal', 'twelvelabs', 'langsmith', 'helicone', 'langfuse', 'runway', 'luma', 'assemblyai', 'deepgram', 'fishaudio', 'speechmatics', 'tavily', 'firecrawl',
+  'pinecone', 'turbopuffer', 'stability', 'bfl', 'voyageai', 'jina', 'modal', 'twelvelabs', 'langsmith', 'helicone', 'langfuse', 'runway', 'luma', 'assemblyai', 'deepgram', 'fishaudio', 'speechmatics', 'lyceum', 'tavily', 'firecrawl',
 ]
 
 // AI web apps (no latency — web services, ordered before related API)
@@ -51,7 +51,7 @@ export const SERVICE_AND_APP_IDS = [
   // voice & speech AI
   'elevenlabs', 'assemblyai', 'deepgram', 'fishaudio', 'speechmatics',
   // inference / infrastructure
-  'huggingface', 'replicate', 'fal', 'pinecone', 'turbopuffer', 'stability', 'bfl', 'voyageai', 'jina', 'modal', 'twelvelabs',
+  'huggingface', 'replicate', 'fal', 'pinecone', 'turbopuffer', 'stability', 'bfl', 'voyageai', 'jina', 'modal', 'twelvelabs', 'lyceum',
   // search / RAG (#392, #2143)
   'tavily', 'firecrawl',
   // LLM observability (#601)
@@ -76,7 +76,7 @@ export const SERVICE_CATEGORIES = {
   llm:       { labelKey: 'filter.llm',       ids: ['claude', 'openai', 'gemini', 'xai', 'mistral', 'bedrock', 'azureopenai', 'cohere', 'groq', 'together', 'fireworks', 'cerebras', 'perplexity', 'deepseek', 'kimi', 'openrouter', 'kilogateway'] },
   agents:    { labelKey: 'filter.agents',    ids: ['claudecode', 'codex', 'cursor', 'copilot', 'windsurf', 'junie', 'kimicode'] },
   voice:     { labelKey: 'filter.voice',     ids: ['elevenlabs', 'assemblyai', 'deepgram', 'fishaudio', 'speechmatics'] }, // #658 — STT/TTS
-  inference: { labelKey: 'filter.inference', ids: ['huggingface', 'replicate', 'fal', 'modal', 'voyageai', 'jina', 'pinecone', 'turbopuffer', 'twelvelabs'] }, // catch-all for non-LLM API infra: model-hosting (hf/replicate/fal/modal) + embeddings (voyageai) + vector (pinecone/turbopuffer, #857). Observability (#601) and image (#756) split out to their own categories; vector stays here as a sidebar group (its ≥2-member split is a fallback tier only, #857) — remaining single-service sub-domains stay until they gain siblings
+  inference: { labelKey: 'filter.inference', ids: ['huggingface', 'replicate', 'fal', 'modal', 'voyageai', 'jina', 'pinecone', 'turbopuffer', 'twelvelabs', 'lyceum'] }, // catch-all for non-LLM API infra: model-hosting (hf/replicate/fal/modal) + embeddings (voyageai) + vector (pinecone/turbopuffer, #857). Observability (#601) and image (#756) split out to their own categories; vector stays here as a sidebar group (its ≥2-member split is a fallback tier only, #857) — remaining single-service sub-domains stay until they gain siblings
   search:    { labelKey: 'filter.search',    ids: ['tavily', 'firecrawl'] }, // #392 / #2143 — search & web-data APIs (Tavily + Firecrawl recommend each other, fallback tier 10)
   observability: { labelKey: 'filter.observability', ids: ['langsmith', 'helicone', 'langfuse'] }, // #601 — LLM observability/eval split out (LangSmith + Helicone + Langfuse recommend each other, fallback tier 6)
   video:     { labelKey: 'filter.video',     ids: ['runway', 'luma'] }, // #658 — video-gen (align membership with #601 fallback sub-tier)
@@ -231,7 +231,7 @@ export const ALL_SERVICES_FEED_URL = 'https://ai-watch.dev/feed.xml'
 const isLiveCandidate = (s) => s.status === 'operational' && !hasActiveIncident(s) && !s.incidentSourceStale
 
 export function getFallbacks(service, allServices) {
-  if (!service || !Array.isArray(allServices) || EXCLUDE_FALLBACK.includes(service.id)) return []
+  if (!service || !Array.isArray(allServices) || noFallbackFor(service.id)) return []
   if (service.fallbackSuppressed) return [] // #880 — the worker's verdict: outage outside the fallback scope
   // #1062 facet B — a single secondary-capability outage (e.g. OpenAI 'Images') routes to that
   // capability's tier; a secondary cap with no peer tier (realtime) suppresses.
@@ -278,7 +278,7 @@ export function substituteFallbacks(service, allServices) {
   if (service.fallbackSuppressed || routingTier(service) === ROUTE_SUPPRESS) return []
   const clean = allServices.filter(s => !EXCLUDE_FALLBACK.includes(s.id) && s.id !== service.id
     && isLiveCandidate(s))
-  return pickSubstitutes(groups, clean, (inGroup) => orderForFallback(inGroup, tierFor(service.id)))
+  return pickSubstitutes(groups, clean, (inGroup) => orderForFallback(inGroup, API_TIER[service.id] ?? 99))
     .map(({ group, items }) => ({ group, items: items.map(s => ({ id: s.id, name: s.name, aiwatchScore: s.aiwatchScore ?? null })) }))
 }
 
@@ -334,7 +334,7 @@ export function getGroupedFallbacks(affected, allServices) {
   // #1753 — MIRROR: unlisted anchors resolve first.
   const listedOf = new Map(affected.map(s => [s.id, substituteFallbacks(s, allServices)]))
   for (const svc of [...affected.filter(s => !listedOf.get(s.id)), ...affected.filter(s => listedOf.get(s.id))]) {
-    if (EXCLUDE_FALLBACK.includes(svc.id)) continue
+    if (noFallbackFor(svc.id)) continue
     const listed = listedOf.get(svc.id)
     if (listed) {
       for (const { group, items } of listed) {
@@ -431,7 +431,7 @@ export function shouldShowFallback(svcs, allRecovered) {
   // with. A service whose status source we can't read must never trigger a "switch to X" recommendation:
   // we'd be telling users to abandon a service we just admitted we can't see.
   if (!svcs.some(isDisplayAffected)) return false
-  if (svcs.every(s => EXCLUDE_FALLBACK.includes(s.id))) return false
+  if (svcs.every(s => noFallbackFor(s.id))) return false
   return true
 }
 

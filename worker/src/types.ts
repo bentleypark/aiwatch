@@ -466,15 +466,21 @@ export interface ServiceConfig {
   // asymmetry when the dependency's incidents don't match the service's
   // `incidentKeywords` filter. See #379 review for the trade-off.
   statusComponentIds?: string[]
-  // #606 — display-only per-component breakdown list, DECOUPLED from the badge.
+  // #606 — per-component breakdown list, DECOUPLED from the badge.
   // `statusComponentIds` drives both the worst-of badge AND the #604 breakdown; this
-  // field drives ONLY the breakdown (read by resolveSvcComponents, never resolveSvcStatus),
+  // field is read by resolveSvcComponents, never resolveSvcStatus,
   // so a service whose badge stays on the overall page indicator (no statusComponentIds)
   // can still surface a curated component card without changing its status determination.
   // Use for single-owner statuspages with rich components where worst-of'ing every
   // component into the badge would be too noisy (e.g. a Billing blip).
   // When both are set, the breakdown prefers displayComponentIds.
   displayComponentIds?: string[]
+  // Instatus ONLY (read inside fetchService's `instatusUrl` branch; inert elsewhere). The card's
+  // uptime is the worst of the whole `displayComponentIds` set instead of the one `statusComponent`,
+  // so it moves when any component the incident scope covers has an outage. Set it with an
+  // `incidentComponents` allowlist over the same components: wide incidents with narrow uptime is
+  // "an incident listed, uptime unaffected". Off by default, so `fal` keeps its single-component card.
+  uptimeOverDisplayComponents?: boolean
   // Per-component-id → group label, mirroring the OFFICIAL status page's component groups.
   // Applied in both breakdown paths: a matched component whose id is
   // present is tagged `group: <label>` so the UI collapses same-label components under one

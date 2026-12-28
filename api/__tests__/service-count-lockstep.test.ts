@@ -426,6 +426,17 @@ describe('#1384 /methodology per-source service counts are derived, not stated',
       .toEqual(ROWS.map(([k]) => k).sort())
   })
 
+  it('the Instatus row names every service on it, in the render and both locale maps', () => {
+    const copies = [
+      html.match(/<span data-i18n="s1\.src\.instatus">([^<]+)</)?.[1],
+      html.match(/'s1\.src\.instatus': '([^']*개 서비스[^']*)'/)?.[1],
+      html.match(/'s1\.src\.instatus': '([^']*services[^']*)'/)?.[1],
+    ]
+    for (const copy of copies) {
+      for (const id of BY_SOURCE['Instatus']) expect(copy).toContain(SERVICES.find((s) => s.id === id)!.name)
+    }
+  })
+
   it('the list is ordered by service count, which the page claims in its own lead', () => {
     // The lead says the sources are listed most-served first. Correcting RSS from 2 to 3 broke that
     // silently — it sat below Instatus's 2 — so the claim is pinned rather than trusted. Without

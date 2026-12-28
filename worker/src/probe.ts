@@ -37,6 +37,7 @@ export const PROBE_TARGETS: ProbeTarget[] = [
   { id: 'voyageai', url: 'https://api.voyageai.com/v1/embeddings' },
   { id: 'jina', url: 'https://api.jina.ai/v1/embeddings' },                       // #880 — app 401 (unknown /v1 path 404s), same path as voyageai
   { id: 'twelvelabs', url: 'https://api.twelvelabs.io/v1.3/indexes' },             // control-plane, 401
+  { id: 'lyceum', url: 'https://api.lyceum.technology/openai/v1/models' },         // #1979 — the API's own 401 (unknown /openai path 404)
   { id: 'tavily', url: 'https://api.tavily.com/usage' },                            // #392 — app 401 from Workers (garbage path 404)
   { id: 'firecrawl', url: 'https://api.firecrawl.dev/v2/team/credit-usage' },      // #2143 — app 401 from Workers (garbage 404; /v1/scrape 405 answers like its sibling /v1/crawl)
   // #678 — added after a live cross-check showed these have a stable, representative API path that

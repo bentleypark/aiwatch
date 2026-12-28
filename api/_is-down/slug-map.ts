@@ -64,6 +64,7 @@ export const SLUG_TO_SERVICE: Record<string, { id: string; name: string; provide
   'modal':           { id: 'modal',      name: 'Modal',            provider: 'Modal',       category: 'api', group: 'inference' },
   // Twelve Labs (#839) — video-understanding API (search/embed/analyze), not video generation. Slug == worker id.
   'twelvelabs':      { id: 'twelvelabs', name: 'Twelve Labs',      provider: 'Twelve Labs', category: 'api', group: 'inference' },
+  'lyceum':          { id: 'lyceum',     name: 'Lyceum',           provider: 'Lyceum',      category: 'api', group: 'inference' }, // #1979
   'tavily':          { id: 'tavily',     name: 'Tavily',           provider: 'Tavily',      category: 'api', group: 'search' }, // #392
   'firecrawl':       { id: 'firecrawl',  name: 'Firecrawl',        provider: 'Firecrawl',   category: 'api', group: 'search' }, // #2143
   // LangChain (LangSmith) (#561) — slug is 'langchain' (search volume) while the worker id is
@@ -151,6 +152,7 @@ export const RELATED_SLUGS: Record<string, string[]> = {
   'jina':           ['voyageai', 'pinecone', 'cohere'], // #880
   'modal':          ['replicate', 'huggingface'],
   'twelvelabs':     ['replicate', 'huggingface', 'runway', 'luma'],
+  'lyceum':         ['together', 'fireworks', 'huggingface', 'replicate'],
   // Search — same category (#392, #2143)
   'tavily':         ['firecrawl', 'perplexity'],
   'firecrawl':      ['tavily', 'perplexity'],
@@ -207,7 +209,7 @@ export const FAMILY_GROUPS: Record<string, ServiceFamily> = {
 // (unpaid editorial; `sponsored` would falsely mark it paid) and rankings stay Score-only. Kept
 // byte-identical to the SPA mirror in src/utils/constants.js (pinned by service-site-url-sync test).
 // EXCLUDE_FALLBACK services (replicate/huggingface/fal/modal/bedrock/azureopenai/
-// twelvelabs) are intentionally absent — they never appear as a fallback candidate.
+// twelvelabs/lyceum) are intentionally absent — they never appear as a fallback candidate.
 export const SERVICE_SITE_URL: Record<string, string> = {
   // LLM APIs
   claude: 'https://claude.com', openai: 'https://platform.openai.com', gemini: 'https://ai.google.dev',

@@ -20,7 +20,7 @@ Real-time monitoring dashboard for **AI services** — track status, latency, up
 
 | Desktop | Mobile |
 |---------|--------|
-| ![AIWatch Dashboard](docs/screenshot.png?v=8) | ![AIWatch Mobile](docs/screenshot-mobile.png?v=6) |
+| ![AIWatch Dashboard](docs/screenshot.png?v=9) | ![AIWatch Mobile](docs/screenshot-mobile.png?v=7) |
 
 **Share**
 [![Share on X](https://img.shields.io/badge/Share-X-000000?logo=x&logoColor=white)](https://twitter.com/intent/tweet?text=AIWatch%20%E2%80%94%20Real-time%20monitoring%20for%20AI%20services%20%28Claude%2C%20ChatGPT%2C%20Gemini%2C%20and%20more%29&url=https%3A%2F%2Fgithub.com%2Fbentleypark%2Faiwatch)
@@ -126,6 +126,7 @@ Grouped by the dashboard's category taxonomy (sidebar filters / Overview section
 | Jina AI | Jina AI | Atlassian Statuspage |
 | Modal | Modal | Better Stack RSS + uptime API |
 | Twelve Labs | Twelve Labs | Atlassian Statuspage |
+| Lyceum | Lyceum | Instatus (Next.js) |
 
 ### Search
 
@@ -377,6 +378,7 @@ Every monitored service — the same ids `/api/v1/status` returns.
 | `tavily` | Tavily | `firecrawl` | Firecrawl |
 | `lovable` | Lovable | `v0` | v0 |
 | `aistudio` | AI Studio | `kilogateway` | Kilo AI Gateway |
+| `lyceum` | Lyceum | | |
 
 ## Claude Code Statusline Integration
 

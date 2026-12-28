@@ -209,6 +209,14 @@ describe('getGroupedFallbacks (#445 multi-category incident alternatives)', () =
     expect(byCat.app).toEqual(['chatgpt'])
   })
 
+  it('an excluded service with a substitute list is answered from it, on every SPA gate', () => {
+    const lyceum = { ...op('lyceum', 'api', 'Lyceum', 90), status: 'down' }
+    const services = [lyceum, op('groq', 'api', 'Groq', 95), op('together', 'api', 'Together AI', 80), op('fireworks', 'api', 'Fireworks AI', 70)]
+    expect(getFallbacks(lyceum, services).map(f => f.id)).toEqual(['together', 'fireworks'])
+    expect(getGroupedFallbacks([lyceum], services).map(g => g.items.map(i => i.id))).toEqual([['together', 'fireworks']])
+    expect(shouldShowFallback([lyceum], false)).toBe(true)
+  })
+
   it('returns [] when every affected service is in EXCLUDE_FALLBACK', () => {
     const excluded = [
       { ...op('bedrock', 'api', 'AWS', 90), status: 'down' },
