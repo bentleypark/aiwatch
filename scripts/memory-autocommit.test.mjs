@@ -1,10 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cpSync, mkdtempSync, readFileSync, writeFileSync, mkdirSync, utimesSync, existsSync, rmSync } from 'node:fs'
+import { mkdtempSync, realpathSync, readFileSync, writeFileSync, mkdirSync, utimesSync, existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { execFileSync, spawn, spawnSync } from 'node:child_process'
-import { createServer } from 'node:http'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { autocommit, CAUSES, changedFiles, commitMessage, failureMessage, gitRunner, trackFailure, ALERT_AFTER_MS, LOCK_STALE_MS, MAX_FILES_IN_MESSAGE } from './memory-autocommit.mjs'
 
@@ -206,27 +205,39 @@ test('the command line entry point records a failed run', () => {
   assert.ok(existsSync(join(dir, '.git', 'autocommit-failing-since')))
 })
 
-test('the daily run notifies once syncing has failed for ALERT_AFTER_MS, whatever the reason', () => {
+test('any run notifies once syncing has failed for ALERT_AFTER_MS, then once per ALERT_AFTER_MS', () => {
   const { dir } = setup()
   const sent = []
-  const at = (status, trigger, now) => trackFailure({ dir, trigger, now, result: { status }, notify: (m) => sent.push(m) })
+  const at = (status, now) => trackFailure({ dir, now, result: { status }, notify: (m) => sent.push(m) })
   const t0 = Date.UTC(2026, 11, 16, 12)
-  at('committed-local', 'session-end', t0)
-  at('committed-local', 'daily', t0 + ALERT_AFTER_MS - 1)
+  at('committed-local', t0)
+  at('committed-local', t0 + ALERT_AFTER_MS - 1)
+  at('locked', t0 + ALERT_AFTER_MS)
   assert.equal(sent.length, 0)
-  at('busy', 'session-end', t0 + ALERT_AFTER_MS)
-  assert.equal(sent.length, 0)
-  at('locked', 'daily', t0 + ALERT_AFTER_MS)
-  assert.equal(sent.length, 0)
-  at('busy', 'daily', t0 + ALERT_AFTER_MS)
-  at('lint-failed', 'daily', t0 + 2 * ALERT_AFTER_MS)
-  assert.equal(sent.length, 2)
+  at('busy', t0 + ALERT_AFTER_MS)
+  assert.equal(sent.length, 1)
   assert.match(sent[0], /2026-12-16부터 .*원인: git 작업이 중간에/)
+  at('busy', t0 + 2 * ALERT_AFTER_MS - 1)
+  assert.equal(sent.length, 1)
+  at('lint-failed', t0 + 2 * ALERT_AFTER_MS)
+  assert.equal(sent.length, 2)
   for (const good of ['pushed', 'clean']) {
-    at(good, 'session-end', t0 + 3 * ALERT_AFTER_MS)
-    at('busy', 'daily', t0 + 4 * ALERT_AFTER_MS)
+    at(good, t0 + 3 * ALERT_AFTER_MS)
+    at('busy', t0 + 4 * ALERT_AFTER_MS)
     assert.equal(sent.length, 2)
   }
+  at('busy', t0 + 5 * ALERT_AFTER_MS)
+  assert.equal(sent.length, 3)
+})
+
+test('a notification that could not be sent is tried again on the next run', () => {
+  const { dir } = setup()
+  let tries = 0
+  const at = (now) => trackFailure({ dir, now, result: { status: 'busy' }, notify: () => { tries++; throw new Error('offline') } })
+  at(1)
+  assert.throws(() => at(1 + ALERT_AFTER_MS), /offline/)
+  assert.throws(() => at(2 + ALERT_AFTER_MS), /offline/)
+  assert.equal(tries, 2)
 })
 
 test('the message explains the cause and leaves out the detail', () => {
@@ -234,6 +245,7 @@ test('the message explains the cause and leaves out the detail', () => {
   assert.ok(text.includes(`원인: ${CAUSES.conflict}. 로그`))
   assert.doesNotMatch(text, /secret\.md/)
   assert.ok(failureMessage(0, { status: 'lint-failed', detail: 'x' }).includes(CAUSES['lint-failed']))
+  assert.match(failureMessage(0, { status: 'busy' }, 'Air.local'), /^\*\*AIWatch memory \(Air\):/)
 })
 
 function explained(r, cause) {
@@ -241,61 +253,31 @@ function explained(r, cause) {
   assert.ok(CAUSES[cause])
 }
 
-async function dailyFailure(webhook, script = fileURLToPath(new URL('./memory-autocommit.mjs', import.meta.url))) {
-  const { dir } = setup()
+test('a session-end run starts the alert workflow of the bundle repo; a refusal is logged and tried again', () => {
+  const { root, dir } = setup()
   sh(dir, 'checkout', '-q', '--detach')
   writeFileSync(join(dir, '.git', 'autocommit-failing-since'), String(Date.now() - 2 * ALERT_AFTER_MS))
-  const env = { ...process.env, MEMORY_DIR: dir, DISCORD_WEBHOOK_URL: webhook }
-  if (webhook === undefined) delete env.DISCORD_WEBHOOK_URL
-  const child = spawn(process.execPath, [script, '--trigger', 'daily'], { env })
-  let stderr = ''
-  child.stderr.on('data', (d) => { stderr += d })
-  const code = await new Promise((done) => child.on('close', done))
-  return { code, stderr }
-}
-
-test('the daily command posts to the webhook from the environment or worker/.dev.vars, and a refused post is logged without its address', async () => {
-  const posts = []
-  let status = 204
-  const server = createServer(async (req, res) => {
-    let body = ''
-    for await (const chunk of req) body += chunk
-    posts.push(JSON.parse(body))
-    res.writeHead(status).end()
-  })
-  await new Promise((done) => server.listen(0, '127.0.0.1', done))
-  const url = `http://127.0.0.1:${server.address().port}/secret-token`
-  try {
-    const sent = await dailyFailure(url)
-    assert.equal(sent.code, 1)
-    assert.doesNotMatch(sent.stderr, /notification failed/)
-    assert.equal(posts.length, 1)
-    assert.match(posts[0].content, /원인: git 작업이 중간에/)
-    const copy = mkdtempSync(join(tmpdir(), 'memory-autocommit-repo-'))
-    cpSync(fileURLToPath(new URL('.', import.meta.url)), join(copy, 'scripts'), { recursive: true })
-    mkdirSync(join(copy, 'worker'))
-    writeFileSync(join(copy, 'worker', '.dev.vars'), `OTHER=x\nDISCORD_WEBHOOK_URL=${url}\n`)
-    assert.doesNotMatch((await dailyFailure(undefined, join(copy, 'scripts', 'memory-autocommit.mjs'))).stderr, /notification failed/)
-    assert.equal(posts.length, 2)
-    rmSync(copy, { recursive: true, force: true })
-    status = 404
-    const refused = await dailyFailure(url)
-    assert.equal(refused.code, 1)
-    assert.match(refused.stderr, /notification failed: HTTP 404/)
-    assert.doesNotMatch(refused.stderr, /secret-token/)
-  } finally {
-    server.close()
+  const bin = join(root, 'bin')
+  const calls = join(root, 'calls')
+  mkdirSync(bin)
+  const run = (exit) => {
+    writeFileSync(join(bin, 'gh'), `#!/bin/sh\n{ pwd -P; printf '%s\\n' "$@"; } >> '${calls}'\necho refused >&2\nexit ${exit}\n`, { mode: 0o755 })
+    const script = fileURLToPath(new URL('./memory-autocommit.mjs', import.meta.url))
+    return spawnSync(process.execPath, [script, '--trigger', 'session-end'], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, MEMORY_DIR: dir } })
   }
-})
-
-test('an unusable or missing webhook is logged without its address and keeps the exit code', async () => {
-  for (const url of ['not a url secret-token', 'http://127.0.0.1:1/secret-token', '']) {
-    const r = await dailyFailure(url)
-    assert.equal(r.code, 1)
-    assert.match(r.stderr, /\(daily\): busy/)
-    assert.match(r.stderr, /notification failed: \S/)
-    assert.doesNotMatch(r.stderr, /secret-token/)
-  }
+  const refused = run(1)
+  assert.equal(refused.status, 1)
+  assert.match(refused.stderr, /\(session-end\): busy/)
+  assert.match(refused.stderr, /notification failed: refused/)
+  rmSync(calls)
+  assert.doesNotMatch(run(0).stderr, /notification failed/)
+  const [cwd, ...args] = readFileSync(calls, 'utf8').trim().split('\n')
+  assert.equal(cwd, realpathSync(dir))
+  assert.deepEqual(args.slice(0, 4), ['workflow', 'run', 'sync-alert.yml', '-f'])
+  assert.match(args[4], /^message=.*원인: git 작업이 중간에/)
+  rmSync(calls)
+  run(0)
+  assert.ok(!existsSync(calls))
 })
 
 test('an unpushed auto commit is pushed on a later clean run', () => {
