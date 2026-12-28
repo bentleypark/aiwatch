@@ -54,6 +54,73 @@ test('a clean bundle is a no-op', () => {
   assert.equal(remoteSubject(remote), 'seed')
 })
 
+test('a clean bundle that is behind is brought level with the remote, and nothing is pushed', () => {
+  const { root, remote, dir } = setup()
+  pushFromOther(root, remote, { 'page.md': 'theirs\n', 'other.md': 'x\n' })
+  const r = autocommit({ dir, trigger: 'test', lint: ok })
+  assert.deepEqual(r, { status: 'clean', detail: 'pulled 1 commit(s)' })
+  assert.equal(readFileSync(join(dir, 'page.md'), 'utf8'), 'theirs\n')
+  assert.ok(existsSync(join(dir, 'other.md')))
+  assert.equal(sh(dir, 'rev-parse', 'HEAD'), sh(dir, 'rev-parse', '@{u}'))
+  assert.equal(remoteSubject(remote), 'theirs')
+  assert.deepEqual(autocommit({ dir, trigger: 'test', lint: ok }), { status: 'clean', detail: '' })
+})
+
+test('a clean bundle that cannot reach the remote is not called clean', () => {
+  const { root, dir } = setup()
+  sh(dir, 'remote', 'set-url', 'origin', join(root, 'gone.git'))
+  const r = autocommit({ dir, trigger: 'test', lint: ok })
+  assert.equal(r.status, 'not-pulled')
+  assert.match(r.detail, /^fetch:/)
+  explained(r, 'fetch')
+})
+
+test('a pull that would overwrite an ignored local file is refused and leaves the folder as it was', () => {
+  const { root, remote, dir } = setup()
+  pushFromOther(root, remote, { 'page.md': 'theirs\n', 'local.md': 'theirs\n' })
+  writeFileSync(join(dir, '.git', 'info', 'exclude'), 'local.md\n')
+  writeFileSync(join(dir, 'local.md'), 'mine\n')
+  const r = autocommit({ dir, trigger: 'test', lint: ok })
+  assert.equal(r.status, 'not-pulled')
+  explained(r, 'merge')
+  assert.equal(readFileSync(join(dir, 'local.md'), 'utf8'), 'mine\n')
+  assert.equal(readFileSync(join(dir, 'page.md'), 'utf8'), 'one\n')
+})
+
+test('a clean bundle holding a commit the remote dropped by a rewrite stays as it is', () => {
+  const { root, remote, dir } = setup()
+  pushFromOther(root, remote, { 'removed.md': 'x\n' })
+  sh(dir, 'pull', '-q')
+  const other = join(root, 'other')
+  sh(other, 'reset', '-q', '--hard', 'HEAD~1')
+  writeFileSync(join(other, 'other.md'), 'x\n')
+  sh(other, 'add', '-A'); sh(other, 'commit', '-q', '-m', 'rewritten'); sh(other, 'push', '-q', '-f')
+  for (const status of ['not-pulled', 'committed-local']) {
+    const r = autocommit({ dir, trigger: 'test', lint: ok })
+    assert.equal(r.status, status)
+    explained(r, 'rewritten')
+    assert.ok(existsSync(join(dir, 'removed.md')))
+    assert.equal(remoteSubject(remote), 'rewritten')
+  }
+})
+
+test('a rewritten remote is not merged into a clean bundle that has no reflog', () => {
+  const { root, remote, dir } = setup()
+  pushFromOther(root, remote, { 'removed.md': 'x\n' })
+  sh(dir, 'pull', '-q')
+  sh(dir, 'config', 'core.logAllRefUpdates', 'false')
+  rmSync(join(dir, '.git', 'logs'), { recursive: true, force: true })
+  const head = sh(dir, 'rev-parse', 'HEAD')
+  const other = join(root, 'other')
+  sh(other, 'reset', '-q', '--hard', 'HEAD~1')
+  writeFileSync(join(other, 'other.md'), 'x\n')
+  sh(other, 'add', '-A'); sh(other, 'commit', '-q', '-m', 'rewritten'); sh(other, 'push', '-q', '-f')
+  const r = autocommit({ dir, trigger: 'test', lint: ok })
+  assert.equal(r.status, 'not-pulled')
+  explained(r, 'merge')
+  assert.equal(sh(dir, 'rev-parse', 'HEAD'), head)
+})
+
 test('a dirty bundle is committed and pushed', () => {
   const { remote, dir } = setup()
   writeFileSync(join(dir, 'page.md'), 'two\n')

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// #2006 — commit and push the memory bundle once its structural lint passes.
+// #2006 — commit and push the memory bundle once its structural lint passes; with nothing to push, pull it.
 // Run by the `SessionEnd` hook, the last step of `memory-ingest`, and a daily launchd job:
 //   node scripts/memory-autocommit.mjs --trigger session-end|ingest|daily
 import { spawnSync } from 'node:child_process'
@@ -74,8 +74,9 @@ function acquireLock(lockDir, now) {
 }
 
 /**
- * Returns `{ status, detail }`, plus `cause` on committed-local; status is one of
- * locked | busy | no-upstream | clean | lint-failed | commit-failed | committed-local | pushed.
+ * Returns `{ status, detail }`, plus `cause` on committed-local and not-pulled; status is one of
+ * locked | busy | no-upstream | clean | lint-failed | commit-failed | committed-local | not-pulled | pushed.
+ * `clean` means nothing to push and level with the remote; `not-pulled` means nothing to push but the remote could not be brought in.
  */
 export function autocommit({ dir, trigger, lint, auditSync, git = gitRunner(dir), now = Date.now(), date = new Date(now).toISOString().slice(0, 10) }) {
   const lockDir = join(dir, '.git', 'autocommit.lock')
@@ -105,11 +106,18 @@ export function autocommit({ dir, trigger, lint, auditSync, git = gitRunner(dir)
     }
     const ahead = git(['log', '--format=%s', '@{u}..HEAD'])
     if (!ahead.ok) return { status: 'no-upstream', detail: ahead.out }
-    if (!ahead.out) return { status: 'clean', detail: '' }
+    const unsynced = ahead.out ? 'committed-local' : 'not-pulled'
     const fetch = git(['fetch', '-q'], { network: true })
-    if (!fetch.ok) return { status: 'committed-local', cause: 'fetch', detail: `fetch: ${fetch.out}` }
+    if (!fetch.ok) return { status: unsynced, cause: 'fetch', detail: `fetch: ${fetch.out}` }
     const fork = git(['merge-base', '--fork-point', '@{u}', 'HEAD'])
-    if (fork.ok && !git(['merge-base', '--is-ancestor', fork.out, '@{u}']).ok) return { status: 'committed-local', cause: 'rewritten', detail: 'the remote history was rewritten, bring this clone over by hand' }
+    if (fork.ok && !git(['merge-base', '--is-ancestor', fork.out, '@{u}']).ok) return { status: unsynced, cause: 'rewritten', detail: 'the remote history was rewritten, bring this clone over by hand' }
+    if (!ahead.out) {
+      const behind = Number(git(['rev-list', '--count', 'HEAD..@{u}']).out)
+      if (behind === 0) return { status: 'clean', detail: '' }
+      const ff = git(['merge', '-q', '--ff-only', '--no-overwrite-ignore', '@{u}'])
+      if (!ff.ok) return { status: unsynced, cause: 'merge', detail: `merge: ${ff.out}` }
+      return { status: 'clean', detail: `pulled ${behind} commit(s)` }
+    }
     const byHand = ahead.out.split('\n').filter((s) => !s.startsWith('auto('))
     if (byHand.length) return { status: 'committed-local', cause: 'by-hand', detail: `hand commit(s) ahead, push them by hand: ${byHand.join(' | ')}` }
     const trial = git(['merge-tree', '--write-tree', '--name-only', '--no-messages', 'HEAD', '@{u}'])
