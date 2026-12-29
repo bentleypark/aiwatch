@@ -1,16 +1,17 @@
 // Instatus Next.js pages as served on 2026-12-20: component definitions without a `group` field, keys
 // between `notices` and `metrics`, and notices that no longer list their components. The fixtures are
 // cut from the live pages (status.fal.ai; instatus.instatus.com, which had two open incidents; and
-// lyceum-status.instatus.com, read 2026-12-24).
+// lyceum-status.instatus.com, read 2026-12-24; and status.fal.ai again, read 2026-12-29).
 
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { __resetInstatusUptimeWarnings, parseInstatusComponents, parseInstatusIncidentsResult, parseInstatusReportedUptime, parseInstatusUptime } from '../parsers/instatus'
-import { SERVICES, filterIncidents } from '../services'
+import { SERVICES, filterIncidents, resolveSvcComponents } from '../services'
 
 const read = (name: string) => readFileSync(fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url)), 'utf8')
 const falPage = read('instatus-next-fal-2026-12-20.html')
+const falNoOutagePage = read('instatus-next-fal-2026-12-29.html')
 const ongoingPage = read('instatus-next-ongoing-2026-12-20.html')
 const lyceumPage = read('instatus-next-lyceum-2026-12-24.html')
 const fal = SERVICES.find((s) => s.id === 'fal')!
@@ -22,9 +23,20 @@ const incidentsOf = (page: string) => {
 }
 
 describe('fal.ai page, 2026-12-20', () => {
-  it('lists the three top-level components, not their children', () => {
-    expect(parseInstatusComponents(falPage).map((c) => [c.name, c.status])).toEqual([
-      ['Website', 'operational'], ['API', 'operational'], ['Official Models', 'operational'],
+  it('lists each component followed by its children', () => {
+    expect(parseInstatusComponents(falPage).map((c) => c.name)).toEqual([
+      'Website', 'Serverless Dashboard', 'Dashboard', 'API', 'Serverless API', 'Model API', 'Official Models',
+    ])
+  })
+
+  it('shows the two API children under an API group, each with its own status', () => {
+    const child = /(Serverless API\\"\},\\"order\\":2,\\"status\\":\\")OPERATIONAL/
+    expect(falPage).toMatch(child)
+    const components = parseInstatusComponents(falPage.replace(child, '$1MAJOROUTAGE'))
+    expect(resolveSvcComponents(fal, { components })).toEqual([
+      { id: 'cmp1437hn01j2bv9drf8hek1u', name: 'Model API', status: 'operational', group: 'API' },
+      { id: 'cmp13tlgl03eq8r1zsqnwv9kn', name: 'Serverless API', status: 'down', group: 'API' },
+      { id: 'clzu5ivf0385762icocgwepue4u', name: 'Official Models', status: 'operational' },
     ])
   })
 
@@ -76,18 +88,21 @@ describe('component definitions outside a `components` list', () => {
   })
 })
 
+type EditUptime = (entries: Record<string, { uptime: string; outages?: unknown }>) => void
+// Rewrites a page's componentsUptime entries, asserting the rewrite took.
+const editUptime = (page: string, edit: EditUptime) => {
+  const [, escaped] = page.match(/push\(\[1,("[\s\S]*")\]\)/)!
+  const payload = JSON.parse(JSON.parse(escaped) as string)
+  const before = JSON.stringify(payload)
+  edit(payload.componentsUptime)
+  expect(JSON.stringify(payload)).not.toBe(before)
+  return `<script>self.__next_f.push([1,${JSON.stringify(JSON.stringify(payload))}])</script>`
+}
+
 describe('a component with no `outages` key (Lyceum page, 2026-12-24)', () => {
   const NOW = Date.parse('2026-12-24T05:00:00Z')
   const SCOPE = ['Model Inference', 'Serverless Inference API', 'API Gateway']
-  // Rewrites the page's componentsUptime entries, asserting the rewrite took.
-  const withUptime = (edit: (entries: Record<string, { uptime: string; outages?: unknown }>) => void) => {
-    const [, escaped] = lyceumPage.match(/push\(\[1,("[\s\S]*")\]\)/)!
-    const payload = JSON.parse(JSON.parse(escaped) as string)
-    const before = JSON.stringify(payload)
-    edit(payload.componentsUptime)
-    expect(JSON.stringify(payload)).not.toBe(before)
-    return `<script>self.__next_f.push([1,${JSON.stringify(JSON.stringify(payload))}])</script>`
-  }
+  const withUptime = (edit: EditUptime) => editUptime(lyceumPage, edit)
   const SERVERLESS_ID = 'cmrjn3yjw02pv1bo2ap0pac7p'
   let warn: ReturnType<typeof vi.spyOn>
 
@@ -118,9 +133,40 @@ describe('a component with no `outages` key (Lyceum page, 2026-12-24)', () => {
     expect(warn).toHaveBeenCalled()
   })
 
-  it('has no figure when no component carries the key (a renamed key reads the same)', () => {
+  it('has no figure when no component carries the key and one reads below 100', () => {
     const page = withUptime((e) => { for (const entry of Object.values(e)) delete entry.outages })
     expect(parseInstatusUptime(page, 'Model Inference', NOW)).toBeNull()
+    expect(warn).toHaveBeenCalled()
+  })
+})
+
+describe('a page where no component has an `outages` key (fal.ai, 2026-12-29)', () => {
+  const NOW = Date.parse('2026-12-29T09:30:00Z')
+  const WEBSITE_ID = 'clzmj6mni0276gwmw95xftvtd'
+  let warn: ReturnType<typeof vi.spyOn>
+
+  beforeEach(() => {
+    __resetInstatusUptimeWarnings()
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  it('reads 100% when every component reads 100, without a shape warning', () => {
+    expect(falNoOutagePage).not.toContain('outages')
+    expect(parseInstatusUptime(falNoOutagePage, 'API', NOW)).toEqual({ pct: 100, todayWeightedOutageSec: 0 })
+    expect(warn).not.toHaveBeenCalled()
+  })
+
+  it('has no figure when the key was renamed, though every component reads 100', () => {
+    const page = falPage.replaceAll('\\"outages\\":', '\\"events\\":')
+    expect(page).not.toBe(falPage)
+    expect(parseInstatusUptime(page, 'API', NOW)).toBeNull()
+    expect(warn).toHaveBeenCalled()
+  })
+
+  it('has no figure when another component reads below 100', () => {
+    const page = editUptime(falNoOutagePage, (e) => { e[WEBSITE_ID].uptime = '99.90' })
+    expect(parseInstatusUptime(page, 'API', NOW)).toBeNull()
     expect(warn).toHaveBeenCalled()
   })
 })

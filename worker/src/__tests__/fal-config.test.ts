@@ -27,9 +27,10 @@ describe('#758 fal.ai inference service config', () => {
     expect(s!.incidentKeywords).toEqual(['api'])
   })
 
-  it('fal shows API + Official Models; Website is not shown (#1821)', () => {
+  it('fal shows the API group members (#2244) + Official Models; Website is not shown (#1821)', () => {
     const s = SERVICES.find((x) => x.id === 'fal')!
-    expect(s.displayComponentIds).toEqual(['clzmj6mnv0283gwmwtdqtt9u3', 'clzu5ivf0385762icocgwepue4u'])
+    expect(s.displayComponentIds).toEqual(['cmp1437hn01j2bv9drf8hek1u', 'cmp13tlgl03eq8r1zsqnwv9kn', 'clzu5ivf0385762icocgwepue4u'])
+    expect(s.componentGroupsInline).toBe(true)
   })
 
   it('fal is excluded from fallback (self-serve inference platform, like Replicate/Hugging Face)', () => {

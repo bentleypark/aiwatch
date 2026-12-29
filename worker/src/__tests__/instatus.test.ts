@@ -500,10 +500,8 @@ describe('parseInstatusIncidents — Next.js component capture (#623, keyword-sc
 })
 
 describe('parseInstatusComponents (#761) — per-component snapshot', () => {
-  // Mirrors the real status.fal.ai / status.perplexity.com Next.js payload: top-level component
-  // definitions carry `"id":"…","name":{"default":"…"},…,"status":"<STATE>"`. Children (e.g. fal's
-  // "Model API" under the "API" group) serialize differently and are intentionally NOT matched, so
-  // the snapshot stays at a uniform top-level granularity.
+  // Mirrors the real status.fal.ai / status.perplexity.com Next.js payload: component definitions
+  // carry `"id":"…","name":{"default":"…"},…,"status":"<STATE>"`.
   function nextHtmlWithComponents(states: Record<string, string>) {
     const comp = (id: string, name: string, status: string) =>
       `{\\"id\\":\\"${id}\\",\\"name\\":{\\"default\\":\\"${name}\\"},\\"nameHtml\\":{\\"default\\":\\"\\u003cp\\u003e${name}\\u003c/p\\u003e\\"},\\"isCollapsed\\":false,\\"order\\":1,\\"showUptime\\":true,\\"status\\":\\"${status}\\",\\"isParent\\":false,\\"group\\":null,\\"children\\":[]}`
@@ -582,17 +580,18 @@ describe('parseInstatusComponents (#761) — per-component snapshot', () => {
   })
 
   // #911 — a CHILD sub-component (e.g. fal's "Model API" under the "API" parent) ALSO carries the
-  // `{"en":…,"default":…}` shape. It is nested in its parent's `children`, so it stays off the card.
-  it('excludes a child sub-component that shares the `en` name shape (fal Model API)', () => {
+  // `{"en":…,"default":…}` shape, nested in its parent's `children`.
+  it('lists a child after its parent, with its own status (fal Model API)', () => {
     // Parent "API" with the child "Model API" nested under it.
     const parent =
       `{\\"id\\":\\"clzmj6mnv0283gwmwtdqtt9u3\\",\\"name\\":{\\"default\\":\\"API\\"},\\"nameHtml\\":{\\"default\\":\\"\\u003cp\\u003eAPI\\u003c/p\\u003e\\"},\\"isCollapsed\\":false,\\"order\\":1,\\"showUptime\\":true,\\"status\\":\\"OPERATIONAL\\",\\"isParent\\":true,\\"group\\":null,\\"children\\":[` +
         `{\\"id\\":\\"cmp1437hn01j2bv9drf8hek1u\\",\\"name\\":{\\"en\\":\\"Model API\\",\\"default\\":\\"Model API\\"},\\"nameHtml\\":{\\"en\\":\\"\\u003cp\\u003eModel API\\u003c/p\\u003e\\",\\"default\\":\\"\\u003cp\\u003eModel API\\u003c/p\\u003e\\"},\\"isCollapsed\\":true,\\"order\\":1,\\"showUptime\\":true,\\"status\\":\\"MAJOROUTAGE\\",\\"isParent\\":false,\\"children\\":[]}` +
       `]}`
     const comps = parseInstatusComponents(`<script>self.__next_f.push([1,"x:\\"components\\":[${parent}]"])</script>`)
-    expect(comps.map((c) => c.name)).toEqual(['API'])                 // parent only
-    expect(comps.map((c) => c.id)).not.toContain('cmp1437hn01j2bv9drf8hek1u') // child dropped
-    expect(comps.find((c) => c.name === 'API')!.status).toBe('operational')
+    expect(comps).toEqual([
+      { id: 'clzmj6mnv0283gwmwtdqtt9u3', name: 'API', status: 'operational' },
+      { id: 'cmp1437hn01j2bv9drf8hek1u', name: 'Model API', status: 'major_outage' },
+    ])
   })
 
   // #911 — an incident notice also serializes `{"en":…,"default":…}` and is not a component.

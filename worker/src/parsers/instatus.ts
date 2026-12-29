@@ -61,24 +61,26 @@ function readNextComponentTree(u: string): NextComponent[] {
   for (let at = u.indexOf(key); at !== -1; at = u.indexOf(key, at + key.length)) {
     const list = parseJsonAt(u, at + key.length - 1)
     if (Array.isArray(list) && list.some((c) => c?.nameHtml)) {
-      return (list as NextComponent[]).filter((c) => c?.id && typeof c.name?.default === 'string')
+      return (list as NextComponent[]).filter(isNamedComponent)
     }
   }
   return []
 }
 
+function isNamedComponent(c: NextComponent | undefined): boolean {
+  return !!c?.id && typeof c.name?.default === 'string'
+}
+
+/** Each component followed by its children. */
+function withChildren(list: NextComponent[]): NextComponent[] {
+  return list.filter(isNamedComponent).flatMap((c) => [c, ...withChildren(c.children ?? [])])
+}
+
 // #623 — component id → display name, to resolve a notice's components into Incident.componentNames.
-// `top-level` is the card's granularity; `all` adds children, which incidents reference (#1830).
+// `top-level` is what uptime is looked up by; `all` adds children, which incidents reference (#1830).
 function buildInstatusComponentMap(html: string, scope: 'top-level' | 'all' = 'top-level'): Map<string, string> {
-  const map = new Map<string, string>()
-  const add = (list: NextComponent[]) => {
-    for (const c of list) {
-      map.set(c.id, c.name.default)
-      if (scope === 'all' && c.children) add(c.children)
-    }
-  }
-  add(readNextComponentTree(unescapeJsString(html)))
-  return map
+  const tree = readNextComponentTree(unescapeJsString(html))
+  return new Map((scope === 'all' ? withChildren(tree) : tree).map((c) => [c.id, c.name.default]))
 }
 
 // #761 — map an Instatus component-status string to the Atlassian-Statuspage vocabulary that
@@ -275,13 +277,13 @@ function warnNuxtOverlayNoop(): void {
 // formats expose it differently, so this is the single entry point and dispatches (mirroring
 // `parseInstatusIncidents` / `parseInstatusUptime`): Next.js reads a real per-component `status`
 // field below; Nuxt has none and derives it from incident attribution in `parseInstatusNuxtComponents`.
-// Returns the Atlassian-shaped {id,name,status} of the top-level components so it feeds
+// Returns the Atlassian-shaped {id,name,status} of the components and their children (#2244) so it feeds
 // `resolveSvcComponents()` (with the service's `displayComponentIds`) like a summary.json list.
 export function parseInstatusComponents(html: string): Array<{ id: string; name: string; status: string }> {
   if (html.includes('__NUXT_DATA__')) return parseInstatusNuxtComponents(html)
   if (!html.includes('__next_f')) return []
   const u = unescapeJsString(html)
-  const out = readNextComponentTree(u).map((c) => ({
+  const out = withChildren(readNextComponentTree(u)).map((c) => ({
     id: c.id,
     name: c.name.default,
     status: instatusComponentStatusToStatuspage(c.status ?? 'OPERATIONAL'),
@@ -684,6 +686,10 @@ function warnNextUptimeShape(componentName: string, reason: string): null {
   return null
 }
 
+function isBareFullUptime(entry: InstatusNextUptimeEntry): boolean {
+  return Number(entry.uptime) === 100 && Object.keys(entry).every((key) => key === 'uptime')
+}
+
 function parseInstatusNextUptime(html: string, componentName: string, nowMs: number, windowDays: number): InstatusUptime | null {
   // Resolve component name → id, then read componentsUptime[id] from the unescaped JSON.
   let id: string | undefined
@@ -707,10 +713,11 @@ function parseInstatusNextUptime(html: string, componentName: string, nowMs: num
     // is the page's own aggregate over ITS period (these pages declare `maxUptimeDays: 90`). This puts
     // Instatus on the same trailing 30 days as the other sources. NOT "the same weighting everywhere"
     // (#1110): a published `customImpactPercentage` wins over the 1.0/0.3 default just below.
-    // A component with no recorded outage has no `outages` key. That reads as "none" only while a sibling
-    // still carries the key; with no sibling to compare, a renamed key would look the same.
+    // A component with no recorded outage has no `outages` key. That reads as "none" while a sibling still
+    // carries the key, or when every entry is a bare 100: a renamed key would leave an unknown one behind.
+    const entries = Object.values(cu)
     const outages = entry.outages === undefined && Number(entry.uptime) === 100
-      && Object.values(cu).some((e) => Array.isArray(e.outages)) ? [] : entry.outages
+      && (entries.some((e) => Array.isArray(e.outages)) || entries.every(isBareFullUptime)) ? [] : entry.outages
     if (!Array.isArray(outages)) {
       return warnNextUptimeShape(componentName, 'componentsUptime entry carries no outages array')
     }
