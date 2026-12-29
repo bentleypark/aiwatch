@@ -41,6 +41,8 @@ persistent memory (MemPalace retired, #891). This skill is the **ingest** operat
    - **Quote any `description`/`title` containing a bare `#`** (e.g. `#N`) — unquoted YAML treats `#` as a
      comment and truncates the value.
    - The harness normalizes frontmatter on write (relocates `type`/`title`/`tags` under `metadata:`) — expected, don't fight it.
+   - A `decision`, `constraint` or `reference` page also gets `verified` and `stale_after`, by the rules in
+     [decision-graph.md](../../../docs/reference/decision-graph.md#when-a-page-was-last-checked-2243).
 4. **Index**: add one line to `MEMORY.md` under the right section (`- [Title](file.md) — hook`). Never put memory
    content in MEMORY.md — one line per page.
 5. **Log**: append one line to `memory/log.md` — `YYYY-MM-DD ingest: <slug> (<why in a few words>)`.

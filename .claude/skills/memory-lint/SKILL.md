@@ -61,6 +61,10 @@ time; without periodic linting it drifts. This is the **lint** operation of the 
    them and read the copies side by side. A copy that repeats the rule is not a finding.
    Report a copy that permits what another forbids, names a different command,
    or states a count the file it describes no longer has.
+8. **Expired or undated checks** (#2243) — `lint:graph` lists the pages past `stale_after` and those with no
+   `verified`. Re-check a listed page against its sources, correct it, then set both fields; a page you could
+   not confirm stays listed. Rules:
+   [decision-graph.md](../../../docs/reference/decision-graph.md#when-a-page-was-last-checked-2243).
 
 ## Output
 - Write a `YYYY-MM-DD lint: <n> findings (<summary>)` line to `memory/log.md`.

@@ -335,6 +335,26 @@ export function findUnclaimed(claimed, boardIssues, initiativeLabels = ['area:bi
     .map((i) => i.number)
 }
 
+/** Page types that carry `verified` / `stale_after`. Rules: docs/reference/decision-graph.md (#2243). */
+export const CHECKED_PREFIXES = ['decision_', 'constraint_', 'reference_']
+
+/** @returns {{unverified: string[], expired: string[], invalid: string[]}} page names, sorted */
+export function verificationReport(pages, now) {
+  const report = { unverified: [], expired: [], invalid: [] }
+  for (const name of Object.keys(pages).sort()) {
+    if (!CHECKED_PREFIXES.some((p) => name.startsWith(p))) continue
+    const frontmatter = /^---\n([\s\S]*?)\n---/.exec(pages[name])?.[1] ?? ''
+    const verified = /^\s*verified:(.*)$/m.exec(frontmatter)?.[1]
+    const staleAfter = /^\s*stale_after:(.*)$/m.exec(frontmatter)?.[1]
+    const at = verified === undefined ? null : Date.parse(/\bat:\s*["']?([^"',}\s]+)/.exec(verified)?.[1])
+    const until = staleAfter === undefined ? null : Date.parse(staleAfter.trim().replace(/^["']|["']$/g, ''))
+    if (Number.isNaN(at) || Number.isNaN(until)) report.invalid.push(name)
+    else if (at === null) report.unverified.push(name)
+    else if (until !== null && until <= Date.parse(now)) report.expired.push(name)
+  }
+  return report
+}
+
 // ─── IO ────────────────────────────────────────────────────────────────────────
 
 /** Gitignored, one line, per machine: the path to this machine's bundle. */
@@ -448,6 +468,15 @@ function main(argv) {
     )
   } else {
     console.log('  (offline — pass --github for edge liveness + the unclaimed report)')
+  }
+
+  const checks = verificationReport(pages, new Date().toISOString())
+  for (const [label, names] of [
+    ['past stale_after, re-check', checks.expired],
+    ['never verified', checks.unverified],
+    ['unreadable verified/stale_after', checks.invalid],
+  ]) {
+    if (names.length) console.log(`\n  🕒 ${label} (${names.length}): ${names.join(' ')}`)
   }
 
   printFindings(findings)

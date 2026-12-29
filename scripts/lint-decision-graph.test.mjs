@@ -7,7 +7,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, writeFileSync, readFileSync, copyFileSync, mkdirSync, realpathSync } from 'node:fs'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
@@ -31,6 +31,7 @@ import {
   liveness,
   deliveredLiveness,
   foldCandidates,
+  verificationReport,
   classifyGhError,
   findUnclaimed,
   SUBJECT_PREFIX,
@@ -438,4 +439,63 @@ test('readBundle APPLIES the NON_PAGE_FILES exclusion, not just declares it', ()
   writeFileSync(join(dir, 'notes.txt'), 'not markdown')
   const stems = Object.keys(readBundle(dir))
   assert.deepEqual(stems, ['decision_x'], `expected only the page, got ${JSON.stringify(stems)}`)
+})
+
+const checkedPage = (...fields) => `---\nname: x\nmetadata:\n${fields.map((f) => `  ${f}\n`).join('')}---\n\nbody`
+const VERIFIED = 'verified: { by: "human:op", at: "2026-12-29T14:00:00+09:00" }'
+
+test('verificationReport sorts pages into expired, unverified and invalid (#2243)', () => {
+  const report = verificationReport({
+    decision_fresh: checkedPage(VERIFIED, 'stale_after: "2027-06-29T00:00:00+09:00"'),
+    decision_superseded: checkedPage(VERIFIED),
+    constraint_expired: checkedPage(VERIFIED, 'stale_after: "2027-01-31T00:00:00+09:00"'),
+    reference_undated: checkedPage('type: reference'),
+    reference_bad_date: checkedPage(VERIFIED, 'stale_after: "next spring"'),
+    reference_no_at: checkedPage('verified: { by: "human:op" }'),
+    feedback_out_of_scope: checkedPage('type: feedback'),
+  }, '2027-02-01T00:00:00Z')
+  assert.deepEqual(report, {
+    unverified: ['reference_undated'],
+    expired: ['constraint_expired'],
+    invalid: ['reference_bad_date', 'reference_no_at'],
+  })
+})
+
+test('verificationReport expires at the instant itself and ignores fields quoted in the body (#2243)', () => {
+  const page = checkedPage(VERIFIED, 'stale_after: "2027-01-31T00:00:00+09:00"')
+  assert.deepEqual(verificationReport({ decision_a: page }, '2027-01-30T14:59:59Z').expired, [])
+  assert.deepEqual(verificationReport({ decision_a: page }, '2027-01-30T15:00:00Z').expired, ['decision_a'])
+  assert.deepEqual(
+    verificationReport({ decision_b: `${checkedPage('type: decision')}\n${VERIFIED}` }, '2027-01-01T00:00:00Z').unverified,
+    ['decision_b'],
+  )
+})
+
+const runLint = (files) => {
+  const dir = mkdtempSync(join(tmpdir(), 'graph-verified-'))
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, `${name}.md`), text)
+  const script = join(dirname(fileURLToPath(import.meta.url)), 'lint-decision-graph.mjs')
+  const { status, stdout } = spawnSync('node', [script], { encoding: 'utf8', env: { ...process.env, MEMORY_DIR: dir } })
+  return { status, stdout }
+}
+
+test('main prints each verification list under its own label and still exits 0 (#2243)', () => {
+  const { status, stdout } = runLint({
+    reference_undated: checkedPage('type: reference'),
+    reference_old: checkedPage(VERIFIED, 'stale_after: "2020-01-01"'),
+    reference_bad: checkedPage(VERIFIED, 'stale_after: "next spring"'),
+  })
+  assert.equal(status, 0)
+  assert.match(stdout, /past stale_after, re-check \(1\): reference_old\n/)
+  assert.match(stdout, /never verified \(1\): reference_undated\n/)
+  assert.match(stdout, /unreadable verified\/stale_after \(1\): reference_bad\n/)
+})
+
+test('main prints structural findings last, where memory-autocommit reads them (#2243)', () => {
+  const { status, stdout } = runLint({
+    decision_a: `${checkedPage('type: decision')}\n[[no_such_page]]`,
+    reference_old: checkedPage(VERIFIED, 'stale_after: "2020-01-01"'),
+  })
+  assert.equal(status, 1)
+  assert.match(stdout.trim().split('\n').at(-1), /dangling-wikilink/)
 })
