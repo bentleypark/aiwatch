@@ -8,6 +8,9 @@ import { startApiTiming, noteHeaders, finishApiTiming } from '../utils/apiTiming
 import { dataTimestamp, followUpPollDelay } from '../utils/dataTimestamp'
 
 const POLL_INTERVAL = 60_000 // 60s
+// #2247 — both count from the start of the request; POLL_TIMEOUT also covers reading the body.
+const HEADERS_TIMEOUT = 15_000
+const POLL_TIMEOUT = 20_000
 
 // Worker API URL — defaults to local dev (8788, matches `npm run dev:worker`),
 // override via VITE_API_URL. Resolution extracted to utils/apiUrl for unit tests (#953).
@@ -860,7 +863,7 @@ function usePollingInternal() {
     if (mode === 'refresh') refreshingRef.current = true
     previousController?.abort()
     let timedOut = false
-    const timer = setTimeout(() => { timedOut = true; controller.abort() }, 15000)
+    const onTimeout = () => { timedOut = true; controller.abort() }
     const timing = startApiTiming()
 
     const loadStart = Date.now()
@@ -874,12 +877,13 @@ function usePollingInternal() {
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
     } else if (isRefresh) {
       if (!cancelledRef.current) {
-        prevServicesRef.current = state.services
         setState((prev) => ({ ...prev, loading: true, refreshing: true, services: [] }))
       }
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
     }
 
+    const headersTimer = setTimeout(onTimeout, HEADERS_TIMEOUT)
+    const pollTimer = setTimeout(onTimeout, POLL_TIMEOUT)
     try {
       // Every poll tries the cached endpoint first (~1s) and falls back to the full fetch. #1910 — the
       // Worker refreshes the cache in the background when a cached read finds it stale.
@@ -891,13 +895,14 @@ function usePollingInternal() {
       if (!res) {
         res = await fetch(API_URL, { signal: controller.signal })
       }
-      clearTimeout(timer)
+      clearTimeout(headersTimer)
       noteHeaders(timing, res)
       if (!res.ok) {
         finishApiTiming(timing, { outcome: 'error' })
         throw new Error(`Worker responded ${res.status}`)
       }
       const data = await res.json()
+      clearTimeout(pollTimer)
       finishApiTiming(timing, { outcome: 'ok' })
       const services = Array.isArray(data.services) ? data.services : Array.isArray(data) ? data : []
       if (services.length === 0) throw new Error('Empty response')
@@ -912,6 +917,7 @@ function usePollingInternal() {
       const probeServiceIds = probeSnapshots.length > 0 ? Object.keys(probeSnapshots[probeSnapshots.length - 1].data ?? {}) : []
 
       hasDataRef.current = true
+      prevServicesRef.current = merged
       refreshingRef.current = false
       const dataAt = dataTimestamp(data)
       const followUpIn = allowFollowUp && !document.hidden ? followUpPollDelay(dataAt, Date.now()) : null
@@ -936,10 +942,11 @@ function usePollingInternal() {
         })
       }
     } catch (err) {
-      clearTimeout(timer)
+      clearTimeout(headersTimer)
+      clearTimeout(pollTimer)
       if (err?.name === 'AbortError') finishApiTiming(timing, { outcome: timedOut ? 'timeout' : 'pending' })
       else finishApiTiming(timing, { outcome: 'error' })
-      if (err?.name === 'AbortError') {
+      if (err?.name === 'AbortError' && !timedOut) {
         // Only reset refresh state if OUR controller was aborted (not a previous one)
         if (controller.signal.aborted && isRefresh && !cancelledRef.current) {
           refreshingRef.current = false
@@ -952,12 +959,13 @@ function usePollingInternal() {
         }
         return
       }
-      if (mode === 'silent') return
+      if (mode === 'silent' && hasDataRef.current) return
 
       // Minimum skeleton display time: 1s to prevent flash (error path)
       if (isInitial) {
         const elapsed = Date.now() - loadStart
         if (elapsed < 1000) await new Promise((r) => setTimeout(r, 1000 - elapsed))
+        if (controllerRef.current !== controller) return
       }
 
       // Refresh failed: restore previous services
@@ -987,6 +995,7 @@ function usePollingInternal() {
             `Start the local worker (npm run dev:worker) or set VITE_API_URL for real data.`
           )
           hasDataRef.current = true
+          prevServicesRef.current = MOCK_SERVICES
           setState({
             services: MOCK_SERVICES,
             loading: false,
