@@ -13,6 +13,8 @@ Browser (React SPA, 60s polling — every poll reads /api/status/cached first, /
     Durable Object (off the response path), whose alarm runs the live fetch below and writes the snapshot every
     run and the daily counters at most every 5 min (`status-refresh.ts`). A poll that received such a snapshot
     polls once more 20 s later to pick up that run (`followUpPollDelay`, `src/utils/dataTimestamp.js`)
+  → #2247: a poll is dropped when its headers or the whole response take too long (`HEADERS_TIMEOUT`, `POLL_TIMEOUT` in
+    `src/hooks/usePolling.js`). With no data loaded yet that shows the error screen; otherwise the data stays
   → Cloudflare Worker (/api/status, and the StatusRefresher run)
     → parallel fetch (57 services) through one per-invocation `createFetchTracker` (#1489). It never delays a
       fetch, and each `fetchWithTimeout` timeout starts at the `fetch()` call. It records, per run, how many other
