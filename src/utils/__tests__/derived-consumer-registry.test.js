@@ -301,7 +301,7 @@ const RB_SAFE = {
   'api/_methodology/html-template.ts': 'static prose describing the Score, no logic',
   'api/_is-down/upstream-note.ts': 'renders UpstreamLink records sourced from incident-text.ts\'s causalIncidents, already excluded there',
   'api/_is-down/shared-upstream-note.ts': '#1991 renders sharedUpstream groups sourced from incident-text.ts\'s causalIncidents, already excluded there',
-  'src/components/IncidentTimeline.jsx': 'renders whatever timeline it is given; an empty one (every retainedBridge incident\'s) is already handled as the empty case',
+  'src/components/IncidentTimeline.jsx': 'renders whatever timeline it is given; an empty one is already handled as the empty case',
   'src/components/RecentUserReports.jsx': 'user-submitted reports, not provider incidents',
   'src/components/SkeletonUI.jsx': 'loading placeholder — renders no real incident data',
   'src/pages/Settings.jsx': 'subscription toggles keyed on service id',

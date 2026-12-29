@@ -122,7 +122,7 @@ Grouped by the dashboard's category taxonomy (sidebar filters / Overview section
 | fal.ai | fal | Instatus (Next.js) |
 | Pinecone | Pinecone | Atlassian Statuspage |
 | turbopuffer | turbopuffer | incident.io (Atlassian compat) |
-| Voyage AI | Voyage AI | Atlassian Statuspage |
+| Voyage AI | Voyage AI | Atlassian Statuspage (MongoDB) |
 | Jina AI | Jina AI | Atlassian Statuspage |
 | Modal | Modal | Better Stack RSS + uptime API |
 | Twelve Labs | Twelve Labs | Atlassian Statuspage |

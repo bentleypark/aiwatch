@@ -121,7 +121,7 @@
 | fal.ai | fal | Instatus (Next.js) |
 | Pinecone | Pinecone | Atlassian Statuspage |
 | turbopuffer | turbopuffer | incident.io (Atlassian 호환) |
-| Voyage AI | Voyage AI | Atlassian Statuspage |
+| Voyage AI | Voyage AI | Atlassian Statuspage (MongoDB) |
 | Jina AI | Jina AI | Atlassian Statuspage |
 | Modal | Modal | Better Stack RSS + 가동률 API |
 | Twelve Labs | Twelve Labs | Atlassian Statuspage |
