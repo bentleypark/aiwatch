@@ -30,7 +30,7 @@ export const STATUS_URL = {
   turbopuffer: 'https://status.turbopuffer.com',
   stability:   'https://status.stability.ai',
   bfl:         'https://status.bfl.ml',
-  voyageai:    'https://voyageai-status.statuspage.io',
+  voyageai:    'https://status.mongodb.com',
   jina:        'https://status.jina.ai',
   modal:       'https://status.modal.com',
   twelvelabs:  'https://status.twelvelabs.io',

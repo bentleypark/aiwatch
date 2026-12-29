@@ -179,6 +179,13 @@ describe('renderMethodologyPage', () => {
     }
   })
 
+  it('#2239 — lists every service whose uptime is a known absence', () => {
+    const limits = /<div class="limits">[\s\S]*?<\/table>/.exec(html)?.[0] ?? ''
+    const names = SERVICES.filter((s) => s.uptimeKnownAbsent).map((s) => s.name)
+    expect(names.length).toBeGreaterThan(0)
+    for (const name of names) expect(limits, name).toContain(name)
+  })
+
   it('names every data-source platform (kept in sync with worker/src/parsers)', () => {
     // The §1 "Data sources" list must cover the real parser set — Google AI Studio (aistudio.ts,
     // #310) and Flashduty/DeepSeek (flashduty.ts, #618) were missing on first ship.

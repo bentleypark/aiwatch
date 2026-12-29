@@ -866,7 +866,6 @@ describe('displayComponentIds config sanity (#606)', () => {
     ['assemblyai', ['rfh9swc12f9h', '12wrfd55ml3r', '74m51w396x54']],
     ['deepgram', ['cvbdk3fslx9v', 't80v4qz2jdsf']],
     ['twelvelabs', ['29c68cnyd14l', '20930d4nz774']],
-    ['voyageai', ['p4zzcfjd8p5q']],
   ])('#1821 — %s keeps its consoles, playgrounds, dashboards and billing as Reference', (id, ref) => {
     expect(SERVICES.find((s) => s.id === id)!.referenceComponentIds).toEqual(ref)
   })

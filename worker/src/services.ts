@@ -411,8 +411,9 @@ export const SERVICES: ServiceConfig[] = [
   // structurally unbounded (14 components live 2026-09-27), same shape as cohere/groq. Since #1741 it
   // silences only group members, so a new top-level component or group still reports.
   { id: 'bfl', name: 'Black Forest Labs (FLUX)', provider: 'Black Forest Labs', category: 'api', statusUrl: 'https://status.bfl.ml', apiUrl: 'https://status.bfl.ml/api/v2/summary.json', statusComponentId: 'ws9rrzk6n2j7', statusComponentIds: ['ws9rrzk6n2j7', 'm991l9z7y6jj', 'x16d9nh49hch', 'cw5sckn8002d', 'wb9xb021290k', '8jg9v8zhstys'], displayAllComponents: true, componentGroupsInline: true, addedAt: '2026-06-24', rosterAuditFixedScope: true }, // #802
-  // #1821 — User Dashboard (usage statistics) is Reference; the card is the API component alone.
-  { id: 'voyageai', name: 'Voyage AI', provider: 'Voyage AI', category: 'api', statusUrl: 'https://voyageai-status.statuspage.io', apiUrl: 'https://voyageai-status.statuspage.io/api/v2/summary.json', statusComponentId: 'g74wmxgm0zxr', referenceComponentIds: ['p4zzcfjd8p5q'] },
+  // #2239 — read from MongoDB's status page. `incidentKeywords`, not `incidentComponents`: MongoDB files some
+  // Voyage incidents with no component (5h65j8n6hzvq). The bridge keeps the old page's December records.
+  { id: 'voyageai', name: 'Voyage AI', provider: 'Voyage AI', category: 'api', statusUrl: 'https://status.mongodb.com', apiUrl: 'https://status.mongodb.com/api/v2/summary.json', statusComponentId: 'qm4sbrwb7nys', incidentKeywords: ['voyage'], retainIncidentHistoryUntil: '2027-01-28T00:00:00.000Z', uptimeKnownAbsent: true },
   // Jina AI (#880) — embeddings + reranking, Voyage's sibling in the Embeddings fallback tier (9). The badge,
   // uptime and incident list cover every model component on the page; `fallbackComponents` limits the
   // RECOMMENDATION to the text-embedding + reranker models that substitute for Voyage, so a code-embeddings,
@@ -2068,9 +2069,10 @@ export function filterByComponentStatus(
 }
 
 /** #1405 — the components a maintenance window must name to show on this service: its badge scope when
- *  another service reads the same status page, else none. */
+ *  another service reads the same status page or the page's incidents are scoped (#2239), else none. */
 export function maintenanceScopeFor(config: ServiceConfig): string[] {
-  if (!SERVICES.some((s) => s.id !== config.id && s.statusUrl === config.statusUrl)) return []
+  const scopesIncidents = !!(config.incidentKeywords?.length || config.incidentComponents?.length)
+  if (!scopesIncidents && !SERVICES.some((s) => s.id !== config.id && s.statusUrl === config.statusUrl)) return []
   return badgeGroupIds(config)
 }
 
@@ -4609,6 +4611,17 @@ export function carriedIncidentTags(entry: MonthlyIncidentEntry): Partial<Incide
   }
 }
 
+/** #2239 — a stored timeline as an incident's own; the same stage stored twice within a second is one step. */
+function storedTimeline(stored: MonthlyIncidentEntry['timeline']): Incident['timeline'] {
+  const steps: Incident['timeline'] = []
+  for (const { at, stage, text } of stored ?? []) {
+    const prev = steps.at(-1)
+    if (prev?.stage === stage && Math.abs(Date.parse(at) - Date.parse(prev.at)) < 1000) prev.text ??= text ?? null
+    else steps.push({ at, stage, text: text ?? null })
+  }
+  return steps
+}
+
 function recordedEntryToIncident(entry: MonthlyIncidentEntry): Incident {
   return {
     id: entry.id,
@@ -4618,7 +4631,7 @@ function recordedEntryToIncident(entry: MonthlyIncidentEntry): Incident {
     startedAt: entry.startedAt,
     resolvedAt: entry.resolvedAt,
     duration: archivedDuration(entry.durationMin),
-    timeline: [],
+    timeline: storedTimeline(entry.timeline),
     // Every qualifying tag on the stored entry, from ONE place. Listing them inline here is what let
     // #1390's `startUnknown` be forgotten: the row round-tripped through the bridge with the flag
     // silently gone, and the accumulator's `else delete` then erased it from the permanent archive.

@@ -1333,11 +1333,6 @@ describe('refreshOrReanalyze', () => {
   })
 
   it('#1384 — a retainedBridge ghost incident is never re-analyzed, even long after its old analysis went stale', async () => {
-    // A migration-bridge-forwarded incident (services.ts `mergeRetainedIncidentHistory`) carries an
-    // empty `timeline: []` forever — it is a frozen snapshot, not a feed that publishes updates. Both
-    // skip-guards below key off timeline content (`timelineHash`/`latestTime`, `newEntries.length`),
-    // so without excluding it from `activeIncs` up front, it would fall through to a full API
-    // re-analysis every 2 hours for the entire life of the bridge, burning one of the `cap` slots.
     const oldAnalysis = { ...mockAnalysis, analyzedAt: '2026-03-20T00:00:00Z' }
     const kv = mockKV({ [analysisKey('replicate', 'legacy-1')]: JSON.stringify(oldAnalysis) })
     const svc: ServiceStatus = {

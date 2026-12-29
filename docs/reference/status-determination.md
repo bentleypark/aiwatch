@@ -83,7 +83,8 @@ ongoing before upcoming; the phase
 (`maintenanceIsOngoing`) sets the label.
 
 A window is read only from a structured record already in the response we fetch; never from incident
-titles or prose, and never with a second request. On a status page that another service also reads, a
+titles or prose, and never with a second request. On a status page that another service also reads,
+or whose incidents the service scopes with `incidentKeywords` / `incidentComponents` (#2239), a
 window naming components is kept only for a service whose badge scope includes one of them
 (`maintenanceScopeFor`). A window naming only reference components (#1669) is not shown
 (`withoutReferenceOnlyWindows`).

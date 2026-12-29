@@ -513,7 +513,7 @@ const SEO_CONTENT: Record<string, ServiceSEO> = {
     whenDown: 'When Voyage AI is down, RAG pipelines using its embeddings for search or reranking for relevance will degrade — searches may continue using stale embeddings but reranking quality will drop without the API.',
     faqs: [
       { q: 'Is Voyage AI down right now?', a: 'Check the live status indicator at the top of this page. AIWatch monitors Voyage AI every 5 minutes and shows real-time operational status.' },
-      { q: 'How do I check Voyage AI status?', a: 'You can check Voyage status on this page, on the official Voyage status page at status.voyageai.com, or on the AIWatch dashboard at ai-watch.dev.' },
+      { q: 'How do I check Voyage AI status?', a: 'You can check Voyage status on this page, on the official MongoDB status page at status.mongodb.com, which lists the Voyage AI models, or on the AIWatch dashboard at ai-watch.dev.' },
       { q: 'What are alternatives to Voyage AI?', a: 'For embeddings and reranking, Jina AI and Cohere offer similar capabilities. OpenAI provides general-purpose embeddings as well. AIWatch shows current availability.' },
       { q: 'Does Voyage AI downtime affect RAG search?', a: 'Yes — both initial embedding and rerank steps depend on Voyage. Pipelines without cached embeddings or fallback rerankers will degrade. Check this page for current status.' },
     ],
