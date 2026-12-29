@@ -144,6 +144,9 @@ graph-speak ("게이트", "미게이트 슬라이스", "선점", `cost: 미상`)
 - Read each page's **`Status: active | parked`** and check it against its own `delivered::` cadence over
   the window. A thread claiming `active` with ×0 delivered in 30 days is mislabelled; say so. A `parked`
   thread contributes its **revival condition**, not an action.
+- **The page keeps one Status block, the current one (#2242).** When you write a new one, move the previous
+  block to the thread's history page (growth: `project_growth_review_history`) in the same edit, verbatim,
+  with its `rel::` notation in backticks.
 - Flag two things: an initiative whose `Next action` is a *state* ("waiting", "choose") rather than a
   verb with a cost and a trigger, and one whose `Exit / kill criterion` has a clock that never started.
 - **Check the provenance of every `Inputs (have)` item.** A `discovery/` artefact or a `project_*`

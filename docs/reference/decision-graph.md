@@ -163,6 +163,28 @@ metadata:
 A `Constraint` page is the same shape minus Options/Status: what the limit is, why it's standing, and
 its `bounds::` edges to every decision it shapes.
 
+## When a page was last checked (#2243)
+
+`decision_*`, `constraint_*` and `reference_*` pages carry two
+[OKF v0.2](https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md) fields, each on one
+line in the frontmatter:
+
+```yaml
+verified: { by: "claude-code/opus-5.6", at: "2026-12-29T14:00:00+09:00" }
+stale_after: "2027-06-29T00:00:00+09:00"
+```
+
+- **`verified`** is written only after the page's present-tense claims were compared with their source (code, a
+  live endpoint, the provider's own page, or the operator's answer). A dated measurement on the page stays as
+  history and is not re-measured. `by` names whoever did the check: `human:<id>` when the operator confirmed it.
+- **A page with a claim that could not be confirmed gets no `verified`.** Say on the page which claim it is.
+  An edit alone does not renew the date.
+- **`stale_after`**: 6 months for a page resting on something outside this repo, 12 months for our own
+  decisions, and earlier when a dated event will change the answer. A superseded decision has none.
+
+`npm run lint:graph` lists the pages past `stale_after`, those with no `verified`, and values it cannot read. It is a
+report and does not change the exit code.
+
 ## `type:initiative` page format (the state of record)
 
 Deliberately NOT a checklist. An initiative has no `N/M`; it has a thesis, a current reading, and a

@@ -70,9 +70,6 @@ is the *procedure* — follow it top to bottom.
      ```
      Copy the `*_report.md` files out, then `git worktree remove --force <scratchpad>/egm-wt`.
    - **Act on the 🔴 Blocker items of `consolidated_review_report.md` only.**
-   - **Record the judgement now**, 예 or 아니오, as one line in the memory page
-     `project_egm_design_review_trial`; on 예, fill its Blocker field once the Blockers are acted on, or
-     with `미실행` if the user declined.
 1. **Branch** from main: `git checkout main && git pull && git checkout -b {type}/{N}-{desc}`
    (`type` ∈ fix/feat/refactor/docs/chore/test). Even issue-less free-form changes get a branch —
    never commit to main. Before committing, `git status` must show **only** the intended files
@@ -233,8 +230,6 @@ is the *procedure* — follow it top to bottom.
    - Avoid stray `close|fix|resolve #N` keywords for issues you don't mean to close (auto-close trigger).
 9. **Verify Vercel Preview** (frontend) from the PR.
 10. **Merge** (gate #3): `gh pr merge --squash --delete-branch`.
-    - **Fill this issue's line in `project_egm_design_review_trial` (#1963)**: the count of design-class
-      findings (a rule's semantics, or a missed consumer) in review rounds R3 and later.
     - Deploy: Vercel and the Workers both deploy on main merge — the Workers from CI
       (`.github/workflows/deploy-workers.yml`, #2107), each only when its bundle changed. Check that run
       went green. A manual `npm run deploy:worker` is the fallback when it failed, run from merged main,
