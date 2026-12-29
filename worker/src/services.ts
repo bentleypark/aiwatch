@@ -361,10 +361,10 @@ export const SERVICES: ServiceConfig[] = [
   // (parseInstatusNextUptime), and `incidentKeywords: ['api']` (matched against componentNames, #623)
   // scopes the badge + incident list to API-affecting incidents — a Website/Dashboard-only incident is
   // dropped. Single-tenant page → no incidentExclude needed.
-  // displayComponentIds (#761): API + Official Models. #1821 — the Website group is fal's Dashboard
+  // displayComponentIds (#761): the API group's Model API and Serverless API (#2244) + Official Models. #1821 — the Website group is fal's Dashboard
   // (fal.ai/dashboard/keys), an admin screen; not shown, as the Instatus path carries no reference
   // components. Official Models is shown, but uptime follows statusComponent 'API' alone.
-  { id: 'fal', name: 'fal.ai', provider: 'fal', category: 'api', statusUrl: 'https://status.fal.ai', apiUrl: null, instatusUrl: 'https://status.fal.ai', incidentKeywords: ['api'], statusComponent: 'API', displayComponentIds: ['clzmj6mnv0283gwmwtdqtt9u3', 'clzu5ivf0385762icocgwepue4u'], addedAt: '2026-06-24' }, // #802
+  { id: 'fal', name: 'fal.ai', provider: 'fal', category: 'api', statusUrl: 'https://status.fal.ai', apiUrl: null, instatusUrl: 'https://status.fal.ai', incidentKeywords: ['api'], statusComponent: 'API', displayComponentIds: ['cmp1437hn01j2bv9drf8hek1u', 'cmp13tlgl03eq8r1zsqnwv9kn', 'clzu5ivf0385762icocgwepue4u'], componentGroups: { cmp1437hn01j2bv9drf8hek1u: 'API', cmp13tlgl03eq8r1zsqnwv9kn: 'API' }, componentGroupsInline: true, addedAt: '2026-06-24' }, // #802
   // #1821 — badge/uptime worst-of over Serverless Indexes + Pod Indexes (groups of regions), Index
   // Management, Inference and Assistant, the rows the breakdown shows. Console is Reference. The 22
   // region components are not listed — the Region card already covers per-region status.
