@@ -361,7 +361,7 @@ export interface AlertCandidate {
   /** #545 — the service ids this alert actually represents (the not-yet-alerted joiners for a
    *  new-incident alert; the affected set for resolved). Lets the dispatcher (a) merge only these
    *  ids into the per-incident `alerted:new:` roster and (b) scope tweet drafts + the per-user feed
-   *  to them — so a service joining an already-alerted incident doesn't re-draft/re-notify the
+   *  (closing alerts: see `withAnnouncedScope`) to them — so a service joining an already-alerted incident doesn't re-draft/re-notify the
    *  services that already fired. Absent on status alerts (down/degraded/recovered). */
   svcIds?: string[]
   /** #1546 — new-incident alerts only: the ids already in this incident's `alerted:new:` roster when
@@ -738,7 +738,7 @@ export function buildIncidentAlerts(
       description: sanitize(inc.title),
       color: isAdvisory ? 0x5865F2 : 0x57F287,
       url: `https://ai-watch.dev/#${ids[0]}`,
-      svcIds: ids, // #545 — the affected set, so the tweet/relay scope matches this alert
+      svcIds: ids, // #545 — the affected set
       ...(isAdvisory ? { advisory: true } : {}),
     })
   }

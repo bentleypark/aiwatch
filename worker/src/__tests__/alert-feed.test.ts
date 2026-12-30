@@ -3,6 +3,7 @@ import {
   kindFromKey,
   svcIdsForAlert,
   buildFeedEntry,
+  withAnnouncedScope,
   appendAlertFeed,
   readAlertFeed,
   ALERT_FEED_KEY,
@@ -71,6 +72,27 @@ describe('svcIdsForAlert', () => {
     expect(svcIdsForAlert(['alerted:down:together', 'alerted:down:together'], 'down', [])).toEqual(['together'])
     // status merge across DISTINCT svcIds → both, deduped, order preserved
     expect(svcIdsForAlert(['alerted:down:openai', 'alerted:down:claude'], 'down', [])).toEqual(['openai', 'claude'])
+  })
+})
+
+describe('#1043 — withAnnouncedScope', () => {
+  const entry = (key: string, svcIds: string[]) => buildFeedEntry({ key, title: 't', color: 1, svcIds }, 'd', [], 0)!
+  const rosters = (r: Record<string, string[]>) => new Map(Object.entries(r).map(([k, v]) => [k, new Set(v)]))
+
+  it.each([
+    ['resolved, one service never announced', 'alerted:res:a', undefined, { a: ['chatgpt'] }, ['chatgpt']],
+    ['resolved, all announced', 'alerted:res:a', undefined, { a: ['openai', 'chatgpt'] }, ['openai', 'chatgpt']],
+    ['withdrawn', 'alerted:wd:a', undefined, { a: ['chatgpt'] }, ['chatgpt']],
+    ['incident id containing colons', 'alerted:res:aistudio:a:1', undefined, { 'aistudio:a:1': ['openai'] }, ['openai']],
+    ['merged ids, each announced for its own service', 'alerted:res:a', ['alerted:res:a', 'alerted:res:b'], { a: ['openai'], b: ['chatgpt'] }, ['openai', 'chatgpt']],
+    ['no announced service is still on the incident', 'alerted:res:a', undefined, { a: ['codex'] }, []],
+    ['no roster for the incident', 'alerted:res:a', undefined, { other: ['openai'] }, undefined],
+    ['new alert', 'alerted:new:a', undefined, { a: ['chatgpt'] }, undefined],
+    ['status alert', 'alerted:recovered:openai', undefined, { openai: ['chatgpt'] }, undefined],
+  ])('%s', (_name, key, merged, r, expected) => {
+    const scoped = withAnnouncedScope(entry(key, ['openai', 'chatgpt']), merged ?? [key], rosters(r as Record<string, string[]>))
+    expect(scoped.announcedSvcIds).toEqual(expected)
+    expect(scoped.svcIds).toEqual(['openai', 'chatgpt'])
   })
 })
 

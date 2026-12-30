@@ -192,7 +192,7 @@ const STATUS_KINDS = new Set<AlertKind>(['down', 'degraded', 'recovered'])
 
 /** Whether a feed entry should be delivered to a subscriber, given their filters. */
 export function shouldDeliver(entry: AlertFeedEntry, filters: SubscriptionFilters): boolean {
-  if (filters.alertTarget === 'custom' && !entry.svcIds?.some((id) => filters.alertServices.includes(id))) {
+  if (filters.alertTarget === 'custom' && !(entry.announcedSvcIds ?? entry.svcIds)?.some((id) => filters.alertServices.includes(id))) {
     return false
   }
   if (INCIDENT_KINDS.has(entry.kind)) return filters.alertIncidents !== false

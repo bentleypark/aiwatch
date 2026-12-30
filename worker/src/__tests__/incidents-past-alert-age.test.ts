@@ -371,16 +371,16 @@ describe('wiring — the cron defers to the plan (#1224)', () => {
     expect(readsOf('heldNewIncIds').filter(l => !l.includes('heldNewIds=')),
       'heldNewIncIds must stay single-consumer').toHaveLength(1)
     expect(FLAT).toMatch(/refreshOrReanalyze\(.{0,200}?heldNewIncIds/)
-    // The map the gate directly makes incomplete. Two consumers today (the capped build, and the
-    // post-send roster merge, which only ever sees keys from alerts that build emitted); a third that
-    // iterated it would silently read a partial map.
+    // The map the gate directly makes incomplete.
     // Excluding its declaration and the two sites that POPULATE it inside the gated loop, the map has
-    // exactly two consumers: the capped build, and the post-send roster merge (which only ever sees
-    // keys from alerts that build emitted). A third that iterated it would read a partial map.
+    // three consumers: the capped build, and two that look up only the keys of alerts that build
+    // emitted (the post-send roster merge and #1043's relay scope). One that iterated it would read a
+    // partial map.
     expect(readsOf('alertedNewMap').filter(l => !l.includes('new Map<') && !l.includes('.get(inc.id)')),
       'alertedNewMap consumers').toEqual([
       'const incidentAlerts = buildIncidentAlerts(scored, alertedNewMap, runNowMs, suppressedIncIds)',
       'const roster = alertedNewMap.get(incId) ?? new Set<string>()',
+      "if (feedEntry) feedEntries.push(withAnnouncedScope(feedEntry, alert._mergedKeys ?? [alert.key], feedEntry.kind === 'withdrawn' ? withdrawnRosters : alertedNewMap))",
     ])
   })
 
