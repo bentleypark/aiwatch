@@ -173,7 +173,10 @@ test.describe('Latency page', () => {
         await open(page)
         await act(page)
         const target = row(page, 'Filler 12').getByRole('button').first()
-        await target.evaluate((el) => window.scrollTo(0, 400) ?? window.scrollBy(0, el.getBoundingClientRect().top - document.querySelector('.latency-plot').getBoundingClientRect().bottom - 4))
+        await target.evaluate((el) => {
+          window.scrollTo(0, 400)
+          window.scrollBy(0, el.getBoundingClientRect().top - document.querySelector('.latency-plot').getBoundingClientRect().bottom - 4)
+        })
         const { x, y, height } = await target.boundingBox()
         await page.mouse.move(x + 40, y + height / 2)
         await page.mouse.down()
