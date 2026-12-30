@@ -20,7 +20,7 @@ import { isWithinPeriod } from '../utils/archiveMerge'
 import { SCORE_TEXT_CLASS, feedUrlOf, NO_SERVICES } from '../utils/constants'
 import { computeRecoveryStats, formatRecoveryMinShown } from '../utils/recovery'
 import { groupRangeText, groupBadgeText, hidesEntryStatus } from '../utils/groupLabels'
-import { isUnreliableUptime, noOfficialUptime, showsScoreCard, showsScoreBreakdown } from '../utils/serviceReliability'
+import { isUnreliableUptime, noOfficialUptime, responsivenessNoteKey, showsScoreCard, showsScoreBreakdown } from '../utils/serviceReliability'
 import { latencyCardState, latencyCardSub, latestProbeData, showsLatencyTrend } from '../utils/latencyCard'
 import { measuredRtt } from '../../worker/src/probe'
 import { filterSecurityAlertsForService, securitySourceLabel } from '../utils/securityAlerts'
@@ -32,6 +32,7 @@ import { sourceFlagsOf, isDisplayAffected } from '../utils/statusDisplay'
 import { STATUS_URL, STATUS_SOURCES } from '../utils/statusPageUrls'
 import { ensureChart } from '../utils/chartLoader'
 import { filterLast24h } from '../utils/time'
+import { failedProbes, gapSegment, latencyTrendEmptyKey } from '../utils/latencyTrend'
 import { formatMaintenanceRange, maintenancePhaseKey, maintenanceWindowsOf } from '../utils/maintenance'
 import { showRecoveredChip } from '../utils/liveIncident'
 import SlackInstallLink from '../components/SlackInstallLink'
@@ -100,15 +101,18 @@ function MetricCard({ label, value, sub, colorClass }) {
       <span className="absolute top-0 left-0 right-0 h-px" style={{ background: topColor }} />
       <div className="mono text-[9px] text-[var(--text2)] uppercase" style={{ letterSpacing: '0.1em', marginBottom: '6px' }}>{label}</div>
       <div className={`mono text-[26px] font-semibold leading-none ${colorClass}`} style={{ marginBottom: '4px' }}>{value}</div>
-      {sub && <div className="mono text-[10px] text-[var(--text2)]">{sub}</div>}
+      {sub && <div className="mono text-[10px] text-[var(--text2)] break-keep">{sub}</div>}
     </div>
   )
 }
 
-function ServiceLatencyTrend({ service, t, hourlyData }) {
+// Exported for the render test (#2249).
+export function ServiceLatencyTrend({ service, t, hourlyData }) {
   const canvasRef = useRef(null)
   const chartRef = useRef(null)
-  const hasData = hourlyData && hourlyData.length > 0
+  const emptyKey = latencyTrendEmptyKey(hourlyData, service.id)
+  const hasData = emptyKey === null
+  const failedCount = failedProbes(hourlyData, service.id).filter(Boolean).length
 
   useEffect(() => {
     if (!canvasRef.current || !hasData) return
@@ -124,11 +128,13 @@ function ServiceLatencyTrend({ service, t, hourlyData }) {
     const values = hourlyData.map((s) => {
       return measuredRtt(s.data[service.id])
     })
+    const failures = failedProbes(hourlyData, service.id)
     const color = SERVICE_COLOR[service.id] ?? '#8b949e'
 
     const styles = getComputedStyle(document.documentElement)
     const textMuted = styles.getPropertyValue('--text2').trim() || '#6b7280'
     const borderColor = styles.getPropertyValue('--border').trim() || 'rgba(107,114,128,0.1)'
+    const failColor = styles.getPropertyValue('--red').trim()
 
     chartRef.current = new Chart(canvasRef.current, {
       type: 'line',
@@ -144,6 +150,18 @@ function ServiceLatencyTrend({ service, t, hourlyData }) {
           tension: 0.3,
           fill: true,
           spanGaps: true,
+          segment: gapSegment(values),
+        }, {
+          data: failures.map((f) => (f ? 0 : null)),
+          yAxisID: 'failed',
+          showLine: false,
+          clip: false,
+          pointStyle: 'rect',
+          pointRadius: 4,
+          pointHoverRadius: 6,
+          pointHitRadius: 4,
+          pointBackgroundColor: failColor,
+          pointBorderColor: failColor,
         }],
       },
       options: {
@@ -153,34 +171,45 @@ function ServiceLatencyTrend({ service, t, hourlyData }) {
           legend: { display: false },
           tooltip: {
             callbacks: {
-              label: (ctx) => ctx.parsed.y != null ? `${ctx.parsed.y}ms` : null,
+              label: (ctx) => {
+                const failure = ctx.dataset.yAxisID === 'failed' && failures[ctx.dataIndex]
+                if (failure) return t(failure.key).replace('{code}', failure.code)
+                return ctx.parsed.y != null ? `${ctx.parsed.y}ms` : null
+              },
             },
           },
         },
         scales: {
           x: {
-            ticks: { font: { size: 9, family: 'var(--font-mono)' }, color: textMuted, maxTicksLimit: 12, callback: (_, i) => { const l = labels[i]; return l ? l.slice(0, 3) + '00' : '' } },
+            ticks: { font: { size: 9, family: 'var(--font-mono)' }, color: textMuted, maxTicksLimit: 12, callback: (_, i) => labels[i] ?? '' },
             grid: { display: false },
           },
           y: {
             ticks: { font: { size: 9, family: 'var(--font-mono)' }, color: textMuted, callback: (v) => `${v}ms` },
             grid: { color: borderColor },
           },
+          failed: { display: false, min: 0, max: 1 },
         },
       },
     })
 
     }) // ensureChart
     return () => { cancelled = true; if (chartRef.current) { chartRef.current.destroy(); chartRef.current = null } }
-  }, [hasData, hourlyData, service.id])
+  }, [hasData, hourlyData, service.id, t])
 
   return (
     <section className="bg-[var(--bg1)] border border-[var(--border)] rounded-lg overflow-hidden">
-      <div className="border-b border-[var(--border)]" style={{ padding: '12px 16px' }}>
+      <div className="border-b border-[var(--border)] flex items-center justify-between" style={{ padding: '12px 16px' }}>
         <div className="mono text-[10px] text-[var(--text1)] uppercase tracking-wider flex items-center gap-1.5">
           <span className="rounded-full shrink-0" style={{ width: '5px', height: '5px', background: 'var(--blue)' }} />
           {t('latency.trend')}
         </div>
+        {hasData && failedCount > 0 && (
+          <span className="mono text-[10px] text-[var(--text2)] flex items-center gap-1.5">
+            <span className="shrink-0" style={{ width: '7px', height: '7px', background: 'var(--red)' }} />
+            {t('latency.trend.failedCount').replace('{n}', failedCount)}
+          </span>
+        )}
       </div>
       {hasData ? (
         <div style={{ padding: '16px' }}>
@@ -190,7 +219,7 @@ function ServiceLatencyTrend({ service, t, hourlyData }) {
         </div>
       ) : (
         <div className="flex items-center justify-center" style={{ padding: '40px 16px' }}>
-          <p className="text-xs text-[var(--text2)] mono">{t('uptime.collecting')}</p>
+          <p className="text-xs text-[var(--text2)] mono text-center break-keep">{t(emptyKey)}</p>
         </div>
       )}
     </section>
@@ -1099,13 +1128,13 @@ export default function ServiceDetails({ serviceId }) {
                       ))}
                     </div>
                   )}
-                  {/* 'insufficient' has actionable info ("data accumulating <7d"); 'unavailable' is a transient
+                  {/* 'insufficient' has actionable info (`responsivenessNoteKey`); 'unavailable' is a transient
                       KV race window of seconds — surfacing it as user-visible text would be alarmist with no recourse,
                       so we collapse it to the 'unsupported' (hidden row) branch. */}
                   {service.scoreBreakdown?.responsivenessStatus === 'insufficient' && (
                     <div className="flex items-center gap-3">
                       <span className="w-16 shrink-0 mono text-[10px] text-[var(--text2)]">{t('score.responsiveness')}</span>
-                      <span className="mono text-[10px] text-[var(--text2)]">{t('score.responsiveness.insufficient')}</span>
+                      <span className="mono text-[10px] text-[var(--text2)] break-keep">{t(responsivenessNoteKey(service))}</span>
                     </div>
                   )}
                 </div>

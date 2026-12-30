@@ -2291,6 +2291,7 @@ import { startStageWatchdog, type StageWatchdog } from './stage-watchdog'
 import { recordStageStall, stageStallContext } from './stage-stall-log'
 import { parseStatusView, buildStatusView, type LeanStatusPayload } from './status-view'
 import { checkInfraStatus, runInfraStatusCycle } from './infra-status'
+import { runProbeOutageCycle } from './probe-outage'
 import { runGoneCheck } from './alerted-gone'
 import { parseRumBatch, recordRumSamples, evaluateRum, applyRumVerdict, withServerTiming } from './rum'
 import { checkPlatformStatus, formatPlatformOutageAlert, formatPlatformRecoveryAlert, platformStatusKey, platformAlertKey, countPlatformServices, type PlatformStatus } from './platform-monitor'
@@ -3407,7 +3408,7 @@ const workerExport = {
         )
       }
 
-      // Probe spike detection — record earliest detection (no Discord alert; counted in the weekly briefing and the monthly archive)
+      // Probe spike detection — record earliest detection (counted in the weekly briefing and the monthly archive); a sustained failure alerts the operator (#2249)
       if (env.STATUS_CACHE) {
         try {
           const probeRaw = await env.STATUS_CACHE.get('probe:24h').catch(() => null)
@@ -3419,20 +3420,24 @@ const workerExport = {
             // "on the official status page" vs "not reported there" (the headline differentiator).
             // `scored` isn't in scope in scheduled(); the services:latest cache is the same snapshot
             // /api/status/cached serves. Best-effort: a miss → treat status unknown (operational=false).
-            const statusByService = new Map<string, string>()
+            let cachedServices: ServiceStatus[] = []
             try {
               const cachedRaw = await env.STATUS_CACHE.get(CACHE_KEY).catch(() => null)
               if (cachedRaw) {
                 const parsed = JSON.parse(cachedRaw)
-                const svcs: ServiceStatus[] = Array.isArray(parsed) ? parsed : parsed.services ?? []
-                for (const s of svcs) statusByService.set(s.id, s.status)
+                cachedServices = Array.isArray(parsed) ? parsed : parsed.services ?? []
               }
             } catch (err) {
               console.warn('[cron] degradation status read failed:', err instanceof Error ? err.message : err)
             }
+            const statusByService = new Map(cachedServices.map((s) => [s.id, s.status]))
             const degradationNow = new Date()
             for (const spike of spikes) {
               await recordDegradation(env.STATUS_CACHE, spike, statusByService.get(spike.serviceId), degradationNow)
+            }
+            if (env.DISCORD_WEBHOOK_URL) {
+              const webhook = env.DISCORD_WEBHOOK_URL
+              await runProbeOutageCycle(env.STATUS_CACHE, (embed) => sendDiscordAlert(webhook, embed), snapshots, cachedServices)
             }
           }
         } catch (err) {

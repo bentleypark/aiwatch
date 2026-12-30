@@ -8,6 +8,7 @@ import { LatencySkeleton } from '../components/SkeletonUI'
 import EmptyState from '../components/EmptyState'
 import { ensureChart } from '../utils/chartLoader'
 import { filterLast24h } from '../utils/time'
+import { gapSegment, halfHourSlots } from '../utils/latencyTrend'
 import { rankedByLatency } from '../utils/latencyRanking'
 import { measuredRtt } from '../../worker/src/probe'
 
@@ -74,17 +75,12 @@ function LatencyTrendSection({ services, t, hourlyData }) {
     // Downsample 5-min probe data → 30-min slot averages (:00–:29, :30–:59)
     const needsDownsample = hourlyData.length > 60
     let chartData = hourlyData
+    let pointOf
     if (needsDownsample) {
-      const slotMap = new Map()
-      for (const s of hourlyData) {
-        const d = new Date(s.t)
-        const h = d.getHours()
-        const half = d.getMinutes() < 30 ? 0 : 30
-        const key = `${h}:${half}`
-        if (!slotMap.has(key)) slotMap.set(key, { points: [], h, half })
-        slotMap.get(key).points.push(s)
-      }
-      chartData = [...slotMap.values()].map(({ points, h, half }) => {
+      const slots = halfHourSlots(hourlyData)
+      const slotOfProbe = slots.flatMap(({ points }, slot) => points.map(() => slot))
+      pointOf = (i) => slotOfProbe[i]
+      chartData = slots.map(({ points, h, half }) => {
         const mid = points[Math.floor(points.length / 2)]
         const merged = {}
         const svcIds = new Set(points.flatMap((s) => Object.keys(s.data ?? {})))
@@ -120,9 +116,7 @@ function LatencyTrendSection({ services, t, hourlyData }) {
 
     const datasets = apiServices.map((svc) => ({
       label: svc.name,
-      data: chartData.map((s) => {
-        return measuredRtt(s.data[svc.id])
-      }),
+      data: chartData.map((s) => measuredRtt(s.data[svc.id])),
       borderColor: SERVICE_COLOR[svc.id] ?? '#8b949e',
       borderWidth: isMobile ? 1 : 1.5,
       pointRadius: isMobile ? 0 : 1.5,
@@ -130,6 +124,7 @@ function LatencyTrendSection({ services, t, hourlyData }) {
       tension: 0.3,
       fill: false,
       spanGaps: true,
+      segment: gapSegment(hourlyData.map((s) => measuredRtt(s.data[svc.id])), pointOf),
     }))
 
     chartRef.current = new Chart(canvasRef.current, {
@@ -160,7 +155,7 @@ function LatencyTrendSection({ services, t, hourlyData }) {
         },
         scales: {
           x: {
-            ticks: { font: { size: 9, family: 'var(--font-mono)' }, color: textMuted, maxTicksLimit: isMobile ? 6 : 12, callback: (_, i) => { const l = labels[i]; return l ? l.slice(0, 3) + '00' : '' } },
+            ticks: { font: { size: 9, family: 'var(--font-mono)' }, color: textMuted, maxTicksLimit: isMobile ? 6 : 12, callback: (_, i) => labels[i] ?? '' },
             grid: { display: false },
           },
           y: {
