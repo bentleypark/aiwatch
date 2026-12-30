@@ -288,7 +288,7 @@ worker/src/          # Cloudflare Worker: status polling, KV cache, cron, alerts
   suppression.ts     # Operator incident-suppression layer (#904)
   overrides.ts       # Operator incident duration-override layer (#1019) — pins a paperwork-inflated duration, keeps the incident
   duration-audit.ts  # Daily read-only audit of approved duration overrides against the public monthly/live responses (#2176)
-  probe.ts probe-archival.ts probe-outage.ts degradation-count.ts # Direct RTT probing (43 targets) + daily archival + degradation count
+  probe.ts probe-archival.ts probe-outage.ts degradation-count.ts # Direct RTT probing (44 targets) + daily archival + degradation count
   daily-summary.ts weekly-briefing.ts monthly-archive.ts monthly-narrative.ts  # Discord reports + archives
   api-traffic.ts outage-audience.ts history-click.ts slack-cta-click.ts report-click.ts x-reply-mark.ts referral.ts vitals.ts mistral-feed-observation.ts mistral-public-api.ts status-fetch-run.ts drop-log.ts csp-violation.ts # WAE/KV instrumentation
   mistral-email.ts   # email() handler — Mistral notification mail triggers a scrape (#1510)
