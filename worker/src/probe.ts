@@ -67,9 +67,11 @@ export const PROBE_TARGETS: ProbeTarget[] = [
   // #2175 — AI app builders: each public API gateway answers 401 from Workers (garbage path 404). It is not the web editor.
   { id: 'lovable', url: 'https://api.lovable.dev/v1/me' },
   { id: 'v0', url: 'https://api.v0.dev/v1/user' },
-  // Not probed: azureopenai ({resource}.openai.azure.com resolves to a different regional gateway per
-  // resource — no neutral endpoint), modal (api.modal.com is a gRPC server: HTTP 200 + grpc-status on
-  // every path, so the `status < 500` health bar can never fail)
+  // #2252 — the "API service for Copilot suggestions" (docs.github.com, Copilot allowlist reference). From Workers /models answers 400 (missing Authorization), a garbage path 404.
+  { id: 'copilot', url: 'https://api.githubcopilot.com/models' },
+  // Not probed: azureopenai (regional gateways such as eastus.api.cognitive.microsoft.com can be probed; on hold until
+  // #1664, see #2252), modal (api.modal.com answers 415 on every path, a garbage one included, so it
+  // would not show whether the API works)
 ]
 
 // #883 — Parent-probe inheritance for the Score's Responsiveness component. Some ranked services run
