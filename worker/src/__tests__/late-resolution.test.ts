@@ -56,16 +56,21 @@ describe('lateResolutionPeriods', () => {
     expect(lateResolutionPeriods([svc('chatgpt', [live()])], NOW)).toEqual(['2026-09'])
   })
 
-  it('ignores a current-month start, an unresolved incident, and synthesized or bridged rows', () => {
+  it('ignores a current-month start, an unresolved incident, and a synthesized row', () => {
     const incidents = [
       live({ id: 'a', startedAt: '2026-10-01T10:00:00Z' }),
       live({ id: 'b', status: 'monitoring', resolvedAt: null }),
       live({ id: 'c', derived: 'status_history' } as Partial<Incident>),
-      live({ id: 'd', retainedBridge: true } as Partial<Incident>),
-      live({ id: 'e', resolvedAt: null }),
       live({ id: 'f', status: 'monitoring' }),
     ]
     expect(lateResolutionPeriods([svc('chatgpt', incidents)], NOW)).toEqual([])
+  })
+
+  it.each([
+    ['has no stated end', { resolvedAt: null, duration: null }],
+    ['is held only from our own record', { retainedBridge: true as const }],
+  ])('names the month of a resolved incident that %s (#2259)', (_, over) => {
+    expect(lateResolutionPeriods([svc('azureopenai', [live(over)])], NOW)).toEqual(['2026-09'])
   })
 })
 
@@ -99,6 +104,12 @@ describe('findLateResolutions', () => {
     expect(findLateResolutions('2026-06', archive({ chatgpt: [june] }), [svc('chatgpt', [resolved])]).map((r) => r.incId)).toEqual(['j1'])
   })
 
+  it('reports a row whose live incident has no stated end (#2259)', () => {
+    const ended = live({ resolvedAt: null, duration: null, retainedBridge: true })
+    expect(findLateResolutions('2026-09', archive({ azureopenai: [row()] }), [svc('azureopenai', [ended])]))
+      .toMatchObject([{ incId: SPACE_ID, resolvedAt: null }])
+  })
+
   it('matches only within the same service', () => {
     expect(findLateResolutions('2026-09', archive({ openai: [row()] }), [svc('chatgpt', [live()])])).toEqual([])
   })
@@ -119,6 +130,14 @@ describe('formatLateResolutionAlert', () => {
     expect(description).toContain('resolved upstream 2026-10-01T23:44:57Z')
     expect(description).toContain('`archive:monthly:2026-09` still stores it as `monitoring`')
     expect(description).toContain('--period 2026-09 --correction')
+  })
+
+  it('says when no end is stated, and prints no time for it (#2259)', () => {
+    const [r] = findLateResolutions('2026-09', archive({ chatgpt: [row()] }), [svc('chatgpt', [live({ resolvedAt: null, duration: null })])])
+    const { description } = formatLateResolutionAlert(r)
+    expect(description).toContain("no end time stated: take it from the provider's status history")
+    expect(description).not.toContain('null')
+    expect(description).not.toContain('resolved upstream')
   })
 })
 

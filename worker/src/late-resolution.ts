@@ -1,10 +1,9 @@
-// #1797 — a past month's `archive:monthly` row that is still unresolved while the provider has
-// resolved it. Resolving the row can move that month's published figures (2026-08 openai: grade
+// #1797 — a past month's `archive:monthly` row that is still unresolved while the live list
+// has it resolved. Resolving the row can move that month's published figures (2026-08 openai: grade
 // good→fair), so this never rewrites the archive. It tells the operator, who corrects the row with
 // `patch-archive-derived-dupes.ts --correction`.
 
 import { kvPut, type KVLike } from './utils'
-import { isMarkableOnStatusEdge } from './recovery-mark'
 import type { ServiceStatus } from './types'
 import type { MonthlyIncidentEntry } from './monthly-archive'
 
@@ -20,7 +19,7 @@ export interface LateResolution {
   incId: string
   title: string
   startedAt: string
-  resolvedAt: string
+  resolvedAt: string | null
   storedStatus: MonthlyIncidentEntry['finalStatus']
 }
 
@@ -28,11 +27,11 @@ const LATE_RESOLUTION_DEDUP_TTL_S = 30 * 86_400
 
 type ArchiveRows = { services?: Record<string, { incidentList?: MonthlyIncidentEntry[] }> }
 
-function resolvedUpstream(inc: ServiceStatus['incidents'][number]): inc is ServiceStatus['incidents'][number] & { resolvedAt: string } {
-  return inc.status === 'resolved' && typeof inc.resolvedAt === 'string' && isMarkableOnStatusEdge(inc)
+function resolvedUpstream(inc: ServiceStatus['incidents'][number]): boolean {
+  return inc.status === 'resolved' && inc.derived !== 'status_history'
 }
 
-/** The past months a live, upstream-resolved incident started in. */
+/** The past months a resolved live incident started in. */
 export function lateResolutionPeriods(services: ServiceStatus[], nowMs: number): string[] {
   const current = new Date(nowMs).toISOString().slice(0, 7)
   const periods = new Set<string>()
@@ -45,7 +44,7 @@ export function lateResolutionPeriods(services: ServiceStatus[], nowMs: number):
   return [...periods].sort()
 }
 
-/** Rows of `period`'s archive that are still unresolved while the same service's live feed has the
+/** Rows of `period`'s archive that are still unresolved while the same service's live list has the
  *  same id resolved. */
 export function findLateResolutions(period: string, archive: ArchiveRows, services: ServiceStatus[]): LateResolution[] {
   const out: LateResolution[] = []
@@ -63,7 +62,7 @@ export function findLateResolutions(period: string, archive: ArchiveRows, servic
         incId: inc.id,
         title: row.title,
         startedAt: row.startedAt,
-        resolvedAt: inc.resolvedAt,
+        resolvedAt: inc.resolvedAt ?? null,
         storedStatus: row.finalStatus,
       })
     }
@@ -76,7 +75,7 @@ export function formatLateResolutionAlert(r: LateResolution): { title: string; d
     title: `🗂️ ${r.svcName} — ${r.period} archive row still open, resolved upstream`,
     description: [
       `**${r.title}**`,
-      `id \`${r.incId}\` · started ${r.startedAt} · resolved upstream ${r.resolvedAt}`,
+      `id \`${r.incId}\` · started ${r.startedAt} · ${r.resolvedAt ? `resolved upstream ${r.resolvedAt}` : "no end time stated: take it from the provider's status history"}`,
       `\`archive:monthly:${r.period}\` still stores it as \`${r.storedStatus}\`.`,
       `Correct it with a \`ROW_REPLACEMENTS\` entry and \`npx tsx scripts/patch-archive-derived-dupes.ts --period ${r.period} --correction <name>\`, after reviewing the figure diff.`,
     ].join('\n'),

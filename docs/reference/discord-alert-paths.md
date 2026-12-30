@@ -220,12 +220,13 @@ Fires when a service that **was** publishing an uptime figure has published none
 
 ### Archive row still open, resolved upstream (#1797) — operator ops alert
 
-Fires when a live incident the provider has resolved is still a non-resolved row in a past month's `archive:monthly`.
+Fires when an incident the live list has as resolved is still a non-resolved row in a past month's `archive:monthly`.
 
-- **Source**: `worker/src/late-resolution.ts`, from `cronAlertCheck` in the first slot of each hour. It reads an archive only for a past month that a live, upstream-resolved incident started in.
+- **Source**: `worker/src/late-resolution.ts`, from `cronAlertCheck` in the first slot of each hour. It reads an archive only for a past month that a resolved live incident started in.
 - **Operator-only** — purple (`0x9b59b6`), a data-quality alarm. It never writes the archive: resolving the row can move that month's published figures (2026-08 openai: grade good→fair), so the correction is the operator's `--correction` run ([operator-tools.md](operator-tools.md)).
 - **Deduped 30d** in `alerted:late-res:{period}:{svcId}:{incId}`, written only after a successful send. Once the row is corrected it no longer matches, so nothing re-sends.
-- **Blind spot**: it sees an incident only while the provider's live feed still lists it.
+- **No stated end (#2259)**: the message says so instead of printing a time. This is the usual form for Azure, whose feed gives no end.
+- **Blind spot**: it sees an incident only while the live list still holds it.
 
 ### Approved duration propagation (#2176) — operator ops alert
 
