@@ -2221,7 +2221,7 @@ async function cronAlertCheck(env: Env, scheduledTimeMs: number = Date.now()): P
   // #1118 — announced, never closed, missing from a card it was announced on. After every send, so this cycle's markers exist.
   if (env.STATUS_CACHE && env.DISCORD_WEBHOOK_URL && withdrawnIncIds) {
     const webhook = env.DISCORD_WEBHOOK_URL
-    const gone = await runGoneCheck(env.STATUS_CACHE, (embed) => sendDiscordAlert(webhook, embed), scored, withdrawnIncIds, Date.now(), new Set(SERVICES.filter((c) => c.azureRssUrl).map((c) => c.id)))
+    const gone = await runGoneCheck(env.STATUS_CACHE, (embed) => sendDiscordAlert(webhook, embed), scored, withdrawnIncIds, Date.now())
     if (gone && (gone.candidates > 0 || gone.skipped > 0)) {
       console.log('[cron] #1118 announced-but-gone —', `candidates=${gone.candidates}`, `pending=${gone.pending}`, `skipped=${gone.skipped}`, `reported=${gone.outcomes.reported}`, `resolved=${gone.outcomes.resolved}`, `suppressed=${gone.outcomes.suppressed}`, `withdrawn=${gone.outcomes.withdrawn}`, `unverified=${gone.outcomes.unverified}`)
     } else if (!gone) {

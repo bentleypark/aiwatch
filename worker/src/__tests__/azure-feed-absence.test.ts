@@ -5,6 +5,7 @@ import { attachRecordedIncidentHistory, CACHE_KEY, fetchAllServices, fetchServic
 import { accumulateCurrentAndPreviousMonth, buildMonthlyArchive, type MonthlyIncidentEntry, type MonthlyIncidents } from '../monthly-archive'
 import { buildIncidentAlerts } from '../alerts'
 import { checkLateResolutions } from '../late-resolution'
+import { GONE_HOLD_MS, runGoneCheck } from '../alerted-gone'
 import workerModule, { scoreFor } from '../index'
 import { TEST_TIMEOUT_MS } from './helpers/unreadable-source'
 import { applyDurationOverridesCounted, applyOverridesToIncidents } from '../overrides'
@@ -28,7 +29,7 @@ function world(store: Record<string, string> = {}) {
     get: async (k: string) => store[k] ?? null,
     put: async (k: string, v: string) => { store[k] = v },
     delete: async (k: string) => { delete store[k] },
-    list: async () => ({ keys: [], list_complete: true, cacheStatus: null }),
+    list: async ({ prefix }: { prefix: string }) => ({ keys: Object.keys(store).filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true, cacheStatus: null }),
     getWithMetadata: async () => ({ value: null, metadata: null }),
   } as unknown as KVNamespace
   const month = (now: number) => `incidents:monthly:${new Date(now).toISOString().slice(0, 7)}`
@@ -146,6 +147,26 @@ describe('#1664 — an Azure item that left the feed', () => {
     expect(sent).toHaveLength(1)
     expect(sent[0]).toContain(ID)
     expect(sent[0]).toContain('no end time stated')
+  })
+
+  it.each([
+    ['leaves the feed', [], 'resolved', 0],
+    ['is retitled without our keyword', [{ title: 'Cognitive Services - Elevated error rates' }], 'reported', 1],
+  ])('an announced incident is not a missing one after its item %s, and is one once the card loses it (#1118)', async (_, body, outcome, sends) => {
+    const { run, store, kv } = world()
+    const sent: string[] = []
+    const check = (now: number, svc: ServiceStatus) =>
+      runGoneCheck(kv, async (e) => { sent.push(e.description); return true }, [svc], new Set(), now)
+    await run(START, [OURS])
+    store[`alerted:new:${ID}`] = JSON.stringify(['azureopenai'])
+    const hold = GONE_HOLD_MS / MIN
+    let m = 5
+    for (; m <= hold + 10; m += 5) expect(await check(START + m * MIN, await run(START + m * MIN, body))).toMatchObject({ candidates: 0 })
+    for (const end = m + hold; m <= end; m += 5) {
+      await check(START + m * MIN, { ...(await run(START + m * MIN, body)), incidents: [] })
+    }
+    expect(store[`alerted:gone:${ID}`]).toBe(outcome)
+    expect(sent).toHaveLength(sends)
   })
 
   it('waits again when the item returns and leaves after the month turned', async () => {

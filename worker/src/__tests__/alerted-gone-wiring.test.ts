@@ -60,11 +60,11 @@ describe('#1118 — scheduled() runs the announced-but-gone check', () => {
     expect(store.get('alerted:gone:wire-1')).toBe('reported')
   }, TEST_TIMEOUT_MS)
 
-  it('an Azure OpenAI incident, whose RSS feed never marks one resolved, is not reported', async () => {
+  it('an Azure OpenAI incident missing from its card is reported too', async () => {
     const azure = SERVICES.find((s) => s.azureRssUrl)!.id
     const { bodies, store } = await run({ 'alerted:new:wire-1': JSON.stringify([azure]), [`${GONE_SEEN_PREFIX}wire-1`]: confirmedHold() })
-    expect(bodies.some((b) => b.includes('no longer on the card'))).toBe(false)
-    expect(store.get('alerted:gone:wire-1')).toBeUndefined()
+    expect(bodies.some((b) => b.includes('no longer on the card, never closed') && b.includes('wire-1'))).toBe(true)
+    expect(store.get('alerted:gone:wire-1')).toBe('reported')
   }, TEST_TIMEOUT_MS)
 
   it('the same incident, closed, sends nothing', async () => {
