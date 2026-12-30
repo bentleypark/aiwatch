@@ -210,7 +210,7 @@ const RB_FORWARDERS = {
  *  a property of the CODE, not a recollection — if one stops holding, its file moves to RB_APPLIERS. */
 const RB_SAFE = {
   'worker/src/duration-audit.ts': 'checks the values currently served for approved incident ids, including historical records; it makes no judgment about current provider-source freshness',
-  'worker/src/late-resolution.ts': '#1797 resolvedUpstream refuses one through isMarkableOnStatusEdge (recovery-mark.ts), which tests .retainedBridge',
+  'worker/src/late-resolution.ts': '#2259 takes one on purpose: it compares the row with the same id in that month\'s archive, and makes no is-this-current judgment',
   'worker/src/sitemap-feed.ts': '#887 takes the latest instant as a sitemap lastmod; a bridged row\'s timestamps are real and are what the page shows, and it makes no is-this-current judgment',
   'worker/src/analysis-reads.ts': 'reads only the ai:analysis and recovered: keys of the incidents it selects — ai-analysis.ts never analyzes a retainedBridge incident and isMarkableOnStatusEdge never marks one, so a bridged row has them only from a resolution under its retiring source, a genuine recent one',
   'worker/src/mistral-public-api.ts': 'PRODUCES incidents from the public API and reads back only the ones it stored itself; never sees the retainedBridge tag',

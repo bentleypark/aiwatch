@@ -4,6 +4,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { attachRecordedIncidentHistory, CACHE_KEY, fetchAllServices, fetchService, SERVICES } from '../services'
 import { accumulateCurrentAndPreviousMonth, buildMonthlyArchive, type MonthlyIncidentEntry, type MonthlyIncidents } from '../monthly-archive'
 import { buildIncidentAlerts } from '../alerts'
+import { checkLateResolutions } from '../late-resolution'
 import workerModule, { scoreFor } from '../index'
 import { TEST_TIMEOUT_MS } from './helpers/unreadable-source'
 import { applyDurationOverridesCounted, applyOverridesToIncidents } from '../overrides'
@@ -128,6 +129,23 @@ describe('#1664 — an Azure item that left the feed', () => {
     await run(jan + 15 * MIN, [])
     expect(incident(await run(jan + 20 * MIN, 'unreadable'))?.status).toBe('resolved')
     expect(incident(await run(jan + 1440 * MIN, []))?.status).toBe('resolved')
+  })
+
+  it('alerts the operator once its month is archived open (#2259)', async () => {
+    const { run, store, kv } = world()
+    const jan = Date.parse('2027-01-01T00:05:00.000Z')
+    await run(Date.parse('2026-12-31T23:55:00.000Z'), [OURS])
+    store['archive:monthly:2026-12'] = JSON.stringify(await buildMonthlyArchive(kv, 2026, 12, [], undefined, [], []))
+    const sent: string[] = []
+    const cycle = async (now: number) =>
+      checkLateResolutions(kv, 'https://discord.test', [await run(now, [])], now, async (_, e) => { sent.push(e.description); return true })
+    await cycle(jan)
+    expect(sent).toEqual([])
+    await cycle(jan + 15 * MIN)
+    await cycle(jan + 75 * MIN)
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toContain(ID)
+    expect(sent[0]).toContain('no end time stated')
   })
 
   it('waits again when the item returns and leaves after the month turned', async () => {
