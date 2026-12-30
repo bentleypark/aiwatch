@@ -8,10 +8,6 @@ vi.mock('../services', async () => {
   const actual = await vi.importActual<typeof import('../services')>('../services')
   return { ...actual, fetchAllServices: vi.fn() }
 })
-vi.mock('../reddit', async () => {
-  const actual = await vi.importActual<typeof import('../reddit')>('../reddit')
-  return { ...actual, detectRedditPosts: vi.fn() }
-})
 vi.mock('../security-monitor', async () => {
   const actual = await vi.importActual<typeof import('../security-monitor')>('../security-monitor')
   return { ...actual, detectSecurityAlerts: vi.fn(), fetchOSVAlerts: vi.fn() }
@@ -19,7 +15,6 @@ vi.mock('../security-monitor', async () => {
 
 import workerModule from '../index'
 import { SERVICES, fetchAllServices } from '../services'
-import { detectRedditPosts } from '../reddit'
 import { detectSecurityAlerts, fetchOSVAlerts } from '../security-monitor'
 
 const ctx = { waitUntil: () => {}, passThroughOnException: () => {} } as unknown as ExecutionContext
@@ -50,7 +45,6 @@ async function runWith(alerts: SecurityAlert[], seed: Record<string, string>) {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   const svc = SERVICES.map(s => ({ id: s.id, name: s.name, status: 'operational', incidents: [] } as unknown as ServiceStatus))
   vi.mocked(fetchAllServices).mockResolvedValue({ raw: svc, enriched: svc, pageComponents: {}, upstreamFeeds: [] } as never)
-  vi.mocked(detectRedditPosts).mockResolvedValue([])
   vi.mocked(detectSecurityAlerts).mockResolvedValue(alerts)
   vi.mocked(fetchOSVAlerts).mockResolvedValue([])
   vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('{}', { status: 200 }))
@@ -64,7 +58,6 @@ describe('#1809 security:monthly accumulation — through scheduled()', () => {
   afterEach(() => {
     vi.useRealTimers()
     vi.restoreAllMocks()
-    vi.mocked(detectRedditPosts).mockReset()
     vi.mocked(detectSecurityAlerts).mockReset()
     vi.mocked(fetchOSVAlerts).mockReset()
   })

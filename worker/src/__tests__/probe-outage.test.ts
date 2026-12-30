@@ -212,7 +212,7 @@ describe('#2249 runProbeOutageCycle', () => {
 })
 
 describe('#2249 daily report', () => {
-  const base = { aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 }, redditCount: 0 }
+  const base = { aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 } }
   afterEach(() => { vi.useRealTimers() })
   const action = (data: Partial<DailySummaryData>, ageMs = 0) => {
     vi.setSystemTime(endOf(data.probeSnapshots!) + ageMs)

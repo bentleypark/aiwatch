@@ -1,4 +1,4 @@
-// #1418 — the Reddit scan cadence, driven through the real `scheduled()` handler.
+// The hourly security scan cadence, driven through the real `scheduled()` handler.
 
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import type { ServiceStatus } from '../services'
@@ -7,10 +7,6 @@ vi.mock('../services', async () => {
   const actual = await vi.importActual<typeof import('../services')>('../services')
   return { ...actual, fetchAllServices: vi.fn() }
 })
-vi.mock('../reddit', async () => {
-  const actual = await vi.importActual<typeof import('../reddit')>('../reddit')
-  return { ...actual, detectRedditPosts: vi.fn() }
-})
 vi.mock('../security-monitor', async () => {
   const actual = await vi.importActual<typeof import('../security-monitor')>('../security-monitor')
   return { ...actual, detectSecurityAlerts: vi.fn(), fetchOSVAlerts: vi.fn() }
@@ -18,7 +14,6 @@ vi.mock('../security-monitor', async () => {
 
 import workerModule from '../index'
 import { SERVICES, fetchAllServices } from '../services'
-import { detectRedditPosts } from '../reddit'
 import { detectSecurityAlerts, fetchOSVAlerts } from '../security-monitor'
 
 const ctx = { waitUntil: () => {}, passThroughOnException: () => {} } as unknown as ExecutionContext
@@ -41,7 +36,6 @@ async function runAt(iso: string) {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   const svc = SERVICES.map(s => ({ id: s.id, name: s.name, status: 'operational', incidents: [] } as unknown as ServiceStatus))
   vi.mocked(fetchAllServices).mockResolvedValue({ raw: svc, enriched: svc, pageComponents: {}, upstreamFeeds: [] } as never)
-  vi.mocked(detectRedditPosts).mockResolvedValue([])
   vi.mocked(detectSecurityAlerts).mockResolvedValue([])
   vi.mocked(fetchOSVAlerts).mockResolvedValue([])
   vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('{}', { status: 200 }))
@@ -49,19 +43,17 @@ async function runAt(iso: string) {
   await workerModule.scheduled(event, { STATUS_CACHE: fakeKv(), DISCORD_WEBHOOK_URL: 'https://example.invalid/hook' } as never, ctx)
 }
 
-describe('#1418 Reddit scan cadence — through scheduled()', () => {
-  afterEach(() => { vi.restoreAllMocks(); vi.mocked(detectRedditPosts).mockReset(); vi.mocked(detectSecurityAlerts).mockReset(); vi.mocked(fetchOSVAlerts).mockReset() })
+describe('security scan cadence — through scheduled()', () => {
+  afterEach(() => { vi.restoreAllMocks(); vi.mocked(detectSecurityAlerts).mockReset(); vi.mocked(fetchOSVAlerts).mockReset() })
 
-  it('a quarter-hour tick scans Reddit and leaves HN/OSV alone', async () => {
+  it('a quarter-hour tick leaves HN/OSV alone', async () => {
     await runAt('2026-08-12T12:17:00.000Z')
-    expect(vi.mocked(detectRedditPosts)).toHaveBeenCalledTimes(1)
     expect(vi.mocked(detectSecurityAlerts)).not.toHaveBeenCalled()
     expect(vi.mocked(fetchOSVAlerts)).not.toHaveBeenCalled()
   })
 
-  it('the top-of-hour tick scans Reddit and runs HN/OSV', async () => {
+  it('the top-of-hour tick runs HN/OSV', async () => {
     await runAt('2026-08-12T12:02:00.000Z')
-    expect(vi.mocked(detectRedditPosts)).toHaveBeenCalledTimes(1)
     expect(vi.mocked(detectSecurityAlerts)).toHaveBeenCalledTimes(1)
     expect(vi.mocked(fetchOSVAlerts)).toHaveBeenCalled()
   })
@@ -73,9 +65,15 @@ describe('#1418 Reddit scan cadence — through scheduled()', () => {
     expect(calls.every((args) => args.length === 0)).toBe(true)
   })
 
+  it.each(['12:02', '12:17', '12:32'])('the %s tick requests nothing from Reddit (#2260)', async (t) => {
+    await runAt(`2026-08-12T${t}:00.000Z`)
+    const urls = vi.mocked(globalThis.fetch).mock.calls.map(([u]) => String(u))
+    expect(urls.length).toBeGreaterThan(0)
+    expect(urls.filter((u) => u.includes('reddit'))).toEqual([])
+  })
+
   it('an off-slot tick scans nothing', async () => {
     await runAt('2026-08-12T12:07:00.000Z')
-    expect(vi.mocked(detectRedditPosts)).not.toHaveBeenCalled()
     expect(vi.mocked(detectSecurityAlerts)).not.toHaveBeenCalled()
   })
 })

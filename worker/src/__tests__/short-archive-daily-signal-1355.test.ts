@@ -109,7 +109,6 @@ describe('buildDailySummary archive-health line (#1355)', () => {
     services: [] as ServiceStatus[],
     aiUsage: null,
     incidentCountToday: { newCount: 0, resolvedCount: 0 },
-    redditCount: 0,
   }
 
   it('includes the line for each failure state', () => {

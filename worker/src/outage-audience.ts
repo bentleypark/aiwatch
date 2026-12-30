@@ -158,8 +158,8 @@ const SELF_HOSTS = /^(.*\.)?ai-watch\.dev$|^localhost$|^aiwatch[a-z0-9-]*\.verce
 // mobile app. Both are *expected* to send at least the origin under the modern browser default
 // (`strict-origin-when-cross-origin`), which is all a hostname match needs — but that is an inference,
 // not an observation. Consequence: a low `reddit` count is NOT evidence of no Reddit traffic. The
-// reliable signal is a utm-tagged link; `reddit.ts` already appends `utm_source=reddit` (#548) to the
-// promote links we emit.
+// reliable signal is a utm-tagged link; `alerts.ts` appends `utm_source=reddit` to the reply
+// links we emit.
 const REDDIT_HOSTS = /(^|\.)(reddit\.com|redd\.it)$/
 // #1417 — observed 2026-09-15 in Chrome: a post link opens via `go.bsky.app/redirect` and arrives with
 // `Referer: https://go.bsky.app/`; bsky.app itself sets `origin-when-cross-origin`. The mobile app is

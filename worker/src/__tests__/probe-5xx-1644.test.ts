@@ -129,11 +129,11 @@ describe('#1644 daily report — a Probe failures line, and Spikes counts slow r
       t: at(h),
       data: { helicone: h < 24 ? e502(1500) : ok(1800, 200), claude: ok(190), openai: ok(150), gemini: ok(80) },
     }))
-    const text = buildDailySummary({ services, probeSnapshots, aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 }, redditCount: 0 })
+    const text = buildDailySummary({ services, probeSnapshots, aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 } })
     expect(text).not.toContain('Probe failures')
     probeSnapshots[46].data.helicone = e502(1500)
     probeSnapshots[47].data.helicone = e502(1500)
-    expect(buildDailySummary({ services, probeSnapshots, aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 }, redditCount: 0 }))
+    expect(buildDailySummary({ services, probeSnapshots, aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 } }))
       .toContain('Helicone 5xx 2/24')
   })
 
@@ -149,7 +149,7 @@ describe('#1644 daily report — a Probe failures line, and Spikes counts slow r
         deepgram: i % 10 === 0 ? timeout : ok(300),
       },
     }))
-    const text = buildDailySummary({ services, probeSnapshots, aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 }, redditCount: 0 })
+    const text = buildDailySummary({ services, probeSnapshots, aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 } })
       + formatResponseTimeSection(aggregateProbeDaily(probeSnapshots), new Map(services.map((s) => [s.id, s.name])), '24h')
     expect(text).toContain('Probe failures (24h)')
     expect(text).toContain('Helicone 5xx 40/40')

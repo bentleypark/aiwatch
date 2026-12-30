@@ -27,7 +27,6 @@ describe('buildDailySummary', () => {
       services: [makeSvc({ id: 'a', name: 'Svc A' }), makeSvc({ id: 'b', name: 'Svc B' })],
       aiUsage: null,
       incidentCountToday: { newCount: 0, resolvedCount: 0 },
-      redditCount: 0,
     })
     expect(result).toContain('2 monitored')
     expect(result).toContain('2 operational')
@@ -42,7 +41,6 @@ describe('buildDailySummary', () => {
       ],
       aiUsage: null,
       incidentCountToday: { newCount: 0, resolvedCount: 0 },
-      redditCount: 0,
     })
     expect(result).toContain('1 degraded')
     expect(result).toContain('1 down')
@@ -60,7 +58,6 @@ describe('buildDailySummary', () => {
       ],
       aiUsage: null,
       incidentCountToday: { newCount: 0, resolvedCount: 0 },
-      redditCount: 0,
     })
     expect(result).toContain('X Service (investigating, 2h)')
   })
@@ -70,7 +67,6 @@ describe('buildDailySummary', () => {
       services: [makeSvc()],
       aiUsage: { calls: 5, success: 4, failed: 1, gemma: 3, sonnet: 1 },
       incidentCountToday: { newCount: 0, resolvedCount: 0 },
-      redditCount: 0,
     })
     expect(result).toContain('AI Analysis Usage')
     expect(result).toContain('5 calls (4 success, 1 failed)')
@@ -84,7 +80,6 @@ describe('buildDailySummary', () => {
       services: [makeSvc()],
       aiUsage: { calls: 0, success: 0, failed: 0 },
       incidentCountToday: { newCount: 0, resolvedCount: 0 },
-      redditCount: 0,
     })
     expect(result).not.toContain('AI Analysis')
   })
@@ -108,7 +103,6 @@ describe('buildDailySummary', () => {
       })],
       aiUsage: null,
       incidentCountToday: { newCount: 0, resolvedCount: 0 },
-      redditCount: 0,
     })
     expect(result).not.toContain('NaN')
     expect(result).toContain('X (investigating)')
@@ -139,7 +133,6 @@ describe('buildDailySummary', () => {
       ],
       aiUsage: null,
       incidentCountToday: { newCount: 0, resolvedCount: 0 },
-      redditCount: 0,
     })
     expect(result).not.toContain('📈 **Uptime**')
   })
@@ -150,7 +143,6 @@ describe('buildDailySummary', () => {
       aiUsage: null,
       incidentCountToday: { newCount: 0, resolvedCount: 0 },
       alertCounts: { incidents: 3, resolved: 2, down: 1, degraded: 0, recovered: 1 },
-      redditCount: 0,
     })
     expect(result).toContain('Alerts Sent Today')
     expect(result).toContain('7')  // total
@@ -167,7 +159,6 @@ describe('buildDailySummary', () => {
       aiUsage: null,
       incidentCountToday: { newCount: 0, resolvedCount: 0 },
       webhookCounts: { discord: 5 },
-      redditCount: 0,
     })
     expect(result).toContain('Active Discord Webhooks')
     expect(result).toContain('5')
@@ -180,7 +171,6 @@ describe('buildDailySummary', () => {
       aiUsage: null,
       incidentCountToday: { newCount: 0, resolvedCount: 0 },
       webhookCounts: { discord: 5, slack: 2, newToday: 1 },
-      redditCount: 0,
     })
     expect(result).toContain('🔗 **Active Alert Webhooks**: 7 (Discord 5 · Slack 2) (+1 today)')
   })
@@ -191,7 +181,6 @@ describe('buildDailySummary', () => {
       aiUsage: null,
       incidentCountToday: { newCount: 0, resolvedCount: 0 },
       webhookCounts: { discord: 0 },
-      redditCount: 0,
     })
     expect(result).toContain('Active Discord Webhooks')
     expect(result).toContain('0')
@@ -203,7 +192,6 @@ describe('buildDailySummary', () => {
       aiUsage: null,
       incidentCountToday: { newCount: 0, resolvedCount: 0 },
       deliveryCounts: { discord: 10, failed: 1 },
-      redditCount: 0,
     })
     expect(result).toContain('User Webhook Delivery')
     expect(result).toContain('10 Discord')
@@ -217,7 +205,6 @@ describe('buildDailySummary', () => {
       aiUsage: null,
       incidentCountToday: { newCount: 0, resolvedCount: 0 },
       deliveryCounts: { discord: 0, failed: 0 },
-      redditCount: 0,
     })
     expect(result).not.toContain('User Webhook Delivery')
   })
@@ -227,12 +214,10 @@ describe('buildDailySummary', () => {
       services: [makeSvc()],
       aiUsage: null,
       incidentCountToday: { newCount: 3, resolvedCount: 2 },
-      redditCount: 5,
     })
     expect(result).toContain('3 new')
     expect(result).toContain('2 resolved')
     expect(result).toContain('Alerts Sent')
-    expect(result).toContain('5 posts detected')
   })
 
   // #679 — the "detection lead" (faster-than-official) section was removed (structurally null).
@@ -241,7 +226,6 @@ describe('buildDailySummary', () => {
       services: [makeSvc({ id: 'together', name: 'Together AI' })],
       aiUsage: null,
       incidentCountToday: { newCount: 1, resolvedCount: 0 },
-      redditCount: 0,
     })
     expect(result).not.toContain('Detection Lead')
     expect(result).not.toContain('before official update')
@@ -271,7 +255,6 @@ describe('buildDailySummary — Unreadable Status Sources section (#500)', () =>
     ],
     aiUsage: null,
     incidentCountToday: { newCount: 0, resolvedCount: 0 },
-    redditCount: 0,
   }
 
   it('omits section when no fetch failures today', () => {
@@ -446,7 +429,6 @@ describe('formatV1TrafficSection (#518)', () => {
       services: [makeSvc({ id: 'claude', name: 'Claude' })],
       aiUsage: null,
       incidentCountToday: { newCount: 0, resolvedCount: 0 },
-      redditCount: 0,
       v1Traffic: { today: { all: 5, service: 2, total: 7 }, cumulative: 7, since: '2026-06-01' },
     })
     expect(out).toContain('Public API (/api/v1)')
@@ -753,7 +735,7 @@ describe('formatBadgeTrafficSection (#1157)', () => {
 describe('buildDailySummary — #548 webhook delta + feed section', () => {
   const base = {
     services: [], aiUsage: null,
-    incidentCountToday: { newCount: 0, resolvedCount: 0 }, redditCount: 0,
+    incidentCountToday: { newCount: 0, resolvedCount: 0 },
   } as Parameters<typeof buildDailySummary>[0]
 
   it('appends the new-today delta to the Active Discord Webhooks line', () => {
@@ -923,7 +905,7 @@ describe('formatReferralLine (#842 — outbound referral evidence)', () => {
 })
 
 describe('formatPushLine (#815 — Tier-1 push observability)', () => {
-  const minimal = { services: [makeSvc()], aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 }, redditCount: 0 }
+  const minimal = { services: [makeSvc()], aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 } }
   it('renders the count line when pushes were delivered', () => {
     expect(formatPushLine(3)).toBe('\n📱 **Tier-1 Pushes Sent**: 3')
   })
@@ -939,7 +921,7 @@ describe('formatPushLine (#815 — Tier-1 push observability)', () => {
 })
 
 describe('formatAccuracyLine (#827 Feature 1 — prediction accuracy)', () => {
-  const minimal = { services: [makeSvc()], aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 }, redditCount: 0 }
+  const minimal = { services: [makeSvc()], aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 } }
   const stats = (over: Partial<AccuracyStats> = {}): AccuracyStats => ({
     total: 4, accurate: 2, underPredicted: 1, overPredicted: 1, hitRate: 0.5, medianAbsErrorHours: 0.5, ...over,
   })
@@ -1212,7 +1194,7 @@ describe('formatAudienceLine (#842-B)', () => {
   // The reshape raises the stakes: the block is now four lines, so this also pins that the
   // multi-line string survives `lines.join('\n')` instead of arriving flattened.
   it('reaches the assembled daily summary, all rows intact', () => {
-    const minimal = { services: [makeSvc()], aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 }, redditCount: 0 }
+    const minimal = { services: [makeSvc()], aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 } }
     const out = buildDailySummary({
       ...minimal,
       audience: counts({
@@ -1231,13 +1213,13 @@ describe('formatAudienceLine (#842-B)', () => {
   })
 
   it('#1612 — the 30-day history click line reaches the assembled summary', () => {
-    const minimal = { services: [makeSvc()], aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 }, redditCount: 0 }
+    const minimal = { services: [makeSvc()], aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 } }
     expect(buildDailySummary({ ...minimal, historyClicks: { active: { clicks: 0, views: 3 }, clear: { clicks: 2, views: 50 } } }))
       .toContain('📜 **30-day History Link** (24h): during outages 0 clicks / 3 views · clear 2 clicks / 50 views')
   })
 
   it('#2009 — the Check connection line reaches the assembled summary, beside and not instead of the history line', () => {
-    const minimal = { services: [makeSvc()], aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 }, redditCount: 0 }
+    const minimal = { services: [makeSvc()], aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 } }
     const out = buildDailySummary({
       ...minimal,
       historyClicks: { active: { clicks: 0, views: 3 }, clear: { clicks: 2, views: 50 } },
@@ -1249,7 +1231,7 @@ describe('formatAudienceLine (#842-B)', () => {
   })
 
   it('#2129 — the Slack alert-button line reaches the assembled summary, and is absent when the read was not made', () => {
-    const minimal = { services: [makeSvc()], aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 }, redditCount: 0 }
+    const minimal = { services: [makeSvc()], aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 } }
     const out = buildDailySummary({
       ...minimal,
       slackCtaClicks: {
@@ -1262,7 +1244,7 @@ describe('formatAudienceLine (#842-B)', () => {
   })
 
   it('#2224 — the monthly report link line reaches the assembled summary, and is absent when the read was not made', () => {
-    const minimal = { services: [makeSvc()], aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 }, redditCount: 0 }
+    const minimal = { services: [makeSvc()], aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 } }
     const none = { total: 0, badge: 0 }
     expect(buildDailySummary({ ...minimal, reportClicks: { dashboard: { total: 3, badge: 1 }, service: none, group: none } })).toContain('📊 **Monthly Report Links** (24h): dashboard 3 clicks (1 with NEW)')
     expect(buildDailySummary({ ...minimal })).not.toContain('Monthly Report Links')
@@ -1465,94 +1447,10 @@ describe('formatAiUsageSection', () => {
         services: [makeSvc()],
         aiUsage: populated,
         incidentCountToday: { newCount: 0, resolvedCount: 0 },
-        redditCount: 0,
       })
       expect(result).toContain('Overruns by service: claude 1, fireworks 1, mistral 1')
       expect(result).toContain('Alerts without AI: 2 sent without AI, 2 edited in, 0 not edited, 0 expired')
     })
-  })
-})
-
-describe('#820 Reddit source-dead warning', () => {
-  const base = {
-    services: [makeSvc({ id: 'a', name: 'Svc A' })],
-    aiUsage: null,
-    incidentCountToday: { newCount: 0, resolvedCount: 0 },
-  }
-
-  it('replaces the post count with a DOWN warning when the source is blocked', () => {
-    const out = buildDailySummary({ ...base, redditCount: 0, redditSourceDead: { reason: 'block', at: Date.now() } })
-    expect(out).toContain('Reddit source DOWN')
-    expect(out).toContain('detection is dark')
-    expect(out).not.toContain('posts detected')
-  })
-
-  it('the warning outranks a stale non-zero count', () => {
-    // `reddit:seen:*` keys live 24h, so a source that dies at noon still shows a real count.
-    // Printing it would read as health on the very day detection went dark.
-    const out = buildDailySummary({ ...base, redditCount: 3, redditSourceDead: { reason: 'block', at: Date.now() } })
-    expect(out).toContain('Reddit source DOWN')
-    expect(out).not.toContain('3 posts detected')
-  })
-
-  it('carries the reason — a block and an unreachable streak need different remediations', () => {
-    const blocked = buildDailySummary({ ...base, redditCount: 0, redditSourceDead: { reason: 'block', at: Date.now() } })
-    expect(blocked).toContain('block status')
-    const streak = buildDailySummary({ ...base, redditCount: 0, redditSourceDead: { reason: 'streak', at: Date.now() } })
-    // Must not assert a single confident cause — a real egress problem, a 200 bot wall, and
-    // sustained Reddit rate-limiting (#820 round 3) all land on this same reason.
-    expect(streak).toContain('no subreddit returned a usable response')
-    expect(streak).toContain('rate-limiting')
-    const partial = buildDailySummary({ ...base, redditCount: 0, redditSourceDead: { reason: 'partial', at: Date.now() } })
-    expect(partial).toContain('partly dark')
-  })
-
-  it('#820 round 1 — throttled gets a distinct, quieter line, not the "source DOWN" alarm', () => {
-    // Reddit rate-limits ~85% of requests against the shared Cloudflare egress-IP pool as a matter
-    // of course (measured live) — alarming on that every run trains the operator to stop reading
-    // this line, exactly the failure #820 exists to prevent one layer up.
-    const out = buildDailySummary({ ...base, redditCount: 0, redditSourceDead: { reason: 'throttled', at: Date.now() } })
-    expect(out).toContain('rate-limited')
-    expect(out).toContain('429')
-    expect(out).not.toContain('Reddit source DOWN')
-  })
-
-  it('throttled with a non-zero redditCount appends the "still detected today" count — round 5 coverage', () => {
-    // Every prior throttled test used redditCount: 0. A plausible, even common, production
-    // combination — a daily-accumulated reddit:seen:* count from an earlier successful run
-    // coexisting with a later throttled run — had no test proving the count suffix actually renders.
-    const withCount = buildDailySummary({ ...base, redditCount: 7, redditSourceDead: { reason: 'throttled', at: Date.now() } })
-    expect(withCount).toContain('7 posts still detected today')
-    const withoutCount = buildDailySummary({ ...base, redditCount: 0, redditSourceDead: { reason: 'throttled', at: Date.now() } })
-    expect(withoutCount).not.toContain('posts still detected today')
-  })
-
-  it('renders the age it is given — the writer preserving the true start is pinned in reddit.test.ts', () => {
-    // `markRedditSourceDead` carries the original `at` forward across hourly re-marks, so these
-    // ages are reachable in production rather than fixture-only.
-    const hourAgo = buildDailySummary({ ...base, redditCount: 0, redditSourceDead: { reason: 'block', at: Date.now() - 3600_000 } })
-    expect(hourAgo).toContain('for 1h')
-    const dayAgo = buildDailySummary({ ...base, redditCount: 0, redditSourceDead: { reason: 'block', at: Date.now() - 26 * 3600_000 } })
-    expect(dayAgo).toContain('for 1d+')
-  })
-
-  it('an UNKNOWN health read warns rather than reporting health', () => {
-    // A KV failure must not render as a quiet day — that is #820 one layer up.
-    const out = buildDailySummary({ ...base, redditCount: 0, redditSourceDead: 'unknown' })
-    expect(out).toContain('health UNKNOWN')
-    expect(out).not.toContain('posts detected')
-  })
-
-  it('a healthy source keeps the ordinary count line and never warns', () => {
-    const out = buildDailySummary({ ...base, redditCount: 4, redditSourceDead: null })
-    expect(out).toContain('4 posts detected')
-    expect(out).not.toContain('Reddit source DOWN')
-  })
-
-  it('an absent field is healthy — the warning must not fire on legacy callers', () => {
-    const out = buildDailySummary({ ...base, redditCount: 2 })
-    expect(out).toContain('2 posts detected')
-    expect(out).not.toContain('Reddit source DOWN')
   })
 })
 
