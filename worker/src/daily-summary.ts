@@ -5,6 +5,7 @@ import { isAffectedStatus, isUnreadableStatus } from './status-verdict'
 import { sanitize } from './utils'
 import type { ProbeSnapshot } from './probe'
 import { aggregateProbeDaily, type ProbeDailyData } from './probe-archival'
+import { currentProbeOutages, formatProbeOutageSection } from './probe-outage'
 import { formatReportCountsSection } from './report'
 import type { AccuracyStats } from './incident-history'
 import { wholeShares } from './recovery-baseline-text'
@@ -346,6 +347,9 @@ export function buildDailySummaryGroups(data: DailySummaryData): Array<{ key: Da
   if (data.reportCounts) push(growth, formatReportCountsSection(data.reportCounts, (id) => nameMap.get(id) ?? id))
 
   // ── Needs action ──
+  const probeSnaps = data.probeSnapshots ?? []
+  const probeOutages = currentProbeOutages(probeSnaps)
+  push(action, formatProbeOutageSection(probeOutages, services))
   // #1233 — `isAffectedStatus`: an unreadable source is not an active issue. It is disclosed by the
   // count in the status line instead, where it makes no claim about the service.
   const activeIssues = services.filter(s => isAffectedStatus(s.status))
@@ -385,11 +389,12 @@ export function buildDailySummaryGroups(data: DailySummaryData): Array<{ key: Da
     action.push(`\n⚠️ **Unreadable Status Sources Today** (#500)\n${items}`)
   }
 
-  const probeSnaps = data.probeSnapshots ?? []
   if (probeSnaps.length > 0) {
     const lastMs = Date.parse(probeSnaps[probeSnaps.length - 1].t)
     const last24h = probeSnaps.filter((s) => Date.parse(s.t) > lastMs - 86_400_000)
-    push(action, formatProbeFailureLine(aggregateProbeDaily(last24h), nameMap))
+    const probeDaily = aggregateProbeDaily(last24h)
+    for (const o of probeOutages) delete probeDaily[o.serviceId]
+    push(action, formatProbeFailureLine(probeDaily, nameMap))
   }
 
   // Health outranks the count. `reddit:seen:*` keys live 24h, so a source that dies at noon still

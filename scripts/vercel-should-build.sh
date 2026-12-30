@@ -22,9 +22,11 @@ WORKER_IMPORTS=(
   worker/src/incident-text.ts
   worker/src/last-good-copy-path.ts
   worker/src/maintenance-phase.ts
+  worker/src/parsers/impact-weights.ts
   worker/src/prediction-accuracy.ts
   worker/src/probe.ts
   worker/src/recovery-baseline-text.ts
+  worker/src/score.ts
   worker/src/shared-upstream.ts
   worker/src/status-verdict.ts
   worker/src/status-view.ts

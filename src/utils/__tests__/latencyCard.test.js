@@ -100,9 +100,9 @@ describe('latencyCardSub — the sub-line each card state renders (#1644)', () =
   const sub = (svc, ids, latest) => latencyCardSub(latencyCardState(svc, ids, latest, services), t)
 
   it('a 5xx names the code, a timeout says no response, and neither reads as collecting', () => {
-    expect(sub({ id: 'helicone', latency: null }, ['helicone'], { helicone: { status: 502, rtt: 1436 } })).toBe('Probe failed · HTTP 502')
-    expect(sub({ id: 'deepgram', latency: null }, ['deepgram'], { deepgram: { status: 0, rtt: -1 } })).toBe('Probe failed · no response')
-    expect(sub({ ...byId('claudecode'), latency: null }, ['claude'], { claude: { status: 503, rtt: 380 } })).toBe('Probe failed · HTTP 503')
+    expect(sub({ id: 'helicone', latency: null }, ['helicone'], { helicone: { status: 502, rtt: 1436 } })).toBe('API returned HTTP 502')
+    expect(sub({ id: 'deepgram', latency: null }, ['deepgram'], { deepgram: { status: 0, rtt: -1 } })).toBe('API did not respond to our last check')
+    expect(sub({ ...byId('claudecode'), latency: null }, ['claude'], { claude: { status: 503, rtt: 380 } })).toBe('API returned HTTP 503')
   })
 
   it('a measured probe, a not-yet-probed parent and an unprobed service keep their existing lines', () => {

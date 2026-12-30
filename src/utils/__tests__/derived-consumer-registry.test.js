@@ -125,6 +125,7 @@ const SAFE = {
   'worker/src/incident-text.ts': 'skips resolved and derived (#1623) — a cause must be the provider\'s own live text',
   'worker/src/upstream-link.ts': 'consumes incident-text.ts causal incidents, which skip resolved and derived',
   'worker/src/shared-upstream.ts': '#1991 consumes incident-text.ts causal incidents, which skip resolved and derived',
+  'worker/src/probe-outage.ts': 'asks fallback.ts hasActiveIncident whether the provider\'s page carries an open incident; reads no time',
   'worker/src/platform-monitor.ts': 'active incidents only, from non-Better-Stack sources',
   'worker/src/infra-status.ts': 'reads Cloudflare/Vercel/GitHub\'s own status responses (#1686), not our Incident type',
   'worker/src/alerted-gone.ts': 'tests only whether an announced incident id is on a card and reads title + finalStatus of an accumulator row (#1118); no start, duration or resolution time',
@@ -285,6 +286,7 @@ const RB_SAFE = {
   'worker/src/probe-archival.ts': 'the incidentWindows param that would read anything is passed by NO production caller (TODO #132)',
   'worker/src/upstream-link.ts': 'consumes incident-text.ts\'s causalIncidents, which already excludes retainedBridge before this file sees it',
   'worker/src/shared-upstream.ts': '#1991 consumes incident-text.ts\'s causalIncidents, which already excludes retainedBridge before this file sees it',
+  'worker/src/probe-outage.ts': 'asks fallback.ts hasActiveIncident, which excludes it',
   'worker/src/incident-history.ts': 'both callers already gate it before calling buildHistoryRecord — recovery-mark.ts\'s isMarkableOnStatusEdge refuses it, and alerts.ts\'s alerted:res: path only ever processes ids legitimately tracked start-to-finish',
   'worker/src/prediction-accuracy.ts': 'every entry point returns early without an ai:analysis — ai-analysis.ts (fixed) never analyzes a retainedBridge incident, so one is never present',
   'src/components/AnalysisModal.jsx': 'renders an AI analysis, which a retainedBridge incident never has (ai-analysis.ts excludes it from analysis entirely)',
@@ -375,6 +377,7 @@ const SU_SAFE = {
   'worker/src/incident-text.ts': 'skips resolved — a cause must be live',
   'worker/src/upstream-link.ts': 'consumes incident-text.ts causal incidents, which skip resolved',
   'worker/src/shared-upstream.ts': '#1991 consumes incident-text.ts causal incidents, which skip resolved',
+  'worker/src/probe-outage.ts': 'asks only whether an incident is open; derives no elapsed time from one',
   'worker/src/platform-monitor.ts': 'reads Atlassian\'s own meta-status response, not our Incident type',
   'worker/src/infra-status.ts': 'reads Cloudflare/Vercel/GitHub\'s own status responses (#1686), not our Incident type',
   'worker/src/alerted-gone.ts': 'tests only whether an announced incident id is listed on a card (#1118); it never reads a start, an elapsed time or a resolution time',
@@ -477,7 +480,7 @@ describe('#1292 — every incident-field consumer is classified', () => {
     // 87 → 88: #887 added worker/src/sitemap-feed.ts, which takes a service's latest incident instant as its sitemap lastmod.
     // 89 → 90: #1938 added worker/src/reissued-duplicates.ts, which names a possible duplicate pair in the archive-ready notice; SAFE on all three.
     // 94 → 95: #2027 made src/utils/referenceIncidents.js read incidents' ids; FORWARDER on all three.
-    expect(all.length, 'the detector drifted — it no longer matches what it did when this was pinned').toBe(97)
+    expect(all.length, 'the detector drifted — it no longer matches what it did when this was pinned').toBe(98)
   })
 
   it('leaves none unclassified', () => {
@@ -531,7 +534,7 @@ describe('#1384 — every incident-field consumer is classified for retainedBrid
     // If this ever fails while the #1292 "finds the consumers" test above still passes at 76, the
     // count didn't change but a file moved in/out — impossible today (both axes scan identically),
     // kept as a canary in case that ever stops being true.
-    expect(all.length).toBe(97)
+    expect(all.length).toBe(98)
   })
 
   it('leaves none unclassified for retainedBridge', () => {
@@ -577,7 +580,7 @@ describe('#1390 — every incident-field consumer is classified for startUnknown
   const all = consumers()
 
   it('classifies every file the #1292 scan finds — same list, no drift between the three axes', () => {
-    expect(all.length).toBe(97)
+    expect(all.length).toBe(98)
   })
 
   it('leaves none unclassified for startUnknown', () => {

@@ -206,13 +206,13 @@ test.describe('AIWatch Score Breakdown denominators (#132)', () => {
     await expect(page.locator('main').getByText(/unavailable|일시적 불가/i)).not.toBeVisible()
   })
 
-  test('insufficient status renders text fallback (locks i18n key)', async ({ page }) => {
+  for (const [coverageDays, text] of [[3, /Building data \(<7 days\)|데이터 누적 중/], [200, /no usable measurements|제대로 측정되지 않은 날/]]) test(`insufficient status at ${coverageDays} days of coverage renders its text (locks i18n key)`, async ({ page }) => {
     const insufficientMock = { json: {
       services: [
         {
           id: 'claude', category: 'api', name: 'Claude API', provider: 'Anthropic',
           status: 'operational', latency: 120, uptime30d: 99.95, uptimeSource: 'official',
-          calendarDays: 30, incidents: [],
+          calendarDays: 30, incidents: [], coverageDays,
           aiwatchScore: 95, scoreGrade: 'excellent', scoreConfidence: 'high',
           scoreBreakdown: { uptime: 39.6, incidents: 25, recovery: 15, responsiveness: null, responsivenessStatus: 'insufficient' },
           scoreMetrics: { uptimePct: 99.95, incidents30d: 0, affectedDays30d: 0, mttrHours: null, probe: null },
@@ -224,8 +224,7 @@ test.describe('AIWatch Score Breakdown denominators (#132)', () => {
     await page.route('**/api/status/cached', async (route) => { await route.fulfill(insufficientMock) })
     await page.goto('/#claude')
     await expect(page.locator('main').getByText(/Status Calendar|상태 캘린더/)).toBeVisible({ timeout: 20000 })
-    // i18n key score.responsiveness.insufficient — KO/EN
-    await expect(page.locator('main').getByText(/Building data|데이터 누적 중/)).toBeVisible()
+    await expect(page.locator('main').getByText(text)).toBeVisible()
   })
 })
 
@@ -792,4 +791,69 @@ test.describe('ServiceDetails — crowd reports (#575)', () => {
     await expect(dialog.locator('#report-svc')).toHaveCount(0)
     await expect(dialog.getByText('Claude API')).toBeVisible()
   })
+})
+
+// #2249 — the segment option is only observable on the canvas: look for series-coloured pixels half way across.
+test.describe('24h trend across missed probes (#2249)', () => {
+  for (const [hash, name] of [['claude', 'service page'], ['latency', 'Latency page']]) {
+    for (const [missed, drawn] of [[1, true], [23, false]]) {
+      test(`${name}: the line is ${drawn ? 'joined' : 'broken'} across ${missed} missed`, async ({ page }) => {
+        const n = 288
+        const last = Math.floor(Date.now() / 300_000) * 300_000
+        const json = {
+          services: [{ id: 'claude', category: 'api', name: 'Claude API', provider: 'Anthropic', status: 'operational', latency: 120, uptime30d: 99.95, uptimeSource: 'official', calendarDays: 30, incidents: [] }],
+          probe24h: Array.from({ length: n }, (_, i) => ({
+            t: new Date(last - (n - 1 - i) * 300_000).toISOString(),
+            data: { claude: Math.abs(i - n / 2) <= (missed - 1) / 2 ? { status: 0, rtt: -1 } : { status: 401, rtt: i < 24 ? 50 : i >= 264 ? 150 : 100 } },
+          })),
+          lastUpdated: new Date().toISOString(),
+        }
+        await page.route('**/api/status**', (route) => route.fulfill({ json }))
+        await page.goto(`/#${hash}`)
+        const canvas = page.locator('main canvas').first()
+        await expect(canvas).toBeVisible({ timeout: 20000 })
+        const coloured = (from, to) => canvas.evaluate((c, [a, b]) => {
+          const x = Math.floor(c.width * a)
+          const { data } = c.getContext('2d').getImageData(x, 0, Math.max(1, Math.floor(c.width * b) - x), Math.floor(c.height * 0.8))
+          let count = 0
+          for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 0 && Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2]) > 60) count++
+          return count
+        }, [from, to])
+        await expect.poll(() => coloured(0.8, 0.9)).toBeGreaterThan(0)
+        await page.waitForTimeout(1200)
+        const middle = await coloured(0.51, 0.53)
+        if (drawn) expect(middle).toBeGreaterThan(0)
+        else expect(middle).toBe(0)
+        if (hash === 'claude') {
+          await expect(page.getByText(new RegExp(`(Failed checks: |측정 실패 )${missed}(\\D|$)`))).toBeVisible()
+          const red = (from, to) => canvas.evaluate((c, [x0, x1]) => {
+            const x = Math.floor(c.width * x0)
+            const top = Math.floor(c.height * 0.8)
+            const { data } = c.getContext('2d').getImageData(x, top, Math.floor(c.width * x1) - x, c.height - top)
+            let count = 0
+            for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 200 && data[i] > 180 && data[i + 1] < 120 && data[i + 2] < 120) count++
+            return count
+          }, [from, to])
+          expect(await red(0.48, 0.56)).toBeGreaterThan(0)
+          expect(await red(0.7, 0.99)).toBe(0)
+          const mark = await canvas.evaluate((c) => {
+            const { data } = c.getContext('2d').getImageData(0, 0, c.width, c.height)
+            const xs = []
+            const ys = []
+            for (let i = 0; i < data.length; i += 4) {
+              const y = Math.floor(i / 4 / c.width)
+              if (y > c.height * 0.8 && data[i + 3] > 200 && data[i] > 180 && data[i + 1] < 120 && data[i + 2] < 120) { xs.push((i / 4) % c.width); ys.push(y) }
+            }
+            const mid = (v) => (Math.min(...v) + Math.max(...v)) / 2
+            window.__drawn = []
+            const fillText = CanvasRenderingContext2D.prototype.fillText
+            CanvasRenderingContext2D.prototype.fillText = function (text, ...rest) { window.__drawn.push(String(text)); return fillText.call(this, text, ...rest) }
+            return { x: (mid(xs) * c.clientWidth) / c.width, y: (mid(ys) * c.clientHeight) / c.height }
+          })
+          await canvas.hover({ position: mark })
+          await expect.poll(() => page.evaluate(() => window.__drawn.some((s) => /^(No response|응답 없음)$/.test(s)))).toBe(true)
+        }
+      })
+    }
+  }
 })

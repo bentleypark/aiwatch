@@ -375,7 +375,7 @@ describe('#1669 referenceIncidents has no counting reader in the worker', () => 
       .filter((f) => f.endsWith('.ts') && !f.includes('__tests__'))
       .filter((f) => readFileSync(join(dir, f), 'utf8').includes('referenceIncidents'))
       .sort()
-    expect(readers).toEqual(['ext-claude.ts', 'incident-presence.ts', 'services.ts', 'suppression.ts', 'types.ts'])
+    expect(readers).toEqual(['ext-claude.ts', 'incident-presence.ts', 'probe-outage.ts', 'services.ts', 'suppression.ts', 'types.ts'])
   })
 
   it('#1698 pageIncidents is imported only by the "still on the page?" consumers', () => {

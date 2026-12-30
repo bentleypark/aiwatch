@@ -35,6 +35,10 @@ Operator-only; neither alert reaches a per-user webhook, the feed or the phone p
 - **Infrastructure** — every `*/5` cron, `infra-status.ts` reads the Cloudflare, Vercel and GitHub status pages and alerts when a tracked component (pinned by id in `INFRA_PLATFORMS`) is non-operational, once per affected period and again if it worsens to down, with a recovery message.
 - **Real-user latency** — the dashboard batches its `/api/status` poll timings to `POST /api/rum`. When 4 of a batch's last 5 polls took ≥ `RUM_SLOW_MS`, `rum.ts` alerts once per country (e.g. `KR`) per slow period and names the colo that served the batch. Any affected platform from the last infrastructure read is attached. A healthy batch from the same country, over any colo, sends the recovery.
 
+### A probed API that stopped answering (#2249)
+
+Operator-only. After each `*/5` probe, `probe-outage.ts` looks for services whose last `PROBE_OUTAGE_MIN_RUN` probes all failed (no response or a 5xx) and sends one message (up to `PROBE_OUTAGE_PER_MESSAGE` services each) for the ones not alerted yet, with the start, the failure kind and the official status; an outage the provider's page does not report is marked. `PROBE_OUTAGE_CLEAR_RUN` answers in a row send the recovery. It changes no published status. The daily report lists the outages in progress first under "Needs action", from the same predicate.
+
 ### Announced but missing from a card (#1118)
 
 Operator-only. After the send loop each `*/5` cron, `alerted-gone.ts` looks for an incident that was announced, has no resolved marker, but is missing from a card it was announced on. A candidate is held, classified once and, when it is `reported`, sent in one embed per cycle. The rules are in the module and its tests; the per-day outcome counts are `incident-gone:{date}` (kv-schema).

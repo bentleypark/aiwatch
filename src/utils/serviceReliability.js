@@ -1,3 +1,5 @@
+import { MIN_VALID_DAYS } from '../../worker/src/score'
+
 // Shared reliability predicates for a service's score/uptime data (#591). Centralized so every
 // surface (Ranking, Uptime, Overview, Sidebar, ServiceDetails) makes the
 // SAME include/exclude decision — the #591 bug was three surfaces drifting from the original copy.
@@ -66,6 +68,12 @@ export const splitByConfidence = (scored) => ({
  *  ever — Azure OpenAI/apps/agents). It's the signal that a low-confidence service will become
  *  rankable once its probe warms, so the ranking page treats it as "recently added", not "no data". */
 export const isProbeWarming = (s) => s.scoreBreakdown?.responsivenessStatus === 'insufficient'
+
+/** #2249 — why Responsiveness is `insufficient`: a service in its first days, or an established one whose
+ *  last 7 days include a day without usable measurements. */
+export const responsivenessNoteKey = (s) => (s.coverageDays != null && s.coverageDays <= MIN_VALID_DAYS
+  ? 'score.responsiveness.insufficient'
+  : 'score.responsiveness.excludedDays')
 
 /** #2061 — the Worker computed a real Score for this service (high or medium confidence). Its number can
  *  still be withheld by the coverage gate, so this reads the confidence, never `aiwatchScore`. */

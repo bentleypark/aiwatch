@@ -494,7 +494,7 @@ ${clarityInitScript(nonce)}
     <p data-i18n="s4.resp.na1">AI apps aren't probed. Coding agents are probed directly when they expose a representative endpoint (e.g. Grok Build (Cursor)), and Claude Code / Codex inherit the responsiveness of their underlying API (Claude, OpenAI). 2 other AI services outside the 43-service probe set (Azure OpenAI, Modal) are not probed either.</p>
     <p data-i18n="s4.resp.na2">Their score is rescaled from the 80-point base to 100 (computed on the available components).</p>
     <div class="formula">Score = (Uptime + Incidents + Recovery) / 80 × 100<br><span class="fl-sub" data-i18n="s4.resp.naFormula">probe-less: rescale base 80 → 100</span></div>
-    <p class="note" data-i18n="s4.resp.insufficient">Newly added probed services receive a 5% penalty until 7 days of probe data accumulate.</p>
+    <p class="note" data-i18n="s4.resp.insufficient">A probed service receives a 5% penalty while any of the last 7 days has no usable probe data, as in its first week or after a long outage.</p>
   </div>
 
   <!-- No uptime data -->
@@ -620,7 +620,7 @@ const i18n = {
     's4.resp.na1': 'AI 앱은 probe 대상이 아닙니다. 코딩 에이전트는 대표성 있는 엔드포인트가 있으면 직접 probe하며(예: Grok Build (Cursor)), Claude Code·Codex는 기반 API(Claude·OpenAI)의 응답성을 상속받습니다. probe 세트(43개)에 들지 않는 나머지 2개 AI 서비스(Azure OpenAI · Modal)도 probe하지 않습니다.',
     's4.resp.na2': '이 경우 80점 만점을 100점으로 환산합니다(가용 컴포넌트만으로 산정).',
     's4.resp.naFormula': 'probe-less: base 80 → 100 환산',
-    's4.resp.insufficient': '새로 추가된 probe 대상 서비스는 7일치 데이터가 쌓이기 전까지 5% 페널티를 적용합니다.',
+    's4.resp.insufficient': '추가된 지 일주일이 안 됐거나 장애가 길었던 경우처럼 최근 7일 중 제대로 측정되지 않은 날이 있으면 5% 페널티를 적용합니다.',
     's4.noUptime.title': 'Uptime 미제공 서비스',
     's4.noUptime.desc': '일부 서비스(Gemini·SpaceXSI·Replicate·Bedrock 등)는 공식 uptime 수치가 없습니다. 화면에 표시되는 uptime %는 추정하지 않습니다. 다만 계산 방식에는 차이가 있습니다. uptime 컴포넌트(40점)를 빼고 나머지 컴포넌트만으로 100점을 환산하는데, 이는 수학적으로 uptime 자리에 나머지 세 컴포넌트 합의 고정 비율(40/60)에 해당하는 값을 대입한 것과 동일한 결과를 냅니다 — 그래서 이렇게 산정된 점수는 공식 uptime이 있는 서비스와 같은 기준이 아닙니다. probe가 있는 서비스(Gemini·SpaceXSI·Replicate 등)는 7일 이상 유효한 probe 데이터가 있을 때만 인시던트·복구·응답성으로 점수를 산정하고, 랭킹에서는 공식 uptime 서비스와 섞지 않고 별도 표로 분리해 보여줍니다. probe도 없는 서비스는 측정 신호가 인시던트·복구뿐이라 신뢰할 점수를 낼 수 없어, 점수를 산출·표시하지 않고 인시던트 추적만 제공합니다.',
     's4.replicateProbe': 'Replicate는 상태 페이지가 바뀌어도 기존 직접 probe 이력을 유지합니다. 이미 유효한 probe 요약이 있으면 점수를 다시 수집할 때까지 기다리지 않고 즉시 medium 신뢰도로 표시합니다.',
@@ -714,7 +714,7 @@ const i18n = {
     's4.resp.na1': 'AI apps aren\\'t probed. Coding agents are probed directly when they expose a representative endpoint (e.g. Grok Build (Cursor)), and Claude Code / Codex inherit the responsiveness of their underlying API (Claude, OpenAI). 2 other AI services outside the 43-service probe set (Azure OpenAI, Modal) are not probed either.',
     's4.resp.na2': 'Their score is rescaled from the 80-point base to 100 (computed on the available components).',
     's4.resp.naFormula': 'probe-less: rescale base 80 → 100',
-    's4.resp.insufficient': 'Newly added probed services receive a 5% penalty until 7 days of probe data accumulate.',
+    's4.resp.insufficient': 'A probed service receives a 5% penalty while any of the last 7 days has no usable probe data, as in its first week or after a long outage.',
     's4.noUptime.title': 'Services without uptime data',
     's4.noUptime.desc': 'Some services (Gemini, SpaceXSI, Replicate, Bedrock, etc.) publish no official uptime. We never estimate the displayed uptime % — but rescaling the score over the remaining available components (dropping the 40-point uptime component) is mathematically equivalent to filling that component with a fixed 40/60 of the sum of the other three — not a measured value — so a rescaled score is not on the same scale as one with real uptime measured. Services that ARE probed (Gemini, SpaceXSI, Replicate, etc.) are scored on incidents + recovery + responsiveness only after 7+ valid probe days, and shown in a separate ranking table — never mixed with services that have official uptime. Services with no probe either have only incidents + recovery left as signals — too thin for a trustworthy score, so we publish no score for them and provide incident tracking only.',
     's4.replicateProbe': 'Replicate retains its existing direct-probe history when its status-page source changes. If a valid probe summary already exists, its score is shown immediately at medium confidence; the migration does not reset that eligibility.',
