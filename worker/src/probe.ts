@@ -117,6 +117,34 @@ export function failedProbe(): ProbeResult {
   return { status: 0, rtt: -1 }
 }
 
+/** #2254 — a Worker may have six connections waiting for headers and queues the rest, which would count as RTT.
+ *  Three, because the cron can have three other requests waiting when the probes start. */
+const PROBE_CONCURRENCY = 3
+
+export async function runProbes(targets: readonly ProbeTarget[]): Promise<Record<string, ProbeResult>> {
+  const data: Record<string, ProbeResult> = {}
+  const queue = [...targets]
+  await Promise.all(Array.from({ length: PROBE_CONCURRENCY }, async () => {
+    for (let target = queue.shift(); target; target = queue.shift()) {
+      const { id, url } = target
+      try {
+        const start = Date.now()
+        const res = await fetch(url, {
+          method: 'GET',
+          headers: { 'User-Agent': 'ai-watch.dev-monitoring (contact@ai-watch.dev)' },
+          signal: AbortSignal.timeout(5000),
+        })
+        data[id] = { status: res.status, rtt: Date.now() - start }
+        res.body?.cancel()
+      } catch (err) {
+        console.warn(`[probe] fetch failed for ${id}:`, err instanceof Error ? err.message : err)
+        data[id] = failedProbe()
+      }
+    }
+  }))
+  return data
+}
+
 /** #1644 — the RTT a probe measured, or null when it measured none: a timeout/network failure, or a
  *  5xx (the time it took a server to fail is not the service's latency). A 4xx is a live server
  *  refusing an unauthenticated request, so its RTT counts — as does a 429, whose verdict is #576's. */

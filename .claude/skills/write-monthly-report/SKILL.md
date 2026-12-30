@@ -281,6 +281,9 @@ Heed both; they exist precisely because a prose rule gets only probabilistic com
      `the only Degrading grade`). Keep one unit form per kind of quantity — durations (`45h 33m`). The rest of
      the form, in every hand-written section:
      - **Latency**: value, `ms`, then the percentile — `251 ms p50`, never `p50 (193 ms)` or a bare `247 ms`.
+     - **Latency and Score across 2026-12-30** (the aiwatch#2254 deploy): probe times before it include our own connection
+       queue ([kv-schema.md](../../../docs/reference/kv-schema.md), `probe:daily`). Do not compare latency across that date, and
+       do not credit a provider with a Score change that comes from Responsiveness.
      - **Counts**: digits for a nonzero count — `6 incidents`, `3 services`, not `six incidents`. A thousands
        comma on a count (`1,958`); none on a latency (`2030 ms`), as the latency tables print it.
      - **Service names**: never shortened from the name the report's tables print, in headings, possessives

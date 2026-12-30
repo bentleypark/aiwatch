@@ -572,7 +572,7 @@ async function detectNewComponents(kv: KVNamespace, webhook: string, pages: Reco
 }
 
 // ── Health Check Probing (Phase 2 PoC) ──
-import { type ProbeResult, type ProbeSnapshot, type ProbeSpike, PROBE_TARGETS, PROBE_INHERIT, resolveProbeId, computeProbeSlot, slotToTimestamp, trimSnapshots, hasSlot, failedProbe, detectConsecutiveSpikes } from './probe'
+import { type ProbeSnapshot, type ProbeSpike, PROBE_TARGETS, PROBE_INHERIT, resolveProbeId, computeProbeSlot, slotToTimestamp, trimSnapshots, hasSlot, runProbes, detectConsecutiveSpikes } from './probe'
 
 const PROBED_SERVICE_IDS = new Set(PROBE_TARGETS.map((t) => t.id))
 
@@ -656,22 +656,7 @@ export async function writeProbeSnapshot(kv: KVNamespace, analytics: AnalyticsEn
     return
   }
 
-  const data: Record<string, ProbeResult> = {}
-  await Promise.all(PROBE_TARGETS.map(async ({ id, url }) => {
-    try {
-      const start = Date.now()
-      const res = await fetch(url, {
-        method: 'GET',
-        headers: { 'User-Agent': 'ai-watch.dev-monitoring (contact@ai-watch.dev)' },
-        signal: AbortSignal.timeout(5000),
-      })
-      data[id] = { status: res.status, rtt: Date.now() - start }
-      res.body?.cancel()
-    } catch (err) {
-      console.warn(`[probe] fetch failed for ${id}:`, err instanceof Error ? err.message : err)
-      data[id] = failedProbe()
-    }
-  }))
+  const data = await runProbes(PROBE_TARGETS)
 
   try {
     const slotTs = slotToTimestamp(currentSlot)
