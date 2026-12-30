@@ -39,7 +39,7 @@ import { recordCronHeartbeat, checkCronHeartbeat, createWatchdogThrottle, WATCHD
 import { withLocalOutboundMuted } from './local-outbound'
 import { parseDetectionEntry, resolveDetectionUpdate, serializeDetectionEntry, getDetectionTimestamp } from './detection'
 import { XREPLY_PATH, buildXReplyMarkMessage, handleXReplyMarkRequest, xReplyMarkTarget } from './x-reply-mark'
-import { appendAlertFeed, readAlertFeed, buildFeedEntry, kindFromKey, svcIdsForAlert, type AlertFeedEntry } from './alert-feed'
+import { appendAlertFeed, readAlertFeed, buildFeedEntry, withAnnouncedScope, kindFromKey, svcIdsForAlert, type AlertFeedEntry } from './alert-feed'
 import { buildSupplyChainBanner } from './supply-chain'
 import { buildUpstreamLinks } from './upstream-link'
 import type { UpstreamCandidate } from './upstream-feed'
@@ -1302,6 +1302,7 @@ async function cronAlertCheck(env: Env, scheduledTimeMs: number = Date.now()): P
   // incident we ACTUALLY announced produces one — `alertedNewMap` is built from live incidents only,
   // and a withdrawn incident is by definition absent from those, so the markers are re-read here.
   const withdrawalAlerts: AlertCandidate[] = []
+  const withdrawnRosters = new Map<string, Set<string>>()
   let withdrawnIncIds: Set<string> | null = null
   try {
     // `logExpired` on the CRON only: a tombstone that ages out never notified anyone, which is #1106
@@ -1331,7 +1332,13 @@ async function cronAlertCheck(env: Env, scheduledTimeMs: number = Date.now()): P
         readFailed = true
         console.warn('[cron] #1106 alerted:new read failed — holding the withdrawal notice this cycle:', w.incId, err instanceof Error ? err.message : err)
       }
-      if (marker) { announcedWithdrawnIds.add(w.incId); return }
+      if (marker) {
+        announcedWithdrawnIds.add(w.incId)
+        const roster = withdrawnRosters.get(w.incId) ?? new Set<string>()
+        for (const id of parseAlertedRoster(marker, w.svcId).ids) roster.add(id)
+        withdrawnRosters.set(w.incId, roster)
+        return
+      }
       if (readFailed) return
       // Split by cause. A tombstone whose incident STARTED more than the marker's 7d TTL ago is not
       // "we never announced it" — it is a thread we DID open and can now never close, i.e. exactly
@@ -1794,7 +1801,7 @@ async function cronAlertCheck(env: Env, scheduledTimeMs: number = Date.now()): P
     // operator-only tweet draft is appended, so the draft (an operator action) never reaches a
     // visitor's webhook.
     const feedEntry = buildFeedEntry(alert, description, scored)
-    if (feedEntry) feedEntries.push(feedEntry)
+    if (feedEntry) feedEntries.push(withAnnouncedScope(feedEntry, alert._mergedKeys ?? [alert.key], feedEntry.kind === 'withdrawn' ? withdrawnRosters : alertedNewMap))
     // #348/#521 — operator-only tweet draft(s) + X compose link(s) for Claude/OpenAI-family alerts.
     // A grouped multi-surface incident yields one draft per affected surface so the operator PICKS
     // which to post (instead of a single auto-chosen primary). Guarded: the draft is an optional

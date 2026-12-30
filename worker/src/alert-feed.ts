@@ -42,8 +42,11 @@ export interface AlertFeedEntry {
    *  `kind === kindFromKey(key)` (guaranteed by `buildFeedEntry`, the sole producer). */
   key: string
   kind: AlertKind
-  /** Services this alert covers — for the per-user alertTarget/alertServices filter. */
+  /** Services this alert covers. The per-user alertTarget/alertServices filter reads these unless `announcedSvcIds` is set. */
   svcIds: string[]
+  /** #1043 — closing alerts only: the `svcIds` that were announced for the incident. When set, the
+   *  per-user service filter reads this instead of `svcIds`. */
+  announcedSvcIds?: string[]
   /** The exact embed sent to the operator. */
   embed: AlertEmbed
   /** When the alert was produced (cron send time), ms epoch — also the relayed Discord timestamp. */
@@ -111,14 +114,28 @@ export function buildFeedEntry(
     key: alert.key,
     kind,
     // #545: incident alerts carry `svcIds` — the exact services this alert represents (new-incident:
-    // the not-yet-alerted joiners; resolved: the full affected set) — so the per-user relay targets
-    // only those services, not every service sharing the incidentId. A late joiner thus relays to the
+    // the not-yet-alerted joiners; resolved: the full affected set, narrowed for the relay by `withAnnouncedScope`) — so the per-user
+    // relay targets only those services, not every service sharing the incidentId. A late joiner thus relays to the
     // newly-affected service alone, not the ones that already fired. Status alerts have no svcIds →
     // resolve the key tail the legacy way.
     svcIds: alert.svcIds ?? svcIdsForAlert(alert._mergedKeys ?? [alert.key], kind, services),
     embed: { title: alert.title, description, color: alert.color },
     ts,
   }
+}
+
+/** #1043 — narrow a closing alert (resolved / withdrawn) to the services the incident's `alerted:new:`
+ *  roster holds. `keys` is alert.key plus any `_mergedKeys`; `rosters` is keyed by incident id. With no
+ *  roster for any of the keys the entry is returned unchanged, so it still reaches every `svcIds`. */
+export function withAnnouncedScope(
+  entry: AlertFeedEntry,
+  keys: string[],
+  rosters: ReadonlyMap<string, ReadonlySet<string>>,
+): AlertFeedEntry {
+  if (entry.kind !== 'resolved' && entry.kind !== 'withdrawn') return entry
+  const announced = keys.map((k) => rosters.get(k.split(':').slice(2).join(':'))).filter((r) => r !== undefined)
+  if (announced.length === 0) return entry
+  return { ...entry, announcedSvcIds: entry.svcIds.filter((id) => announced.some((r) => r.has(id))) }
 }
 
 /** Append entries to the rolling feed (single read-modify-write per cron). Prunes >2h and caps size.
