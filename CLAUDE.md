@@ -295,7 +295,7 @@ worker/src/          # Cloudflare Worker: status polling, KV cache, cron, alerts
   kv-read-census.ts  # KV READ attribution (#1224) — every read bucketed by key
   stage-watchdog.ts stage-stall-log.ts # Stalled /api/status/cached stage: log+WAE (#1531/#1934)
   growth-series.ts   # Durable daily series of the consent-free growth counters (#986)
-  reddit.ts security-monitor.ts changelog.ts provider-changes.ts platform-monitor.ts infra-status.ts rum.ts  # External monitoring
+  security-monitor.ts changelog.ts provider-changes.ts platform-monitor.ts infra-status.ts rum.ts  # External monitoring
   last-good-copy.ts last-good-copy-path.ts # is-down fallback copy in Vercel Blob (#1531)
   alert-feed.ts ext-claude.ts sitemap-feed.ts latest-report.ts indexnow.ts badge.ts og.ts og-render.ts slack.ts slack-message.ts  # Feeds, projections, SEO, images, Slack
   parsers/           # one module per status-page platform — `ls` it, or directory-map.md for what each does

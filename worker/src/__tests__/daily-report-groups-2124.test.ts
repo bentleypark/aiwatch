@@ -16,7 +16,7 @@ function row(date: string, over: Partial<GrowthDailyRow> = {}): GrowthDailyRow {
 const groupOf = (groups: ReturnType<typeof buildDailySummaryGroups>, marker: string) =>
   groups.find((g) => g.text.includes(marker))?.key
 
-const base: DailySummaryData = { services: [], aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 }, redditCount: 0, drops: [] }
+const base: DailySummaryData = { services: [], aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 }, drops: [] }
 
 describe('priorWeekRows', () => {
   it('keeps the 7 days before today across a month boundary, and excludes today and day −8', () => {
@@ -134,7 +134,6 @@ describe('buildDailySummaryGroups', () => {
       archiveHealth: { state: 'missing', period: '2026-11' },
       withheldMonitoring: [{ incId: 'i', names: ['Claude API'], title: 'Elevated errors', status: 'monitoring', startedAt: '2026-12-05T06:00:00Z', resolvedAt: null, duration: null }],
       fetchFailureCounts: { claude: 3 },
-      redditSourceDead: { reason: 'block', at: Date.now() },
       securityCount: 1,
       guardSkips: 1,
       drops: null,
@@ -150,7 +149,7 @@ describe('buildDailySummaryGroups', () => {
       ['**Chrome Extension**', 'growth'], ['**Statusline Polls (Claude Code)**', 'growth'], ['**Plugin (Claude Code)**', 'growth'],
       ['**Public API (/api/v1)**', 'growth'], ['**User Reports (today)**', 'growth'],
       ['**Active Issues**', 'action'], ['**Monthly archive MISSING**', 'action'], ['**Services with no New Incident alert for a monitoring incident**', 'action'], ['**Unreadable Status Sources Today**', 'action'],
-      ['**Reddit source DOWN**', 'action'], ['**Security**', 'action'], ['**Monthly dedup guard**', 'action'], ['**Silent drops** (24h): unreadable', 'action'],
+      ['**Security**', 'action'], ['**Monthly dedup guard**', 'action'], ['**Silent drops** (24h): unreadable', 'action'],
       ['**User Webhook Delivery**', 'action'],
       ['**Services**', 'status'], ['**Alerts Sent Today**', 'status'], ['**Tier-1 Pushes Sent**', 'status'], ['**Subscriber Alerts Sent**', 'status'],
     ]
@@ -169,9 +168,6 @@ describe('buildDailySummaryGroups', () => {
   it.each<[string, Partial<DailySummaryData>, string, DailySummaryGroupKey]>([
     ['probe failures', { probeSnapshots: probeSnaps }, '**Probe failures (24h)**', 'action'],
     ['phantom prune holds', { guard3Holds: [{ svc: 'claude', id: 'x', title: 't', startedAt: '2026-12-01T00:00:00Z', firstSeen: '2026-12-01T00:00:00Z' }] }, '**Phantom prune holds**', 'action'],
-    ['Reddit health unknown', { redditSourceDead: 'unknown' }, '**Reddit source health UNKNOWN**', 'action'],
-    ['Reddit rate-limited', { redditSourceDead: { reason: 'throttled', at: Date.now() }, redditCount: 3 }, '**Reddit rate-limited**', 'status'],
-    ['Reddit posts', { redditCount: 3 }, '📢 **Reddit**', 'status'],
     ['delivery without failures', { deliveryCounts: { discord: 4, failed: 0 } }, '**User Webhook Delivery**', 'status'],
     ['recorded silent drops', { drops: [{ site: 'feed', reason: 'parse', n: 2 }] }, '**Silent drops** (24h): feed', 'action'],
     ['alerts from this cycle when the day counter is absent', { alertCounts: null, incidentCountToday: { newCount: 2, resolvedCount: 0 } }, '**Alerts Sent Today**', 'status'],

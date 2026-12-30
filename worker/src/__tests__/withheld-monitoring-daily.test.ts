@@ -244,7 +244,7 @@ describe('formatWithheldMonitoringLine (#1091)', () => {
 })
 
 describe('buildDailySummary withheld-monitoring line (#1091)', () => {
-  const base = { services: [] as ServiceStatus[], aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 }, redditCount: 0 }
+  const base = { services: [] as ServiceStatus[], aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 } }
   const withheld: WithheldMonitoringItem[] = [{ incId: 'i', names: ['Black Forest Labs (FLUX)'], title: 'Europe reduced model set', status: 'monitoring', startedAt: iso(2 * H), resolvedAt: null, duration: null }]
 
   it('includes the line below Active Issues, in the needs-action group before today\'s status (#2124)', () => {

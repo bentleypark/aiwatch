@@ -988,14 +988,6 @@ interface CronResult {
   resolvedCount: number
   downCount: number
   recoveredCount: number
-  /** #1315 — this cycle's per-service readings for the Reddit promote gate, keyed by `SERVICES[].id`.
-   *  Carries the source-liveness flags, not a bare status: `services.ts` publishes `operational` for
-   *  a source it could not read, so the enum alone cannot tell "up" from "we did not look".
-   *  This is the alerting snapshot, which is the `CACHE_KEY` payload itself unless it was stale
-   *  (>10 min) and refetched — so it can be up to ~15 min behind, not live. */
-  statusById: Map<string, PromoteJoinReading>
-  /** #1472 — each service's incidents as time spans, from the same snapshot as `statusById`. */
-  incidentWindowsById: Map<string, PromoteIncidentWindow[]>
 }
 
 // `scheduledTimeMs` is `event.scheduledTime`, not wall clock: time-of-day slot checks (e.g. the
@@ -1003,11 +995,7 @@ interface CronResult {
 // takes 60+ seconds, otherwise a slow tick skips its slot for the whole hour. Defaults to `Date.now()`
 // for the rare direct caller / test. (Same convention `scheduled()` states for its own `scheduledNow`.)
 async function cronAlertCheck(env: Env, scheduledTimeMs: number = Date.now()): Promise<CronResult> {
-  // #1315 — `statusById` empty is the FAIL-OPEN default, not a neutral placeholder. An empty map
-  // makes `promoteStatusGate` answer `allow-unreadable` for every id, so a cycle that read no status
-  // suppresses no promote. Only the `services.length === 0` return can reach the gate (the binding
-  // check below returns before the Reddit block runs), but both are empty for the same reason.
-  const empty: CronResult = { total: 0, operational: 0, issues: 0, unreadable: 0, sent: 0, newCount: 0, resolvedCount: 0, downCount: 0, recoveredCount: 0, statusById: new Map(), incidentWindowsById: new Map() }
+  const empty: CronResult = { total: 0, operational: 0, issues: 0, unreadable: 0, sent: 0, newCount: 0, resolvedCount: 0, downCount: 0, recoveredCount: 0 }
   if (!env.DISCORD_WEBHOOK_URL || !env.STATUS_CACHE) return empty
 
   // Read cached service data — fetch live if cache is stale or missing
@@ -2246,8 +2234,6 @@ async function cronAlertCheck(env: Env, scheduledTimeMs: number = Date.now()): P
     resolvedCount: sent.filter(a => a.key.startsWith('alerted:res:')).reduce((sum, a) => sum + (a._mergedKeys?.length ?? 1), 0),
     downCount: sent.filter(a => a.key.startsWith('alerted:down:')).length,
     recoveredCount: sent.filter(a => a.key.startsWith('alerted:recovered:')).length,
-    statusById: new Map(scored.map(s => [s.id, promoteJoinReading(s)])),
-    incidentWindowsById: new Map(scored.map(s => [s.id, promoteIncidentWindows(s.incidents)])),
   }
 }
 
@@ -2256,7 +2242,6 @@ async function cronAlertCheck(env: Env, scheduledTimeMs: number = Date.now()): P
 import { generateBadgeSvg, badgeStatusColor } from './badge'
 import { buildFeedResponse, resolveFeedFirstSeen, resolvedSeenKey, isActiveItemHeld, resolveFeedService, FEED_TARGET_IDS, feedHttpResponse, reportArchiveResponse, FEED_XSL, type FeedRequest, type RssAiAnalysisMap } from './rss'
 import { generateOgSvg } from './og'
-import { detectRedditPosts, isRedditScanTick, formatRedditAlert, formatCompetitiveAlert, formatSecurityAlert as formatRedditSecurityAlert, promoteReason, promoteStatusGate, promoteJoinReading, promoteIncidentWindows, matchPromoteIncident, gatePromotes, buildPromoteRecord, PROMOTE_RECORD_TTL_SEC, readRedditSourceDead, type PromoteJoinReading, type PromoteIncidentWindow } from './reddit'
 import { detectSecurityAlerts, fetchOSVAlerts, formatSecurityDigest, securityDetectedKey, incrementSecurityCount, appendSecurityMonthly, readRecentSecurityAlerts, planOsvTimelineCycle } from './security-monitor'
 import { detectNewRepos, formatGitHubAlert } from './competitive'
 import { buildDailySummaryGroups, isInSummaryWindow, packDailyReport, readWithheldMonitoring } from './daily-summary'
@@ -3501,161 +3486,9 @@ const workerExport = {
 
       if (!env.DISCORD_WEBHOOK_URL) return
 
-      // Reddit community monitoring — every 15 minutes (#1418). KV budget (#820 round 2 — the old
-      // "max 5 writes/hour" cap is gone, see the outageAlerts loop below): worst case is
-      // REDDIT_TARGETS' 9 outage-mode subs × limit=25 posts = 225 dedup writes per scan — still
-      // trivial against the Workers Paid 1M/month inclusion. Real volume is far lower in practice (a
-      // post is written once, then deduped for 24h; most posts don't match `matchesKeywords`; #820's
-      // measured ~85% 429 rate caps how many subreddits return posts at all).
       const now = scheduledNow
-      if (env.STATUS_CACHE && env.DISCORD_WEBHOOK_URL && isRedditScanTick(now)) {
-        try {
-          const redditAlerts = await detectRedditPosts(env.STATUS_CACHE)
-          // Split: service outage alerts vs competitive vs security monitoring
-          const outageAlerts = redditAlerts.filter(a => a.type === 'outage')
-          const competitiveAlerts = redditAlerts.filter(a => a.type === 'competitive')
-          const redditSecurityAlerts = redditAlerts.filter(a => a.type === 'security')
-          // Mark EVERY detected post as seen (prevents re-checking next run), but only notify
-          // promotable ones. #820's endpoint swap raised the per-subreddit fetch limit 5 → 25, so a
-          // cap here would now routinely leave outage-matching posts beyond the cap un-marked —
-          // `promotable` below is filtered from the FULL `outageAlerts` list, so an unmarked post
-          // that got promoted this run would be re-detected (and re-promoted to Discord) every run
-          // until it aged out 6h later. Each write is cheap (dedup only, 24h TTL) and volume is
-          // naturally bounded by how many distinct outage-keyword posts actually appear across all
-          // outage-mode subreddits in an hour — capping it traded a real duplicate-alert bug for a
-          // KV-budget saving that was never the bottleneck.
-          //
-          // Tradeoff this creates, stated rather than hidden: `promotable` below is still capped at
-          // `.slice(0, 3)` (the Discord-send limit), but now that every outageAlert gets marked seen
-          // regardless of whether it was sent, a 4th+ promotable post this run is marked seen WITHOUT
-          // ever being sent — it will not become eligible on a later run either, since dedup already
-          // covers it. Before this change such a post would have stayed unmarked (if beyond the old
-          // 5-cap) and could resurface; now it's a clean, permanent skip instead. Silence over
-          // duplication is the right tradeoff here. (That paragraph used to add that subs order alone
-          // decides the 3 slots; #1315 made the gate verdict the primary key, with subs order only
-          // breaking ties within each group — see the partition below.)
-          //
-          // #1315 — the gate decides the LABEL, not whether a post is sent, so the seen-marking loop
-          // is unconditional again (its pre-#1315 shape). An earlier cut withheld downgraded posts
-          // and left their seen key unburned so a later run could re-decide them; that machinery is
-          // gone, and with it the ordering trap it created. Why: `promoteReason`'s `megathread`
-          // branch stops matching at 2h while this block then ran hourly, so a withheld declarative
-          // outage post got at most one retry and then aged out permanently — and those are the
-          // posts most likely to be withheld, because our polling lags a provider's own status page.
-          const nowSec = Date.now() / 1000
-          const decisions = outageAlerts.map((alert) => {
-            const ageSec = nowSec - alert.post.createdUtc
-            const reason = promoteReason(alert.post.title, ageSec)
-            const postCreatedMs = alert.post.createdUtc * 1000
-            const verdict = reason
-              ? promoteStatusGate(alert.statusIds, result.statusById, { postCreatedMs, windowsById: result.incidentWindowsById })
-              : null
-            const matchedIncident = matchPromoteIncident(alert.statusIds, result.incidentWindowsById, postCreatedMs)
-            return { alert, ageSec, reason, verdict, matchedIncident }
-          })
-          for (const alert of outageAlerts) {
-            await kvPut(env.STATUS_CACHE, alert.key, '1', { expirationTtl: 86400 })
-          }
-          // Promotable posts win the send slots ahead of downgraded ones: the cap is the only place
-          // a post can still be dropped, and a real outage must not lose it to a false positive.
-          const sendable = decisions.filter(d => d.reason !== null && d.verdict !== null)
-          const promotable = [
-            ...sendable.filter(d => gatePromotes(d.verdict!)),
-            ...sendable.filter(d => !gatePromotes(d.verdict!)),
-          ].slice(0, 3).map(d => d.alert)
-          // Looked up rather than destructured in the send loop's header: `reddit-source-dead-wiring`
-          // locates that header by source text to guard #1202's marker, and that guard protects a
-          // property this change does not touch. (Its locator also scans a fixed window from the
-          // first match, so this note deliberately avoids repeating the header verbatim.)
-          const verdictOf = new Map(decisions.map(d => [d.alert.post.id, d.verdict]))
-
-          const delivered = new Set<string>()
-          for (const alert of promotable) {
-            const verdict = verdictOf.get(alert.post.id) ?? undefined
-            const formatted = formatRedditAlert(alert, verdict)
-            const sent = await sendDiscordAlert(env.DISCORD_WEBHOOK_URL, {
-              title: formatted.title,
-              description: `${formatted.description}\n[View Post](${formatted.url})`,
-              color: formatted.color,
-            })
-            if (sent) delivered.add(alert.post.id)
-            // #1202 — the only durable trace that a PROMOTE alert (as opposed to the #1182 engagement
-            // block, which leaves no KV trace either) has ever actually fired. Gated on `sent` — round
-            // 7 caught that an earlier version discarded sendDiscordAlert's return value and wrote the
-            // marker unconditionally, so a failed webhook POST would still read as "delivered" to
-            // anyone checking `reddit:promote:last` (including #1202's own verify-after, whose whole
-            // point is confirming this alert actually reached Discord). Mirrors the #800/#714
-            // source-dead-alert path a few hundred lines up, which gates its KV write on `sent` the
-            // same way. `kvPut` itself never throws (see worker/src/utils.ts) — it returns false on
-            // failure — so the write-failure branch checks the return value rather than catching.
-            // #1315 — ALSO gated on the verdict. This loop now carries downgraded `[monitor]` alerts,
-            // and `docs/reference/kv-schema.md` defines this key as the trace that a `[🎯 PROMOTE]`
-            // alert fired. A downgraded false positive writing it would read as a promote that never
-            // happened — corrupting the instrument this issue exists to protect.
-            if (sent && (verdict === undefined || gatePromotes(verdict))
-              && !(await kvPut(env.STATUS_CACHE, 'reddit:promote:last', JSON.stringify({
-                postId: alert.post.id, subreddit: alert.subreddit, sentAt: now.toISOString(),
-              })))) console.error('[reddit] promote-marker write failed')
-          }
-          // #1315 — the durable decision record, written AFTER the sends so `sent` means delivered
-          // rather than selected. Downgrades are recorded alongside promotes: that pair is what makes
-          // the gate's precision readable per branch. The write failure is logged rather than
-          // swallowed — an empty prefix list would otherwise be indistinguishable from "the gate
-          // reached no decisions", which is exactly the ambiguity this record removes. Best-effort:
-          // `kvPut` returns false rather than throwing, so a failure here never costs an alert.
-          for (const d of decisions) {
-            if (!d.reason || !d.verdict) continue
-            const { key, value } = buildPromoteRecord({
-              postId: d.alert.post.id,
-              subreddit: d.alert.subreddit,
-              title: d.alert.post.title,
-              reason: d.reason,
-              statusIds: d.alert.statusIds,
-              statusById: result.statusById,
-              verdict: d.verdict,
-              matchedIncident: d.matchedIncident,
-              sent: delivered.has(d.alert.post.id),
-              ageSec: d.ageSec,
-            })
-            if (!(await kvPut(env.STATUS_CACHE, key, JSON.stringify(value), { expirationTtl: PROMOTE_RECORD_TTL_SEC }))) {
-              console.error('[reddit] promote-record write failed:', d.alert.post.id)
-            }
-          }
-          // Competitive alerts — mark seen + notify (max 2 per scan)
-          for (const alert of competitiveAlerts.slice(0, 2)) {
-            await kvPut(env.STATUS_CACHE, alert.key, '1', { expirationTtl: 86400 })
-            const formatted = formatCompetitiveAlert(alert)
-            await sendDiscordAlert(env.DISCORD_WEBHOOK_URL, {
-              title: formatted.title,
-              description: `${formatted.description}\n[View Post](${formatted.url})`,
-              color: formatted.color,
-            })
-          }
-          // Security alerts from Reddit — notify first, then mark seen (max 5 per scan)
-          const secReddit = redditSecurityAlerts.slice(0, 5)
-          if (secReddit.length > 0) {
-            const secLines = secReddit.map(a => {
-              const formatted = formatRedditSecurityAlert(a)
-              return `${formatted.description}\n[View Post](${formatted.url})`
-            })
-            await sendDiscordAlert(env.DISCORD_WEBHOOK_URL, {
-              title: `🔒 Reddit Security — ${secReddit.length} post${secReddit.length > 1 ? 's' : ''}`,
-              description: secLines.join('\n\n'),
-              color: 0xf85149,
-            })
-            for (const alert of secReddit) {
-              await kvPut(env.STATUS_CACHE, alert.key, '1', { expirationTtl: 604800 }).catch(err => { // 7d dedup
-                console.error('[cron] Failed to mark Reddit security alert as seen:', alert.key, err instanceof Error ? err.message : err)
-              })
-            }
-          }
-        } catch (err) {
-          console.error('[cron] Reddit monitoring failed:', err instanceof Error ? err.message : err)
-        }
-      }
-
       if (env.STATUS_CACHE && env.DISCORD_WEBHOOK_URL && now.getUTCMinutes() < 5) {
-        // HN + OSV security monitoring (independent of Reddit — separate try/catch)
+        // HN + OSV security monitoring
         try {
           const securityAlerts = await detectSecurityAlerts(env.STATUS_CACHE)
           if (securityAlerts.length > 0) {
@@ -4339,17 +4172,6 @@ const workerExport = {
               }
             }
 
-            // Count reddit posts seen today (KV list with prefix)
-            let redditCount = 0
-            try {
-              const listed = await env.STATUS_CACHE.list({ prefix: 'reddit:seen:' })
-              redditCount = listed.keys.length
-            } catch (err) {
-              console.warn('[daily-summary] Failed to list reddit keys:', err instanceof Error ? err.message : err)
-            }
-            // #820: surface a persistent Reddit block so a silent zeroing-out is visible.
-            const redditSourceDead = await readRedditSourceDead(env.STATUS_CACHE)
-
             // #288: read the purpose-built daily counter instead of counting security:seen:*
             // keys (that prefix has 7d TTL and accumulates across the week, inflating the number).
             // Fallback to 0 if missing (e.g., first run of the day before any detections fire).
@@ -4867,8 +4689,6 @@ const workerExport = {
               guardSkips,
               guard3Holds,
               deliveryCounts,
-              redditCount,
-              redditSourceDead,
               securityCount,
               probeSnapshots,
               fetchFailureCounts,

@@ -1,7 +1,7 @@
 // Security incident monitoring for AI services
 // Sources: Hacker News Algolia API, OSV.dev vulnerability database (SDK/package CVEs),
 //          NVD (first-party product CVEs — Claude Code, Codex, ChatGPT app, … — #949)
-// Runs hourly alongside Reddit security monitoring
+// Runs hourly
 
 // ---------- Types ----------
 

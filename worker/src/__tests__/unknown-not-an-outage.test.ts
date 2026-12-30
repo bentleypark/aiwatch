@@ -226,7 +226,6 @@ describe('#1233 daily summary — counted, but not as an issue', () => {
   const summary = buildDailySummary({
     services: [UNREADABLE, svc({ id: 'openai', name: 'OpenAI API' })],
     aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 },
-    redditCount: 0,
   } as Parameters<typeof buildDailySummary>[0])
 
   it('discloses the unreadable source in the overview line', () => {

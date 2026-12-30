@@ -10,7 +10,6 @@ import { formatReportCountsSection } from './report'
 import type { AccuracyStats } from './incident-history'
 import { wholeShares } from './recovery-baseline-text'
 import type { SnapshotCoverage } from './prediction-snapshot'
-import type { SourceHealthRead } from './reddit'
 import { enrichLedger, formatEnrichLedger, timedOutAttribution, type AiUsageCounters } from './ai-analysis'
 import { formatDropLine, type DropCount } from './drop-log'
 import { ARCHIVE_REBUILD_CAVEAT, type ArchiveHealth, type Guard3HoldRecord } from './monthly-archive'
@@ -123,11 +122,6 @@ export interface DailySummaryData {
   guardSkips?: number | null
   guard3Holds?: Guard3HoldRecord[] | null
   deliveryCounts?: { discord: number; failed: number } | null
-  redditCount: number
-  // #820 — Reddit source health: a marker (blocked / partially blocked / unreachable streak),
-  // `'unknown'` when KV could not be read, or null/absent when healthy. Surfaces a warning so
-  // "403 → 0 posts" is never read as a quiet day.
-  redditSourceDead?: SourceHealthRead
   securityCount?: number
   probeSnapshots?: ProbeSnapshot[]
   fetchFailureCounts?: Record<string, number>   // svcId → times degraded threshold hit today
@@ -302,22 +296,12 @@ export function formatProbeFailureLine(probeDaily: ProbeDailyData, nameMap: Map<
   return items.length > 0 ? `\n🚫 **Probe failures (24h)**\n   ${items.join(' · ')}` : ''
 }
 
-/** How long the source has been dark, for the #820 warning. Coarse on purpose — the operator needs
- *  "an hour" vs "all day", not precision. */
-export function formatDarkFor(ms: number): string {
-  if (!Number.isFinite(ms) || ms < 0) return 'duration unknown'
-  const mins = Math.floor(ms / 60000)
-  if (mins < 60) return `for ${mins}m`
-  const hours = Math.floor(mins / 60)
-  return hours < 24 ? `for ${hours}h` : `for ${Math.floor(hours / 24)}d+`
-}
-
 export type DailySummaryGroupKey = 'growth' | 'action' | 'status'
 
 /** #2124 — the report's groups in reading order: growth, needs action, today's status. A
  *  group with nothing to say is left out. */
 export function buildDailySummaryGroups(data: DailySummaryData): Array<{ key: DailySummaryGroupKey; text: string }> {
-  const { services, aiUsage, incidentCountToday, alertCounts, pushCount, webhookCounts, deliveryCounts, redditCount, fetchFailureCounts, fetchFailureReasons, crossValidSuppressed } = data
+  const { services, aiUsage, incidentCountToday, alertCounts, pushCount, webhookCounts, deliveryCounts, fetchFailureCounts, fetchFailureReasons, crossValidSuppressed } = data
   const nameMap = new Map(services.map(s => [s.id, s.name]))
   const growth: string[] = []
   const action: string[] = []
@@ -397,41 +381,6 @@ export function buildDailySummaryGroups(data: DailySummaryData): Array<{ key: Da
     push(action, formatProbeFailureLine(probeDaily, nameMap))
   }
 
-  // Health outranks the count. `reddit:seen:*` keys live 24h, so a source that dies at noon still
-  // shows a real non-zero count — and printing it would read as health on the very day detection
-  // went dark. The reason is carried through because the remediations differ: `block` is the
-  // listing feed itself refusing us (401/403 — a real endpoint problem), `streak` points at our own
-  // egress, `partial` mixes a real block with real successes.
-  //
-  // `throttled` (429, quiet tone) is deliberately narrow (#820 round 2/3): it only fires alongside
-  // real evidence this run got SOME posts through (`decideSourceHealth`'s ok>0 branch) — live
-  // testing found Reddit rate-limits ~85% of requests against the shared Cloudflare egress-IP pool
-  // as a matter of course, REGARDLESS of our own request pacing, so a single run with partial
-  // coverage is expected, usually self-healing noise, not an operator action item; alarming on every
-  // such run would be the "cry wolf" pattern that trains the operator to stop reading this line. But
-  // a run with ZERO evidence of life is indistinguishable from a real outage on its own — that case
-  // does NOT take this quiet branch; it accumulates via the same streak mechanism plain-transient
-  // failures use and only reaches this function as `streak` once sustained, which is why `streak`'s
-  // message below names all three possible causes rather than assuming it's an egress problem (round 2
-  // tried a separate `throttled-streak` reason for the throttle-flavored case, but a streak whose
-  // flavor flips between runs kept re-stamping the marker's `at` to "now" on every flip via
-  // `markRedditSourceDead`'s reason-changed-is-a-new-event rule, understating how long a genuinely
-  // sustained outage had been running — one terminal reason avoids that).
-  const health = data.redditSourceDead
-  if (health === 'unknown') {
-    action.push('⚠️ **Reddit source health UNKNOWN**: KV read failed — cannot confirm detection is live')
-  } else if (health?.reason === 'throttled') {
-    const countSuffix = redditCount > 0 ? ` — ${redditCount} posts still detected today` : ''
-    status.push(`🐢 **Reddit rate-limited**: HTTP 429 on some subreddits this run (shared egress IP, not a code issue — usually self-heals)${countSuffix}`)
-  } else if (health) {
-    const age = formatDarkFor(Date.now() - health.at)
-    const detail = health.reason === 'partial' ? 'some subreddits blocked (401/403) — detection is partly dark'
-      : health.reason === 'streak' ? 'no subreddit returned a usable response for ~3h of scans — could be an egress/connectivity issue, a 200 bot wall (body present but not a valid Atom feed), or sustained Reddit rate-limiting (429) on the shared Cloudflare egress IP; check recent Worker logs for the per-run status codes AND bodies'
-      : 'the listing feed returned a block status (401/403) — detection is dark'
-    action.push(`⚠️ **Reddit source DOWN**: ${detail} (${age})`)
-  } else if (redditCount > 0) {
-    status.push(`📢 **Reddit**: ${redditCount} posts detected`)
-  }
   if (data.securityCount && data.securityCount > 0) action.push(`🔒 **Security**: ${data.securityCount} alerts detected`)
   push(action, formatGuardSkipLine(data.guardSkips))
   push(action, formatGuard3HoldLine(data.guard3Holds))

@@ -85,14 +85,14 @@ Every clickable inbound link **we** emit is UTM-tagged so GA4 (and the `#842-B` 
 > with no `noreferrer`. `www.reddit.com` (the majority surface) and the Reddit **mobile app** were
 > NOT verified — both are expected to send at least the origin under the modern browser default, but
 > that is an inference. So a low `reddit` count is not evidence of no Reddit traffic; a UTM-tagged
-> link (`reddit.ts` appends `utm_source=reddit`, #548) remains the only reliable attribution.
+> link (`alerts.ts` appends `utm_source=reddit` to the operator's reply link) remains the only reliable attribution.
 
 | `utm_source` | `utm_medium` | `utm_campaign` | Emitted by | `classifyReferrer` bucket |
 |---|---|---|---|---|
 | `x` | `social` | `outage` | operator post/reply drafts (`X_POST_UTM`/`X_REPLY_UTM`, alerts.ts — `utm_content=post`/`reply`, which the beacon stores as blob6, #1653), is-down X share (no `utm_content`) | `x` |
 | `threads` / `copy-link` | `share` | `outage` | is-down share buttons (`buildShareUrl`) | `direct` if the visit carries no referrer host, else `refhost` (#1055) |
 | `rss` | `feed` | `outage` | RSS feed items (`appendUtm`, rss.ts) | `feed` |
-| `reddit` | `social` | `outage` | Reddit promote links (`appendUtm`, reddit.ts) | **`reddit`** (#1055 — was `direct`) |
+| `reddit` | `social` | `outage` | Reddit reply link and draft in the operator incident alert (`appendUtm`, alerts.ts) | **`reddit`** (#1055 — was `direct`) |
 | `bsky` | `social` | `outage` | Bluesky reply-assist link in the operator incident alert (`appendUtm`, alerts.ts) | **`bsky`** (#1417) — also by referrer host `bsky.app`/`go.bsky.app` |
 | **`discord`** | **`notification`** | **`outage`** | **#936 — Discord alert "View on AIWatch" (operator dashboard + per-user is-down, `appendUtm`)** | `feed` |
 | **`extension`** | **`referral`** | — | **#936 — Chrome extension deep links + dashboard (`withExtUtm`, extension/config.js); #1711 — the monthly-report link adds `utm_content=monthly_report`** | `owned` |

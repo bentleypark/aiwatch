@@ -113,9 +113,9 @@ describe('buildRedditEngageTargets', () => {
     expect(t.allRedditUrl).toContain('reddit.com/search/')
   })
 
-  it('builds the reply link exactly as formatRedditAlert does — #539 ?e= AND #548 utm together', () => {
+  it('builds the reply link with #539 ?e= AND #548 utm together', () => {
     // Asserted as one whole string, not two substrings: dropping appendStatusHint while keeping
-    // appendUtm (or vice versa) must fail, since the code comment claims both surfaces tag identically.
+    // appendUtm (or vice versa) must fail.
     const [t] = buildRedditEngageTargets(alert(), [mockService()])
     expect(t.replyLink).toBe(
       'https://ai-watch.dev/is-claude-api-down?e=reddit&utm_source=reddit&utm_medium=social&utm_campaign=outage',

@@ -118,7 +118,7 @@ describe('#1257 reading drops back', () => {
   })
 
   it('reaches the posted daily summary in every state, including when the caller passed nothing', () => {
-    const base = { services: [], aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 }, redditCount: 0 }
+    const base = { services: [], aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 } }
     expect(buildDailySummary({ ...base, drops: [] } as never)).toContain('Silent drops** (24h): none')
     expect(buildDailySummary({ ...base, drops: null } as never)).toContain('Silent drops** (24h): unreadable')
     expect(buildDailySummary(base as never)).toContain('Silent drops** (24h): unreadable')

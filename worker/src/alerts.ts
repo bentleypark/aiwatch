@@ -1728,15 +1728,8 @@ export function appendTweetSearchSection(
 
 // #1182 — operator-only Reddit engagement links, the Reddit twin of the #777 X-search block above.
 //
-// Why LINKS and not a search the Worker runs: #1138 wants the Worker to fetch Reddit and pick the
-// threads. It cannot — from the CF edge the unauthenticated listing feeds mostly return Reddit's
-// per-IP 429 and `search.json` is a flat 403. The Worker's egress IP is shared with other Cloudflare
-// tenants, so the limit is not ours to back off from. A link the OPERATOR opens in a browser is
-// subject to none of this, so this block is pure string-building: no fetch, no auth, no rate limit,
-// unaffected by #820 (whose OAuth path — the Reddit Data API application — was rejected 2026-07-30;
-// PR #1136 closed unmerged as a result on 2026-08-05. #820 shipped instead as
-// an unauthenticated /new/.rss endpoint swap that still only reaches ~15% of subreddits per run —
-// nowhere near enough to replace this block with a Worker-run search).
+// Why LINKS and not a search the Worker runs: the Worker has no unauthenticated way to read Reddit
+// (#2260, #1138). This block is pure string-building: no fetch, no auth, no rate limit.
 //
 // The subreddits below were measured, not assumed, and two high-volume BOT MIRRORS are deliberately
 // excluded — ranking by raw hit count would have put a zero-human mirror first (pinned in
@@ -1859,8 +1852,7 @@ export function buildRedditEngageTargets(alert: AlertCandidate, services: Scored
     ),
     allRedditUrl: buildRedditAllSearchUrl(s.term),
     // #548 — utm_source=reddit is what attributes the click to the Reddit channel in the
-    // outage-audience classifier; `?e=reddit` namespaces the social-card unfurl (#539). Same
-    // construction formatRedditAlert uses, so both Reddit surfaces tag identically.
+    // outage-audience classifier; `?e=reddit` namespaces the social-card unfurl (#539).
     replyLink: engageReplyLink(s.linkSlug, 'reddit'),
   }))
 }
@@ -1971,9 +1963,8 @@ const REDDIT_LIMIT_LINE = '⚖️ 1 link-comment per thread · 2 per sub per out
  * rule, not a style choice. A Discord click carries no reddit referrer host, so `utm_source=reddit`
  * alone decides its bucket in `classifyReferrer` (outage-audience.ts) — meaning a click from the
  * operator's OWN alert is thereafter indistinguishable from a real visitor's. Retagging is not an
- * alternative: the string exists to be PASTED into a reply and must keep the tag. `formatRedditAlert`
- * carries the same rule for the same reason. The subreddit links stay clickable: they navigate to
- * Reddit, not to us.
+ * alternative: the string exists to be PASTED into a reply and must keep the tag. The subreddit
+ * links stay clickable: they navigate to Reddit, not to us.
  *
  * Degrades once: drop the per-sub links (the all-Reddit search alone still
  * reaches the measured 82-sub tail), and if that still does not fit, drop the section. The caps line is never traded away: it is

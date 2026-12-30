@@ -1,19 +1,19 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import type { ServiceStatus } from '../services'
-import type { RedditAlert } from '../reddit'
+import type { SecurityAlert } from '../security-monitor'
 
 vi.mock('../services', async () => {
   const actual = await vi.importActual<typeof import('../services')>('../services')
   return { ...actual, fetchAllServices: vi.fn() }
 })
-vi.mock('../reddit', async () => {
-  const actual = await vi.importActual<typeof import('../reddit')>('../reddit')
-  return { ...actual, detectRedditPosts: vi.fn() }
+vi.mock('../security-monitor', async () => {
+  const actual = await vi.importActual<typeof import('../security-monitor')>('../security-monitor')
+  return { ...actual, detectSecurityAlerts: vi.fn(), fetchOSVAlerts: vi.fn() }
 })
 
 import workerModule from '../index'
 import { SERVICES, fetchAllServices } from '../services'
-import { detectRedditPosts } from '../reddit'
+import { detectSecurityAlerts, fetchOSVAlerts } from '../security-monitor'
 import { DISCORD_SEND_PREFIX, DISCORD_SEND_TTL_S } from '../discord-send-log'
 
 const ctx = { waitUntil: () => {}, passThroughOnException: () => {} } as unknown as ExecutionContext
@@ -22,10 +22,9 @@ const event = { scheduledTime: Date.parse('2026-08-12T12:02:00.000Z'), cron: '*/
 const statuses = (): ServiceStatus[] =>
   SERVICES.map(s => ({ id: s.id, name: s.name, status: 'operational', incidents: [] } as unknown as ServiceStatus))
 
-const alert = (): RedditAlert => ({
-  key: 'reddit:seen:t3_send_log', subreddit: 'ClaudeAI', type: 'outage', statusIds: ['claude'],
-  post: { id: 't3_send_log', title: 'Is Claude down?', author: 'a', subreddit: 'ClaudeAI', url: 'https://www.reddit.com/r/ClaudeAI/comments/t3_send_log/', createdUtc: event.scheduledTime / 1000 - 600 },
-} as RedditAlert)
+const alert = (): SecurityAlert => ({
+  source: 'osv', id: 'GHSA-send-log', title: 'send log', url: 'https://osv.dev/GHSA-send-log', severity: 'high', kvKey: 'security:seen:osv:GHSA-send-log', service: 'LangChain',
+})
 
 type Put = { key: string; value: string; opts?: { expirationTtl?: number; metadata?: { title: string; ok: boolean } } }
 
@@ -57,7 +56,8 @@ async function runCron(webhookStatus: number) {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   const svc = statuses()
   vi.mocked(fetchAllServices).mockResolvedValue({ raw: svc, enriched: svc, pageComponents: {}, upstreamFeeds: [] } as never)
-  vi.mocked(detectRedditPosts).mockResolvedValue([alert()])
+  vi.mocked(detectSecurityAlerts).mockResolvedValue([alert()])
+  vi.mocked(fetchOSVAlerts).mockResolvedValue([])
   const posted: string[] = []
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: RequestInfo | URL, init?: RequestInit) => {
     if (String(url).includes('example.invalid')) {

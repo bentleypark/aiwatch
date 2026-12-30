@@ -79,7 +79,7 @@ backstop for the probabilistic triggers above:
 
 | Editing this surface | Before coding | Audit note |
 |---|---|---|
-| `worker/src/parsers/**`, `services.ts`, `changelog.ts`, `security-monitor.ts`, `platform-monitor.ts`, `reddit.ts` (status pages / feeds) | fetch the **live upstream** response | `upstream:` |
+| `worker/src/parsers/**`, `services.ts`, `changelog.ts`, `security-monitor.ts`, `platform-monitor.ts` (status pages / feeds) | fetch the **live upstream** response | `upstream:` |
 | `worker/src/ai-analysis.ts`, `worker/src/anthropic.ts`, `package.json` (SDK / binding) | **first-party skill**, else **context7** | `docs:` |
 | `src/components/**`, `src/pages/**`, `*.jsx`, `*.css`, Edge SSR `*html-template.ts`, `api/is-down.ts`, `api/intro.ts` (markup / styles / UI components) | **modern-web-guidance** skill — a11y / CWV / Baseline | `modern-web:` |
 | `extension/**`, its popup markup / styles included (browser extension) | **chrome-extensions** skill | `chrome-ext:` |

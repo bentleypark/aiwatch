@@ -62,7 +62,7 @@ Visit **[ai-watch.dev](https://ai-watch.dev)** — no signup required. Updated e
 - **Claude Code plugin (Beta)** — a background outage monitor that notifies you the moment an upstream AI service goes down or recovers, plus an `/aiwatch` command that briefs the current incident (title, impact, AI summary, fallback). Reads no code, collects no data. `/plugin marketplace add bentleypark/aiwatch` — [details](https://ai-watch.dev/plugin)
 - **Web Vitals monitoring** — Real user LCP, FCP, TTFB, CLS, INP collection with p75 aggregation, graded weekly in the Discord weekly briefing
 - **Weekly briefing** — Sunday Discord digest with AI service changelog detection (OpenAI, Google, Anthropic), incident summary, and stability trends
-- **Security monitoring** — AI service security incident detection via Hacker News, Reddit (r/netsec, r/cybersecurity), and OSV.dev SDK vulnerability scanning across 24 AI SDK packages (PyPI + npm, including Langchain ecosystem adapters) with dashboard alerts + Discord digest
+- **Security monitoring** — AI service security incident detection via Hacker News and OSV.dev SDK vulnerability scanning across 24 AI SDK packages (PyPI + npm, including Langchain ecosystem adapters) with dashboard alerts + Discord digest
 - **Status page cross-validation** — Probe RTT + platform quorum + metastatuspage monitoring to prevent false positives during status page infrastructure outages
 
 ## Monitored Services
@@ -222,7 +222,6 @@ Cloudflare KV
   ├── ai:usage:{date}      (daily AI usage counter, TTL 30d)
   ├── alerted:*            (alert dedup keys, TTL 2h-7d)
   ├── detected:{svcId}     (earliest detection timestamp, TTL 7d)
-  ├── reddit:seen:{postId} (Reddit post dedup, TTL 24h)
   └── vitals:{YYYY-MM-DD}  (Web Vitals daily aggregation, TTL 3d)
 ```
 
@@ -453,7 +452,7 @@ worker/
     rss.ts badge.ts og.ts og-render.ts   # Feeds, badges, OG images
     daily-summary.ts weekly-briefing.ts monthly-archive.ts monthly-narrative.ts
     security-monitor.ts   # AI service security monitoring (HN Algolia, OSV.dev SDK vulnerabilities — 24 tracked packages)
-    changelog.ts reddit.ts platform-monitor.ts
+    changelog.ts platform-monitor.ts
     suppression.ts overrides.ts withdrawn.ts upstream-link.ts   # Operator + incident layers
     parsers/           # Platform-specific parsers
       statuspage.ts    # Atlassian Statuspage

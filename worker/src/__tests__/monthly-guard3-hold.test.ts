@@ -225,7 +225,7 @@ describe('the daily summary line', () => {
   })
 
   it('reaches the posted summary only when something was held', () => {
-    const base = { services: [], aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 }, redditCount: 0 }
+    const base = { services: [], aiUsage: null, incidentCountToday: { newCount: 0, resolvedCount: 0 } }
     expect(buildDailySummary({ ...base, guard3Holds: [rec(1)] } as never)).toContain('Phantom prune holds')
     expect(buildDailySummary({ ...base, guard3Holds: [] } as never)).not.toContain('Phantom prune holds')
     expect(buildDailySummary(base as never)).not.toContain('Phantom prune holds')
