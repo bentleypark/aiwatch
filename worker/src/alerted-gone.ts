@@ -165,7 +165,6 @@ export async function runGoneCheck(
   scored: ReadonlyArray<ServiceStatus>,
   withdrawnIncIds: ReadonlySet<string>,
   nowMs: number,
-  noResolvedSignal: ReadonlySet<string>,
 ): Promise<GoneRun | null> {
   const run: GoneRun = { candidates: 0, pending: 0, skipped: 0, outcomes: Object.fromEntries(OUTCOMES.map((o) => [o, 0])) as Record<GoneOutcome, number> }
   try {
@@ -189,7 +188,7 @@ export async function runGoneCheck(
       run.candidates++
       if (await kv.get(`${GONE_HANDLED_PREFIX}${incId}`).catch(() => 'unreadable')) continue
       if (await kv.get(`alerted:wd:${incId}`).catch(() => null)) { settled.push({ incId, outcome: 'withdrawn' }); continue }
-      if (missing.some((id) => noResolvedSignal.has(id)) || !sourcesReadable(missing, byId)) { run.skipped++; continue }
+      if (!sourcesReadable(missing, byId)) { run.skipped++; continue }
 
       const seenKey = `${GONE_SEEN_PREFIX}${incId}`
       const seenRaw = await kv.get(seenKey).catch(() => 'unreadable')

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import {
-  goneAlertedIds, servicesMissing, sourcesReadable, advanceHold, parseHold, classifyGone, listIds, runGoneCheck as runGoneCheckWith, formatGoneAlert,
+  goneAlertedIds, servicesMissing, sourcesReadable, advanceHold, parseHold, classifyGone, listIds, runGoneCheck, formatGoneAlert,
   GONE_HANDLED_PREFIX, GONE_SEEN_PREFIX, GONE_DAILY_PREFIX, GONE_BATCH_MAX, GONE_HOLD_MS, GONE_GAP_MS,
 } from '../alerted-gone'
 import { PHANTOM_PRUNE_AFTER_MISSED_RUNS } from '../monthly-archive'
@@ -12,8 +12,6 @@ const DATE = '2026-10-13'
 const TICK = 300_000
 const LATER = NOW + GONE_HOLD_MS + 1
 type Embed = { title: string; description: string; color: number }
-const runGoneCheck = (kv: KVNamespace, send: (e: Embed) => Promise<boolean>, scored: ServiceStatus[], withdrawn: Set<string>, nowMs: number, blind: Set<string> = new Set()) =>
-  runGoneCheckWith(kv, send, scored, withdrawn, nowMs, blind)
 
 function fakeKV(seed: Record<string, string> = {}, opts: { incomplete?: string; listThrows?: boolean; getThrows?: (k: string) => boolean } = {}) {
   const store: Record<string, string> = { ...seed }
@@ -270,16 +268,6 @@ describe('#1118 runGoneCheck', () => {
     expect(run).toMatchObject({ candidates: 1, skipped: 1 })
     expect(send).not.toHaveBeenCalled()
     expect(kv.store[`${GONE_SEEN_PREFIX}inc-1`]).toBe(before)
-  })
-
-  it('a service whose feed gives no resolved signal is skipped, not reported (Azure OpenAI retitles and never resolves)', async () => {
-    const kv = fakeKV(heldFor('inc-1'))
-    announce(kv, 'inc-1', ['azureopenai'])
-    const send = sendOk()
-    const run = await runGoneCheck(kv, send, [svc('azureopenai')], new Set(), LATER, new Set(['azureopenai']))
-    expect(run).toMatchObject({ candidates: 1, skipped: 1 })
-    expect(send).not.toHaveBeenCalled()
-    expect(kv.store[`${GONE_HANDLED_PREFIX}inc-1`]).toBeUndefined()
   })
 
   it('an unreadable handled marker is skipped, never re-reported', async () => {
