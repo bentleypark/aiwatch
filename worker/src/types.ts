@@ -105,7 +105,7 @@ export interface Incident {
   outageRun?: OutageRun
   // #1623 — the still-accruing local day; `incidents:monthly` banks it only once the day has closed.
   accruing?: true
-  // #1384 — this incident was forwarded into the live list by the finite migration bridge
+  // #1384 — this incident was forwarded into the live list from AIWatch's own record
   // (`mergeRetainedIncidentHistory` in services.ts), not read from the CURRENT status source this
   // cycle. Its timestamps are real (unlike `derived: 'status_history'`, this is not a synthesized
   // anchor). ELEVEN readers act on it — the full list + reasons is in `mergeRetainedIncidentHistory`'s

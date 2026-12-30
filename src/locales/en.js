@@ -271,6 +271,7 @@ const en = {
   'uptime.sla.label': 'SLA threshold',
   'svc.mttr.none': 'No incidents in 7 days',
   'svc.mttr.ongoing': 'Incident ongoing',
+  'svc.mttr.dailyOnly': 'Only daily downtime published',
   'svc.security': 'Security Alerts',
   // #949 — label each finding by WHAT it's about (the product itself / an SDK / news)
   'svc.security.src.product': 'Product',

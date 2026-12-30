@@ -5715,7 +5715,7 @@ const workerExport = {
         // langfuse-feed subscribers still get an orphan).
         await Promise.all(cached.services.filter((svc) => inServedScope(svc.id)).flatMap((svc) =>
           (svc.incidents ?? [])
-            .filter((i) => i.status !== 'resolved' && i.derived !== 'status_history')
+            .filter((i) => i.status !== 'resolved' && !i.retainedBridge && i.derived !== 'status_history')
             .map(async (inc) => {
               const a = (analysis[svc.id] ?? []).find((x) => x.incidentId === inc.id)
               if (isActiveItemHeld(inc, a, firstSeen[inc.id], feedNow)) return // held → not served yet

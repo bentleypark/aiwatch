@@ -99,7 +99,7 @@ describe('#1922 keep a carried, still-open incident after its component recovers
   it('puts it back on the card when this month\'s record holds it open', async () => {
     const svc = await fetchTwelveLabs()
     vi.spyOn(console, 'log').mockImplementation(() => {})
-    await attachRecordedIncidentHistory([svc], kvWith(accumulator(null)), NOW)
+    await attachRecordedIncidentHistory([svc], kvWith(accumulator(null)), NOW, {})
     const kept = svc.incidents.find((i) => i.id === 'rykft5zs0sng')
     expect(kept?.status).toBe('identified')
     expect(kept?.keptAfterComponentRecovery).toBe(true)
@@ -110,21 +110,21 @@ describe('#1922 keep a carried, still-open incident after its component recovers
 
   it('keeps an incident we never carried off the card (#228: judged not ours from its first cycle)', async () => {
     const svc = await fetchTwelveLabs()
-    await attachRecordedIncidentHistory([svc], kvWith(null), NOW)
+    await attachRecordedIncidentHistory([svc], kvWith(null), NOW, {})
     expect(svc.incidents.map((i) => i.id)).not.toContain('rykft5zs0sng')
     expect(svc.componentGateDropped).toBeUndefined()
   })
 
   it('does not reopen it on the card from a record that already holds it resolved', async () => {
     const svc = await fetchTwelveLabs()
-    await attachRecordedIncidentHistory([svc], kvWith(accumulator('2026-11-05T02:41:30.842Z')), NOW)
+    await attachRecordedIncidentHistory([svc], kvWith(accumulator('2026-11-05T02:41:30.842Z')), NOW, {})
     expect(svc.incidents.map((i) => i.id)).not.toContain('rykft5zs0sng')
   })
 
   it('reads the row\'s status, not its end time: a row still marked open keeps the incident even with a stray resolvedAt', async () => {
     const svc = await fetchTwelveLabs()
     vi.spyOn(console, 'log').mockImplementation(() => {})
-    await attachRecordedIncidentHistory([svc], kvWith(accumulator('2026-11-05T02:41:30.842Z', 'identified')), NOW)
+    await attachRecordedIncidentHistory([svc], kvWith(accumulator('2026-11-05T02:41:30.842Z', 'identified')), NOW, {})
     expect(svc.incidents.map((i) => i.id)).toContain('rykft5zs0sng')
   })
 
@@ -132,13 +132,13 @@ describe('#1922 keep a carried, still-open incident after its component recovers
     const svc = await fetchTwelveLabs([PLAYGROUND_OPEN])
     vi.spyOn(console, 'log').mockImplementation(() => {})
     expect(svc.referenceIncidents?.map((i) => i.id)).toContain('pg0open00001')
-    await attachRecordedIncidentHistory([svc], kvWith(accumulator(null, 'identified', ['rykft5zs0sng', 'pg0open00001'])), NOW)
+    await attachRecordedIncidentHistory([svc], kvWith(accumulator(null, 'identified', ['rykft5zs0sng', 'pg0open00001'])), NOW, {})
     expect(svc.incidents.map((i) => i.id)).toEqual(['rykft5zs0sng', 'bq8z4lpz46gk'])
   })
 
   it('drops the transient field when there is no KV to read', async () => {
     const svc = await fetchTwelveLabs()
-    await attachRecordedIncidentHistory([svc], undefined, NOW)
+    await attachRecordedIncidentHistory([svc], undefined, NOW, {})
     expect(svc.componentGateDropped).toBeUndefined()
     expect(svc.incidents.map((i) => i.id)).not.toContain('rykft5zs0sng')
   })
@@ -146,7 +146,7 @@ describe('#1922 keep a carried, still-open incident after its component recovers
   it('records the keep on the accumulator row, and the mark survives the incident resolving', async () => {
     const svc = await fetchTwelveLabs()
     vi.spyOn(console, 'log').mockImplementation(() => {})
-    await attachRecordedIncidentHistory([svc], kvWith(accumulator(null)), NOW)
+    await attachRecordedIncidentHistory([svc], kvWith(accumulator(null)), NOW, {})
     const marked = accumulateMonthlyIncidents(accumulator(null), [svc], '2026-11', [])
     expect(marked.services.twelvelabs.incidents?.find((e) => e.id === 'rykft5zs0sng')?.keptAfterComponentRecovery).toBe(true)
 
@@ -165,7 +165,7 @@ describe('#1922 keep a carried, still-open incident after its component recovers
   it('a fresh accumulator row carries the mark too', async () => {
     const svc = await fetchTwelveLabs()
     vi.spyOn(console, 'log').mockImplementation(() => {})
-    await attachRecordedIncidentHistory([svc], kvWith(accumulator(null)), NOW)
+    await attachRecordedIncidentHistory([svc], kvWith(accumulator(null)), NOW, {})
     const fresh = accumulateMonthlyIncidents(null, [svc], '2026-11', [])
     expect(fresh.services.twelvelabs.incidents?.find((e) => e.id === 'rykft5zs0sng')?.keptAfterComponentRecovery).toBe(true)
   })
@@ -189,7 +189,7 @@ describe('#1922 keep a carried, still-open incident after its component recovers
   it('does not keep on last month\'s record alone, which this month\'s accumulator could not mark', async () => {
     const svc = await fetchTwelveLabs()
     const kv = { get: vi.fn(async (key: string) => (key === 'incidents:monthly:2026-11' ? JSON.stringify(accumulator(null)) : null)) } as unknown as KVNamespace
-    await attachRecordedIncidentHistory([svc], kv, new Date('2026-12-02T06:00:00.000Z'))
+    await attachRecordedIncidentHistory([svc], kv, new Date('2026-12-02T06:00:00.000Z'), {})
     expect(svc.incidents.map((i) => i.id)).not.toContain('rykft5zs0sng')
   })
 
@@ -197,14 +197,14 @@ describe('#1922 keep a carried, still-open incident after its component recovers
     const svc = await fetchTwelveLabs([{ ...OPEN, id: 'am0open00001', name: 'Some API features are experiencing issues',
       incident_updates: [{ ...OPEN.incident_updates[0], id: 'amu1', incident_id: 'am0open00001' }] }])
     vi.spyOn(console, 'log').mockImplementation(() => {})
-    await attachRecordedIncidentHistory([svc], kvWith(accumulator(null, 'identified', ['rykft5zs0sng', 'am0open00001'])), NOW)
+    await attachRecordedIncidentHistory([svc], kvWith(accumulator(null, 'identified', ['rykft5zs0sng', 'am0open00001'])), NOW, {})
     expect(svc.incidents.find((i) => i.id === 'am0open00001')?.autoMonitor).toBe(true)
   })
 
   it('a kept incident opens no new alert: one first seen at monitoring while operational stays unalerted, as on main', async () => {
     const svc = await fetchTwelveLabs()
     vi.spyOn(console, 'log').mockImplementation(() => {})
-    await attachRecordedIncidentHistory([svc], kvWith(accumulator(null, 'monitoring')), NOW)
+    await attachRecordedIncidentHistory([svc], kvWith(accumulator(null, 'monitoring')), NOW, {})
     expect(svc.incidents.map((i) => i.id)).toContain('rykft5zs0sng')
     const alerts = buildIncidentAlerts([svc] as never, new Map(), NOW.getTime())
     expect(alerts.filter((a) => JSON.stringify(a).includes('rykft5zs0sng'))).toEqual([])

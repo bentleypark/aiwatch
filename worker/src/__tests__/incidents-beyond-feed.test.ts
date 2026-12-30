@@ -157,7 +157,7 @@ describe('attachRecordedIncidentHistory', () => {
   it('attaches the gap as incidentsBeyondFeed and leaves the live incidents array untouched', async () => {
     const liveRows = [live('a', 1), live('b', 20)]
     const services = [svc(liveRows, { feedDepthStart: daysAgo(21) })]
-    await attachRecordedIncidentHistory(services, kvWith({ chatgpt: [rec('sep-25', 10 + 15), rec('sep-23', 27)] }, { chatgpt: [rec('b', 20)] }), NOW)
+    await attachRecordedIncidentHistory(services, kvWith({ chatgpt: [rec('sep-25', 10 + 15), rec('sep-23', 27)] }, { chatgpt: [rec('b', 20)] }), NOW, {})
     expect(services[0].incidents).toBe(liveRows)
     expect(services[0].incidentsBeyondFeed?.map((i) => i.id)).toEqual(['sep-25', 'sep-23'])
     expect(services[0].incidentsBeyondFeed?.every((i) => !i.retainedBridge)).toBe(true)
@@ -169,13 +169,13 @@ describe('attachRecordedIncidentHistory', () => {
       ? JSON.stringify({ lastUpdated: rollover.toISOString(), services: { chatgpt: { incidents: [rec('sep-25', 10)] } } })
       : null) } as unknown as KVNamespace
     const services = [svc([live('a', 1)], { feedDepthStart: daysAgo(5) })]
-    await attachRecordedIncidentHistory(services, kv, rollover)
+    await attachRecordedIncidentHistory(services, kv, rollover, {})
     expect(services[0].incidentsBeyondFeed?.map((i) => i.id)).toEqual(['sep-25'])
   })
 
   it('leaves out a record whose row is still in the page-wide feed', async () => {
     const services = [svc([live('a', 1)], { feedDepthStart: daysAgo(21), feedRowsBeforeDepth: ['sep-23'] })]
-    await attachRecordedIncidentHistory(services, kvWith({ chatgpt: [rec('sep-25', 25), rec('sep-23', 27)] }, {}), NOW)
+    await attachRecordedIncidentHistory(services, kvWith({ chatgpt: [rec('sep-25', 25), rec('sep-23', 27)] }, {}), NOW, {})
     expect(services[0].incidentsBeyondFeed?.map((i) => i.id)).toEqual(['sep-25'])
   })
 
@@ -185,13 +185,13 @@ describe('attachRecordedIncidentHistory', () => {
       ? JSON.stringify({ period: '2026-08', services: { chatgpt: { incidentList: [aug] } } })
       : null) } as unknown as KVNamespace
     const services = [svc([live('a', 1)], { feedDepthStart: daysAgo(21) })]
-    await attachRecordedIncidentHistory(services, kv, NOW)
+    await attachRecordedIncidentHistory(services, kv, NOW, {})
     expect(services[0].incidentsBeyondFeed?.map((i) => i.id)).toEqual(['aug-31'])
   })
 
   it('leaves a service whose feed is not capped without the field', async () => {
     const services = [svc([live('a', 1)])]
-    await attachRecordedIncidentHistory(services, kvWith({ chatgpt: [rec('sep-23', 27)] }, {}), NOW)
+    await attachRecordedIncidentHistory(services, kvWith({ chatgpt: [rec('sep-23', 27)] }, {}), NOW, {})
     expect(services[0].incidentsBeyondFeed).toBeUndefined()
   })
 })
