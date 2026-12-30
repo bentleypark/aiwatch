@@ -382,7 +382,7 @@ describe('#1669 referenceIncidents has no counting reader in the worker', () => 
     const dir = join(__dirname, '..')
     const importers = readdirSync(dir, { recursive: true, encoding: 'utf8' })
       .filter((f) => f.endsWith('.ts') && !f.includes('__tests__'))
-      .filter((f) => readFileSync(join(dir, f), 'utf8').includes("from './incident-presence'"))
+      .filter((f) => /import \{[^}]*\bpageIncidents\b[^}]*\} from '\.\/incident-presence'/.test(readFileSync(join(dir, f), 'utf8')))
       .sort()
     expect(importers).toEqual(['alerted-gone.ts', 'alerts.ts', 'index.ts', 'monthly-archive.ts', 'rss.ts', 'withdrawn.ts'])
   })

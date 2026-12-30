@@ -269,6 +269,7 @@ const ko = {
   'uptime.sla.label': 'SLA 기준',
   'svc.mttr.none': '최근 7일 인시던트 없음',
   'svc.mttr.ongoing': '인시던트 진행 중',
+  'svc.mttr.dailyOnly': '일별 중단 시간만 공개됨',
   'svc.security': '보안 알림',
   // #949 — 발견 내용을 "무엇에 대한 취약점인가"로 라벨링 (제품 자체 / SDK / 뉴스)
   'svc.security.src.product': '제품',

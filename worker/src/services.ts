@@ -3,7 +3,7 @@
 import type { Incident, ServiceStatus, ServiceComponent, ServiceConfig, DailyImpactLevel, FeedDepthGap } from './types'
 export type { ServiceStatus } from './types'
 import { recordParseFailure, type ScrapeLegParseFailure, type StatuspageParseFailure } from './parse-failure-log'
-import { fetchTracked, createFetchTracker, launchOrderOf, type FetchTracker, type FetchRunStats, formatDuration, markZeroLengthResolvedIncidentsUnknown, normalizeIncidentTimes, trackFetchFailure, resetFetchFailure, trackComponentMiss, resetComponentMiss, trackPartialResolve, trackUptimeReading, UPTIME_MISSING_ALERT_MS, kvPut, isNonReliabilityAdvisory, worstBadgeComponentStatus, readTrackingState, writeTrackingStateIfChanged, worstUnresolvedImpact, type StatusSourceReadFailure, type TrackingStateBlob } from './utils'
+import { fetchTracked, createFetchTracker, launchOrderOf, type FetchTracker, type FetchRunStats, formatDuration, markZeroLengthResolvedIncidentsUnknown, normalizeIncidentTimes, trackFetchFailure, resetFetchFailure, trackComponentMiss, resetComponentMiss, trackPartialResolve, trackUptimeReading, UPTIME_MISSING_ALERT_MS, kvPut, isNonReliabilityAdvisory, worstBadgeComponentStatus, readTrackingState, writeTrackingStateIfChanged, worstUnresolvedImpact, isEntryWithoutEnd, setFeedAbsences, type FeedAbsence, type StatusSourceReadFailure, type TrackingStateBlob } from './utils'
 import { MISTRAL_ACTIVE_OVERLAY_KV_KEY, isStorableOverlayIncident, readOverlayResolutions } from './mistral-public-api'
 import { isProbeHealthy, isProbeFailing, detectConsecutiveSpikes, applyProbeLatency, type ProbeSnapshot } from './probe'
 import { readSuppressions, applySuppressions } from './suppression'
@@ -40,6 +40,7 @@ import { parseCloudflareStatusSummary } from './parsers/cloudflare-status'
 import { parseDatadogStatusPage, parseDatadogScheduledMaintenances } from './parsers/datadog'
 import { mergeXaiRegionalIncidents, mergeXaiGrokSurfaceIncidents, stampXaiCrossEventKeys } from './xai-regions'
 import type { MonthlyArchive, MonthlyIncidentEntry, MonthlyIncidents } from './monthly-archive'
+import { listShowsResolved } from './incident-presence'
 
 // #990 — OpenAI (openai/chatgpt/codex all share status.openai.com) occasionally posts a
 // "kitchen-sink" advisory scoped to a gov-compliance ENVIRONMENT (e.g. the 2026-07 "Codex, workspace
@@ -3669,12 +3670,15 @@ async function fetchServiceUntagged(config: ServiceConfig, prefetched: Prefetche
         // reintroduce the same silent un-publish, needing 20 newer incidents of our own instead of 20
         // of anyone's.
         const filtered = ours.slice(0, PUBLISHED_INCIDENT_CAP)
+        const published = new Set(filtered.map((i) => i.id))
+        const upstreamOnlyIncidentIds = parsed.incidents.filter((i) => i.status !== 'resolved' && !published.has(i.id)).map((i) => i.id)
         // #713 — Azure RSS is an incident feed, not a rolling uptime %. No invented estimate: uptime
         // stays null ("No official uptime published"), Score computed on incidents + recovery.
         return {
           ...base,
           status: deriveAwsStatus(ours),
           incidents: filtered,
+          ...(upstreamOnlyIncidentIds.length > 0 ? { upstreamOnlyIncidentIds } : {}),
         }
       }
 
@@ -4493,8 +4497,7 @@ function archivedDuration(durationMin: number): string | null {
  * Convert the durable monthly shape once, then let the normal live consumers (score, SEO, cache, and
  * monthly accumulator) see one deduplicated Incident array.
  *
- * The bridge is explicitly time-bounded in ServiceConfig. It never turns the archive into a general
- * second source: live rows win on an id collision because they carry the newest timeline/components.
+ * A migration bridge is time-bounded in ServiceConfig; Azure's use of this merge is not (#1664). Live rows win on an id collision because they carry the newest timeline/components.
  *
  * EVERY retained entry within the cutoff window is forwarded, resolved or not — this is deliberate,
  * and NOT the obvious choice. An entry the OLD source still had open at the moment of migration
@@ -4575,8 +4578,8 @@ function archivedDuration(durationMin: number): string | null {
  * on the is-down page's "Recent Incidents" list and its "(ongoing)" header line. This is not an
  * internal-only status — a prior version of this comment said so, which was wrong on the one axis the
  * accepted trade above is judged on. (It is NOT re-announced on RSS/Slack or Discord, and its AI card
- * fades within about an hour rather than growing — readers 2-4 above.) It has no way to ever display
- * as resolved. Bounded: it disappears the moment `retainIncidentHistoryUntil` passes, same as every
+ * fades within about an hour rather than growing — readers 2-4 above.) A migration bridge has no way to ever display
+ * it as resolved. Bounded: it disappears the moment `retainIncidentHistoryUntil` passes, same as every
  * other retained row. Not fixed further here — see the paragraph above for why excluding it outright
  * is worse, not better.
  *
@@ -4793,11 +4796,40 @@ export function keepCarriedOpenIncidents(services: ServiceStatus[], recorded: (s
   }
 }
 
+export const FEED_ABSENCE_RESOLVE_MS = 15 * 60_000
+
+/** #1664 — for a feed that drops an ended item without ever marking it resolved: a recorded incident
+ *  absent from it for `FEED_ABSENCE_RESOLVE_MS` is resolved with no stated end. An unreadable cycle
+ *  judges nothing new and keeps what earlier ones found. */
+export function resolveRecordsAbsentFromFeed(
+  service: ServiceStatus,
+  recorded: MonthlyIncidentEntry[],
+  absences: Record<string, FeedAbsence>,
+  cutoffISO: string,
+  nowMs: number,
+): { recorded: MonthlyIncidentEntry[]; absences: Record<string, FeedAbsence> } {
+  const readable = listShowsResolved(service)
+  const present = new Set([...service.incidents.map((i) => i.id), ...(service.upstreamOnlyIncidentIds ?? [])])
+  const next: Record<string, FeedAbsence> = readable ? {} : absences
+  const out = recorded.map((entry) => {
+    const endStated = entry.finalStatus === 'resolved' && !isEntryWithoutEnd(entry)
+    if (endStated || present.has(entry.id) || entry.startedAt < cutoffISO) return entry
+    if (readable) {
+      const since = absences[entry.id]?.since ?? new Date(nowMs).toISOString()
+      const ended = nowMs - Date.parse(since) >= FEED_ABSENCE_RESOLVE_MS
+      next[entry.id] = { since, ...(ended ? { ended: true as const } : {}) }
+    }
+    return next[entry.id]?.ended ? { ...entry, finalStatus: 'resolved' as const, resolvedAt: null, durationMin: 0 } : entry
+  })
+  return { recorded: out, absences: next }
+}
+
 /** #1384 — preserve a retiring source's recent AIWatch records until its last possible 30-day
  *  contribution has expired, by merging them into the live list (the migration bridge). #1614 — for
  *  every other service, attach the records older than its capped feed reaches as `incidentsBeyondFeed`,
- *  kept OUT of `incidents`. */
-export async function attachRecordedIncidentHistory(services: ServiceStatus[], kv: KVNamespace | undefined, now: Date): Promise<void> {
+ *  kept OUT of `incidents`. #1664 — the Azure feed carries current events only, so its records are
+ *  merged into the live list permanently. */
+export async function attachRecordedIncidentHistory(services: ServiceStatus[], kv: KVNamespace | undefined, now: Date, trackingStore: TrackingStateBlob): Promise<void> {
   if (!kv) {
     for (const service of services) delete service.componentGateDropped
     return
@@ -4808,10 +4840,17 @@ export async function attachRecordedIncidentHistory(services: ServiceStatus[], k
   const bridged = new Set(SERVICES.filter((config) =>
     config.retainIncidentHistoryUntil != null && Date.parse(config.retainIncidentHistoryUntil) > now.getTime(),
   ).map((config) => config.id))
+  const currentEventsOnly = new Set(SERVICES.filter((config) => config.azureRssUrl).map((config) => config.id))
 
   for (const service of services) {
     const recorded = recordedFor(record, service.id)
     if (recorded.length === 0) continue
+    if (currentEventsOnly.has(service.id)) {
+      const judged = resolveRecordsAbsentFromFeed(service, recorded, trackingStore[service.id]?.feedAbsences ?? {}, cutoffISO, now.getTime())
+      setFeedAbsences(trackingStore, service.id, judged.absences)
+      service.incidents = mergeRetainedIncidentHistory(service.incidents, judged.recorded, cutoffISO)
+      continue
+    }
     if (bridged.has(service.id)) {
       service.incidents = mergeRetainedIncidentHistory(service.incidents, recorded, cutoffISO)
       continue
@@ -5120,9 +5159,9 @@ export async function fetchAllServices(kv?: KVNamespace, probeSnapshots?: ProbeS
     }
   }
 
-  // #1384 — the finite Replicate/Windsurf migration bridges, and #1614 — the records past a capped
-  // feed's depth. Runs before scoring/cache consumers receive `raw`.
-  await attachRecordedIncidentHistory(raw, kv, new Date())
+  // #1384 — the finite Replicate/Windsurf migration bridges, #1614 — the records past a capped
+  // feed's depth, and #1664 — Azure's records. Runs before scoring/cache consumers receive `raw`.
+  await attachRecordedIncidentHistory(raw, kv, new Date(), trackingStore)
 
   // Read cached snapshot
   let cachedServices: ServiceStatus[] | null = null

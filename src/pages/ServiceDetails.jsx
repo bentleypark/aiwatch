@@ -851,6 +851,10 @@ export default function ServiceDetails({ serviceId }) {
   // monitoring rows back above newer resolved ones. See incidentSort.js.
   const groupedIncidents = groupIncidents(recentIncidents).slice().sort(compareGroupedRows)
   const incidentCount = recentIncidents.length
+  const noRecoveryKey = hasOngoingIncident ? 'svc.mttr.ongoing'
+    : incidentCount === 0 ? 'svc.mttr.none'
+    : recentIncidents.every((inc) => inc.derived === 'status_history') ? 'svc.mttr.dailyOnly'
+    : 'incidents.duration.unknown'
   // Show the first INCIDENT_HISTORY_PREVIEW rows by default; the rest reveal on toggle.
   const visibleIncidents = historyExpanded ? groupedIncidents : groupedIncidents.slice(0, INCIDENT_HISTORY_PREVIEW)
   const hiddenIncidentCount = groupedIncidents.length - visibleIncidents.length
@@ -1040,7 +1044,7 @@ export default function ServiceDetails({ serviceId }) {
           // #557 — headline is the median (typical) recovery; when a longer outage exists in the
           // window, surface it as "worst Xh Ym" so a 29h outage is never hidden by short blips.
           sub={incidentsBlanked ? t('uptime.unavailable')
-            : !recovery ? (hasOngoingIncident ? t('svc.mttr.ongoing') : t('svc.mttr.none'))
+            : !recovery ? t(noRecoveryKey)
             : recovery.maxMin > recovery.medianMin ? t('svc.recovery.worst').replace('{d}', formatRecoveryMinShown(recovery.maxMin))
             : t('svc.incidents.sub')}
           colorClass={incidentsBlanked ? 'text-[var(--text2)]' : recovery ? 'text-[var(--amber)]' : 'text-[var(--text2)]'}

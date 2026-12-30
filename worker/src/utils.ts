@@ -296,7 +296,11 @@ export interface ServiceTrackingState {
   // When the nulls started — a full ISO timestamp, because the alert threshold is measured in hours.
   uptimeMissingSince?: string
   sourceReadFailure?: StatusSourceReadFailure
+  // #1664 — by incident id, for a feed that no longer carries it.
+  feedAbsences?: Record<string, FeedAbsence>
 }
+/** `since`: the first readable cycle without the item. `ended`: it was judged over. */
+export interface FeedAbsence { since: string; ended?: true }
 export type TrackingStateBlob = Record<string, ServiceTrackingState>
 
 export const STATUS_SOURCE_READ_FAILURE_SOURCES = ['aws-health', 'datadog-config', 'instatus-scrape', 'rss', 'gcloud', 'betterstack', 'rootly-feed', 'aistudio'] as const
@@ -354,6 +358,10 @@ function sanitizeTrackingState(parsed: Record<string, unknown>): TrackingStateBl
         (failure.errorKind === undefined || ['timeout', 'network', 'unknown'].includes(String(failure.errorKind)))) {
         entry.sourceReadFailure = failure as StatusSourceReadFailure
       }
+    }
+    if (v.feedAbsences && typeof v.feedAbsences === 'object') {
+      const absences = Object.entries(v.feedAbsences as Record<string, FeedAbsence | null>).filter(([, a]) => Number.isFinite(Date.parse(a?.since ?? '')))
+      if (absences.length > 0) entry.feedAbsences = Object.fromEntries(absences) as Record<string, FeedAbsence>
     }
     if (Object.keys(entry).length > 0) clean[svcId] = entry
   }
@@ -423,6 +431,13 @@ function entryFor(store: TrackingStateBlob, svcId: string): ServiceTrackingState
 function pruneIfEmpty(store: TrackingStateBlob, svcId: string): void {
   const entry = store[svcId]
   if (entry && Object.keys(entry).length === 0) delete store[svcId]
+}
+
+export function setFeedAbsences(store: TrackingStateBlob, svcId: string, absences: Record<string, FeedAbsence>): void {
+  const entry = entryFor(store, svcId)
+  if (Object.keys(absences).length > 0) entry.feedAbsences = absences
+  else delete entry.feedAbsences
+  pruneIfEmpty(store, svcId)
 }
 
 /** Mirrors the pre-#1224 `fetch-fail:{id}`/`component-missing:{id}` KV keys' `expirationTtl: 1800`

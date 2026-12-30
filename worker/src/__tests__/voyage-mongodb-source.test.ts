@@ -81,7 +81,7 @@ describe('#2239 Voyage AI read from the MongoDB status page', () => {
 
   it('keeps the old page records in the window, and the re-filed incident once when its new id is suppressed', async () => {
     const svc = await read()
-    await attachRecordedIncidentHistory([svc], kv, NOW)
+    await attachRecordedIncidentHistory([svc], kv, NOW, {})
     const [shown] = applySuppressions([svc], [{ scope: 'incident', incId: '5h65j8n6hzvq', svcId: 'voyageai' }])
     expect(shown.incidents.map((i) => i.id)).toEqual(['dzq94nw609s2', '0wpm84r9yvd9', 'mstt3zng3y8v', '2zp8gbb9dtf7'])
   })
@@ -108,7 +108,7 @@ describe('#2239 Voyage AI read from the MongoDB status page', () => {
   it('stops adding old page records once they are out of the window', async () => {
     expect(cfg('voyageai').retainIncidentHistoryUntil).toBe('2027-01-28T00:00:00.000Z')
     const svc = await read()
-    await attachRecordedIncidentHistory([svc], kv, new Date('2027-01-28T00:00:00.000Z'))
+    await attachRecordedIncidentHistory([svc], kv, new Date('2027-01-28T00:00:00.000Z'), {})
     expect(svc.incidents.map((i) => i.id)).toEqual(['5h65j8n6hzvq', '2zp8gbb9dtf7'])
   })
 

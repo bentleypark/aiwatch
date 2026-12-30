@@ -248,7 +248,7 @@ The list is one whole-list KV value like suppress's, so the CLI runs the same po
 suppression): `buildMonthlyArchive` build-time (a month already archived keeps its stored figures; a rebuild
 over it needs `resnapshot: true`, #1735), the `/api/report` current-month partial (dashboard 30/90-day list), and the weekly briefing.
 It recomputes `totalMinutes`/`longestMinutes` from the `durations` map, updates `incidents[].durationMin`,
-and (for a resolved entry) sets `incidents[].resolvedAt = startedAt + durationMin` so the grouped-incident
+and (for a resolved entry, including one stored with no end, #1664) sets `incidents[].resolvedAt = startedAt + durationMin` so the grouped-incident
 row + Uptime calendar span agree. It also lands in the calendar-month `monthlyScore` (#993) — its MTTR
 reads the same durations — so the report's Score/ranking is corrected too, not just the display stats. The
 archive's `score` snapshot (the live Score at build time) is computed over the pinned list as well (#2165).

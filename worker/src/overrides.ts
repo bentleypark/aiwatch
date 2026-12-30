@@ -30,7 +30,7 @@
 import type { MonthlyIncidents, MonthlyIncidentServiceData } from './monthly-archive'
 import { classifyOperatorList, type OperatorListRead } from './suppression'
 import type { Incident, ServiceStatus } from './types'
-import { formatDuration } from './utils'
+import { formatDuration, isEntryWithoutEnd, isResolvedWithoutEnd } from './utils'
 
 /** KV key holding the operator duration-override list (single JSON array, no TTL — permanent). */
 export const OVERRIDES_KEY = 'incident:duration-overrides'
@@ -157,7 +157,7 @@ export function applyDurationOverridesCounted(data: MonthlyIncidents, list: Dura
       // `resolvedAt − startedAt` (not `durationMin`) agree. Only for an already-resolved entry with a
       // parseable start — never fabricate a resolution for a still-open incident.
       const startMs = next.startedAt ? Date.parse(next.startedAt) : NaN
-      if (e.resolvedAt && !Number.isNaN(startMs)) {
+      if ((e.resolvedAt || isEntryWithoutEnd(e)) && !Number.isNaN(startMs)) {
         next.resolvedAt = new Date(startMs + durationMin * 60_000).toISOString()
       }
       return next
@@ -193,7 +193,7 @@ export function applyOverridesToIncidents(incidents: Incident[], list: DurationO
   let changed = false
   const out = incidents.map((i) => {
     const o = byId.get(i.id)
-    if (!o || !i.resolvedAt) return i
+    if (!o || !(i.resolvedAt || isResolvedWithoutEnd(i))) return i
     const pinnedStart = pinnedStartFor(o.startedAt, i.startedAt)
     if (i.startUnknown && !pinnedStart) return i
     const startMs = Date.parse(pinnedStart ?? i.startedAt)
