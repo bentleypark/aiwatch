@@ -42,7 +42,6 @@ import { rowHighlight } from '../utils/rowHighlight'
 
 // Per-service chart line colors (visualization palette — not design tokens).
 // Canvas-based charts cannot use CSS custom properties directly.
-// Must stay in sync with the same map in Latency.jsx.
 const SERVICE_COLOR = {
   claude:      '#79c0ff',
   openai:      '#56d364',

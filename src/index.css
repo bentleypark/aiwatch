@@ -39,6 +39,11 @@
   --blue: #58a6ff;
   --teal: #39c5c8;
   --purple: #7C3AED;
+  /* Latency page chart lines, one per picked service (#2250) */
+  --series-1: #3987e5;
+  --series-2: #c98500;
+  --series-3: #d55181;
+  --series-4: #7350b8;
   --rss: #f26522; /* RSS brand orange — universal "subscribe" signal (#432) */
   /* Slack brand mark (#1581) — the four logo colours */
   --slack-red: #E01E5A;
@@ -86,6 +91,11 @@
   --teal: #1a777e;
   --purple: #7C3AED;
 
+  --series-1: #2a78d6;
+  --series-2: #b7791f;
+  --series-3: #d0447a;
+  --series-4: #4a3aa7;
+
   /* Status pill backgrounds (light mode) */
   --status-bg-green: #dcfce7;
   --status-bg-yellow: #fef9c3;
@@ -118,6 +128,22 @@ pre,
 .content-padding { padding: 14px; }        /* mobile */
 @media (min-width: 768px) {
   .content-padding { padding: 20px 24px; } /* desktop: matches design mockup */
+}
+
+/* ─── Latency page (#2250): the trend chart stays in view while the list scrolls.
+   Stacked layouts pin only the plot; on a short viewport nothing is pinned. ── */
+.latency-trend { display: contents; }
+@media (max-width: 1279px) and (min-height: 560px) {
+  .latency-plot { position: sticky; top: 48px; z-index: 10; }
+}
+@media (min-width: 768px) and (max-width: 1279px) and (min-height: 560px) {
+  .latency-plot { top: 82px; }
+}
+@media (min-width: 1280px) {
+  .latency-trend { display: block; }
+}
+@media (min-width: 1280px) and (min-height: 560px) {
+  .latency-trend { position: sticky; top: 96px; }
 }
 
 /* ─── Topbar button (Tailwind v4 base reset zeroes button padding) ── */

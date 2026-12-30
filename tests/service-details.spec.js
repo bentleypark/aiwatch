@@ -499,7 +499,7 @@ test.describe('Non-probe service latency card', () => {
     await expect(page.locator('main').getByText(/Status Calendar|상태 캘린더/)).toBeVisible({ timeout: 20000 })
     const main = page.locator('main')
     await expect(main.getByText(/API Response Time|API 응답 시간/).first()).toBeVisible()
-    await expect(main.getByText(/No endpoint we can probe|probe할 수 있는 엔드포인트 없음/)).toBeVisible()
+    await expect(main.getByText(/Not measured directly|직접 측정하지 않음/)).toBeVisible()
     await expect(main.getByText(/316 ms/)).toHaveCount(0)
     await expect(main.getByText(/Status Page Latency|상태 페이지 레이턴시/)).toHaveCount(0)
     // Should NOT show 24h Trend chart
@@ -821,7 +821,7 @@ test.describe('24h trend across missed probes (#2249)', () => {
         }, [from, to])
         await expect.poll(() => coloured(0.8, 0.9)).toBeGreaterThan(0)
         await page.waitForTimeout(1200)
-        const middle = await coloured(0.51, 0.53)
+        const middle = await coloured(0.53, 0.55)
         if (drawn) expect(middle).toBeGreaterThan(0)
         else expect(middle).toBe(0)
         if (hash === 'claude') {

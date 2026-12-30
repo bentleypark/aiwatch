@@ -6,7 +6,7 @@
 //                  via worker PROBE_INHERIT, surfaced as `service.probeInheritedFrom`). It has no own
 //                  probe, but its Score's Responsiveness inherits the parent's — so show the PARENT's
 //                  current RTT, labeled, instead of a contradictory "Not provided". Stays OUT of the
-//                  Latency ranking (not in probeServiceIds) — the distinction lives on the service cards.
+//                  Latency page list (not in probeServiceIds) — the distinction lives on the service cards.
 //   'none'       — neither: not measured (#1633 — status-page fetch timing is never shown as latency).
 //
 // Pure + presentation-free (returns kind/rtt/parentName; the component maps those to label/color).
@@ -36,7 +36,8 @@ export function latencyCardState(service, probeServiceIds, latestProbe, services
     return { kind: 'inherited', rtt: measuredRtt(probe), parentName, failure: failureOf(probe) }
   }
   if (isDirectProbe) {
-    return { kind: 'probe', rtt: service.latency ?? null, parentName: null, failure: failureOf(latestProbe?.[service.id]) }
+    const probe = latestProbe?.[service.id]
+    return { kind: 'probe', rtt: probe ? measuredRtt(probe) : service.latency ?? null, parentName: null, failure: failureOf(probe) }
   }
   return { kind: 'none', rtt: null, parentName: null, failure: null }
 }
@@ -59,14 +60,26 @@ export function latestProbeData(probe24h) {
   return probe24h.length > 0 ? (probe24h[probe24h.length - 1].data ?? {}) : {}
 }
 
+/** The one speed-tier rule for a probe RTT, as a text colour class. */
+export function latencyTextClass(ms) {
+  if (ms <= 500) return 'text-[var(--green)]'
+  if (ms <= 800) return 'text-[var(--amber)]'
+  return 'text-[var(--red)]'
+}
+
+/** A failed probe in a few characters: "No response" or "HTTP 503". */
+export function failureText(failure, t) {
+  return failure.status === 0 ? t('latency.trend.mark.noResponse') : `HTTP ${failure.status}`
+}
+
 /** #1661 — the Overview service card's latency cell, from the same `latencyCardState` as the detail card. */
 export function overviewLatencyCell(card, t) {
   const rtt = card.rtt
-  const colorClass = rtt == null ? 'text-[var(--text2)]'
+  const failed = rtt == null && card.failure != null
+  const colorClass = failed ? 'text-[var(--red)]'
+    : rtt == null ? 'text-[var(--text2)]'
     : card.kind === 'inherited' ? 'text-[var(--teal)]'
-    : rtt < 500 ? 'text-[var(--green)]'
-    : rtt < 800 ? 'text-[var(--amber)]'
-    : 'text-[var(--red)]'
+    : latencyTextClass(rtt)
   const label = card.kind === 'inherited' ? t('overview.card.latency.via').replace('{p}', card.parentName) : t('overview.card.latency.api')
-  return { text: rtt != null ? `${rtt}ms` : '—', colorClass, label }
+  return { text: failed ? failureText(card.failure, t) : rtt != null ? `${rtt}ms` : '—', colorClass, label, failed }
 }

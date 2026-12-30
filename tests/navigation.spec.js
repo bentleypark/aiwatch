@@ -15,7 +15,7 @@ test.describe('Sidebar navigation', () => {
 
     // Latency page
     await sidebar.getByRole('button', { name: 'Latency' }).click()
-    await expect(page.locator('main').getByText('Current Rankings')).toBeVisible()
+    await expect(page.locator('main').getByText('Response time by service')).toBeVisible()
 
     // Incidents page
     await sidebar.getByRole('button', { name: 'Incidents' }).click()

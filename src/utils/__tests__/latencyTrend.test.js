@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { failedProbes, gapSegment, halfHourSlots, latencyTrendEmptyKey } from '../latencyTrend'
+import { failedProbes, gapSegment, halfHourSlots, latencyTrendEmptyKey, slotSeries, trendDatasets, trendTooltipLabel } from '../latencyTrend'
 import { responsivenessNoteKey } from '../serviceReliability'
 import en from '../../locales/en'
 import ko from '../../locales/ko'
@@ -103,4 +103,39 @@ it('#2249 the new copy exists in both languages', () => {
   for (const key of ['latency.trend.noResponse', 'latency.trend.failed', 'latency.trend.failedCount', 'latency.trend.mark.noResponse', 'latency.trend.mark.http', 'score.responsiveness.excludedDays']) {
     expect([key, !!en[key], !!ko[key]]).toEqual([key, true, true])
   }
+})
+
+describe('#2250 trendDatasets', () => {
+  // Slot 0: one answer, one 503. Slot 1: nothing but timeouts. Slot 2: answers again.
+  const luma = [ok, e503, null, null, null, null, ...Array(6).fill(timeout), ok, ok]
+  const snapshots = snaps(...luma)
+  const slots = halfHourSlots(snapshots)
+  const pick = (id, name, color) => ({ id, name, color, ...slotSeries(slots, id) })
+  const colors = { series: ['blue', 'orange', 'pink', 'violet'], failed: 'red', markRadius: 4 }
+  const t = (k) => en[k]
+  const [claudeLine, lumaLine, claudeMarks, lumaMarks] = trendDatasets([pick('claude', 'Claude API', 3), pick('luma', 'Luma', 0)], slots, snapshots, colors)
+
+  it('draws each service in its own colour slot, broken where it did not answer', () => {
+    expect([claudeLine.borderColor, lumaLine.borderColor]).toEqual(['violet', 'blue'])
+    expect(claudeLine.data).toEqual([60, 60, 60])
+    expect(lumaLine.data).toEqual([540, null, 540])
+    expect(lumaLine.segment.borderColor({ p0DataIndex: 0 })).toBe('transparent')
+    expect(claudeLine.segment.borderColor({ p0DataIndex: 0 })).toBeUndefined()
+  })
+
+  it('marks only the slots with a failed probe, off the ms axis, in the failure colour', () => {
+    expect(claudeMarks.data).toEqual([null, null, null])
+    expect(lumaMarks.data.map((y) => y != null)).toEqual([true, true, false])
+    expect(lumaMarks).toMatchObject({ yAxisID: 'failed', backgroundColor: 'red', borderColor: 'red', showLine: false, clip: false })
+  })
+
+  it('two services failing at once do not cover each other', () => {
+    const both = trendDatasets([pick('luma', 'A', 0), pick('luma', 'B', 1)], slots, snapshots, colors).slice(2)
+    expect(both[0].data[1]).not.toBe(both[1].data[1])
+  })
+
+  it('the tooltip gives ms for a line and the failure count for a mark', () => {
+    expect(trendTooltipLabel(lumaLine, 0, 540, t)).toBe('Luma: 540ms')
+    expect(trendTooltipLabel(lumaMarks, 1, 0.06, t)).toBe('Luma: Failed checks: 6')
+  })
 })

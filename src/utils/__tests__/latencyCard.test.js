@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { latencyCardState, latencyCardSub, overviewLatencyCell, latestProbeData, showsLatencyTrend } from '../latencyCard'
+import { latencyCardState, latencyCardSub, latencyTextClass, overviewLatencyCell, latestProbeData, showsLatencyTrend } from '../latencyCard'
 import en from '../../locales/en'
 
 const services = [
@@ -70,6 +70,12 @@ describe('latencyCardState (#883)', () => {
 })
 
 describe('latencyCardState — a failed probe is named, not shown as "collecting" (#1644)', () => {
+  it('#2250 a probe newer than the cached service.latency wins, failed or answered', () => {
+    const state = (latency, probe) => latencyCardState({ ...byId('cursor'), latency }, ['cursor'], { cursor: probe }, services)
+    expect(state(120, { status: 0, rtt: -1 })).toMatchObject({ rtt: null, failure: { status: 0 } })
+    expect(state(null, { status: 401, rtt: 95 })).toMatchObject({ rtt: 95, failure: null })
+  })
+
   it('a 5xx on the own probe → no rtt, failure carries the status', () => {
     const svc = { id: 'helicone', name: 'Helicone', latency: null }
     const r = latencyCardState(svc, ['helicone'], { helicone: { status: 502, rtt: 1436 } }, services)
@@ -129,21 +135,32 @@ describe('overviewLatencyCell (#1661)', () => {
 
   it('inherited service shows the parent RTT, teal, labeled with the parent', () => {
     expect(cell({ ...byId('claudecode'), latency: null }, ['claude'], { claude: { status: 200, rtt: 69 } }))
-      .toEqual({ text: '69ms', colorClass: 'text-[var(--teal)]', label: 'via Claude API' })
+      .toEqual({ text: '69ms', colorClass: 'text-[var(--teal)]', label: 'via Claude API', failed: false })
   })
 
   it('directly probed service keeps its own RTT, threshold colour and the API label', () => {
     expect(cell({ ...byId('cursor'), latency: 140 }, ['cursor'], { cursor: { status: 200, rtt: 140 } }))
-      .toEqual({ text: '140ms', colorClass: 'text-[var(--green)]', label: en['overview.card.latency.api'] })
+      .toEqual({ text: '140ms', colorClass: 'text-[var(--green)]', label: en['overview.card.latency.api'], failed: false })
     expect(cell({ ...byId('cursor'), latency: 650 }, ['cursor'], {}).colorClass).toBe('text-[var(--amber)]')
     expect(cell({ ...byId('cursor'), latency: 900 }, ['cursor'], {}).colorClass).toBe('text-[var(--red)]')
   })
 
   it('unprobed service and an inherited parent with no RTT render a muted dash', () => {
     expect(cell({ ...byId('chatgpt'), latency: 99 }, ['claude'], {}))
-      .toEqual({ text: '—', colorClass: 'text-[var(--text2)]', label: en['overview.card.latency.api'] })
+      .toEqual({ text: '—', colorClass: 'text-[var(--text2)]', label: en['overview.card.latency.api'], failed: false })
     expect(cell({ ...byId('codex'), latency: null }, ['openai'], {}))
-      .toEqual({ text: '—', colorClass: 'text-[var(--text2)]', label: 'via OpenAI API' })
+      .toEqual({ text: '—', colorClass: 'text-[var(--text2)]', label: 'via OpenAI API', failed: false })
+  })
+
+  it('#2250 a failed latest probe says how it failed, on the own probe and on an inherited one', () => {
+    expect(cell({ ...byId('cursor'), latency: null }, ['cursor'], { cursor: { status: 0, rtt: -1 } }))
+      .toEqual({ text: 'No response', colorClass: 'text-[var(--red)]', label: en['overview.card.latency.api'], failed: true })
+    expect(cell({ ...byId('codex'), latency: null }, ['openai'], { openai: { status: 503, rtt: 380 } }))
+      .toEqual({ text: 'HTTP 503', colorClass: 'text-[var(--red)]', label: 'via OpenAI API', failed: true })
+  })
+
+  it.each([[500, 'green'], [501, 'amber'], [800, 'amber'], [801, 'red']])('#2250 %i ms is %s', (ms, tier) => {
+    expect(latencyTextClass(ms)).toBe(`text-[var(--${tier})]`)
   })
 })
 

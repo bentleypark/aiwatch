@@ -110,7 +110,7 @@ A service is only worth adding if its source carries real signal. **Fetch the ca
 > **The probe count is covered here too** — every phrasing of it on `/methodology` plus
 > `CLAUDE.md`. The #678 test in `api/_methodology/__tests__/html-template.test.ts` checks it with two
 > `toContain` EXISTENCE assertions, so it alone would pass with nearly all of them wrong; it keeps
-> ownership of the non-probed service LIST (Azure OpenAI / Modal).
+> ownership of the non-probed service LIST.
 >
 > **Also pinned:** the **is-down count** (`TOTAL − 2`
 > — every service except Bedrock / Azure OpenAI) in CLAUDE.md; CLAUDE.md's **Status-Data-Flow** sentence
