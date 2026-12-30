@@ -379,12 +379,12 @@ ${clarityInitScript(nonce)}
 <section class="section" id="latency">
   <p class="section-label">// 04</p>
   <h2 data-i18n="s5.title">Latency (Probe RTT)</h2>
-  <p class="lead" data-i18n="s5.lead">We measure the endpoints of 43 AI services directly from the Cloudflare Workers edge every 5 minutes, producing p50 / p75 / p95 percentiles.</p>
+  <p class="lead" data-i18n="s5.lead">We measure the endpoints of 43 AI services directly from the Cloudflare Workers edge every 5 minutes, producing p50 / p75 / p95 percentiles. The dashboard’s Latency page lists the median of each service’s last 24 hours of measurements, with the latest one beside it.</p>
   <div class="limits">
     <div class="limits-label">⚠ <span data-i18n="s5.limit.label">Key limit — network RTT ≠ inference latency</span></div>
     <p data-i18n="s5.limit.body">Probe RTT measures <strong>network round-trip time</strong>, NOT a model's inference (token-generation) latency. It reflects how fast the endpoint responds at the network layer, not how fast the service generates tokens.</p>
     <p data-i18n="s5.limit.failed"><strong>Failed probes:</strong> A probe that gets no response (timeout) or a server error (HTTP 5xx) is left out of the latency value and its percentiles and counted as a failure instead — the time a server takes to fail is not how fast the service responds. A 4xx answer to our unauthenticated request means the server responded, so it is kept as a measurement.</p>
-    <p data-i18n="s5.limit.probe"><strong>No probe:</strong> The latency ranking covers services whose endpoint we probe directly, in every category except apps. Services with no representative endpoint we can probe (AI apps, some coding agents, Azure OpenAI and Modal) are excluded.</p>
+    <p data-i18n="s5.limit.probe"><strong>No probe:</strong> The Latency page covers services whose endpoint we probe directly, in every category except apps. Services we do not probe (AI apps, some coding agents, Azure OpenAI, Modal and AI Studio) are not listed.</p>
   </div>
 </section>
 
@@ -491,7 +491,7 @@ ${clarityInitScript(nonce)}
     <p data-i18n="s4.resp.desc">Measures actual endpoint speed and stability via 5-minute health-check probes (43 AI services). Combines response speed and consistency.</p>
     <div class="formula"><span class="fl-sub" data-i18n="s4.resp.speed">Speed (0–10) — exp decay on p50 RTT</span><br>10 × exp(−max(p50, 50ms) / 400ms)</div>
     <div class="formula"><span class="fl-sub" data-i18n="s4.resp.stability">Stability (0–10) — exp decay on combined coefficient of variation</span><br>10 × exp(−CV_combined / 0.5)</div>
-    <p data-i18n="s4.resp.na1">AI apps aren't probed. Coding agents are probed directly when they expose a representative endpoint (e.g. Grok Build (Cursor)), and Claude Code / Codex inherit the responsiveness of their underlying API (Claude, OpenAI). 2 other AI services outside the 43-service probe set (Azure OpenAI, Modal) are not probed either.</p>
+    <p data-i18n="s4.resp.na1">AI apps aren't probed. Coding agents are probed directly when they expose a representative endpoint (e.g. Grok Build (Cursor)), and Claude Code / Codex inherit the responsiveness of their underlying API (Claude, OpenAI). 3 other AI services outside the 43-service probe set (Azure OpenAI, Modal, AI Studio) are not probed either.</p>
     <p data-i18n="s4.resp.na2">Their score is rescaled from the 80-point base to 100 (computed on the available components).</p>
     <div class="formula">Score = (Uptime + Incidents + Recovery) / 80 × 100<br><span class="fl-sub" data-i18n="s4.resp.naFormula">probe-less: rescale base 80 → 100</span></div>
     <p class="note" data-i18n="s4.resp.insufficient">A probed service receives a 5% penalty while any of the last 7 days has no usable probe data, as in its first week or after a long outage.</p>
@@ -617,7 +617,7 @@ const i18n = {
     's4.resp.desc': '5분 간격 health-check probe로 실제 엔드포인트의 응답 속도와 안정성을 측정합니다(43개 AI 서비스). 응답 속도와 일관성을 함께 반영합니다.',
     's4.resp.speed': 'Speed (0~10) — p50 RTT 지수 감쇠',
     's4.resp.stability': 'Stability (0~10) — 결합 변동계수 지수 감쇠',
-    's4.resp.na1': 'AI 앱은 probe 대상이 아닙니다. 코딩 에이전트는 대표성 있는 엔드포인트가 있으면 직접 probe하며(예: Grok Build (Cursor)), Claude Code·Codex는 기반 API(Claude·OpenAI)의 응답성을 상속받습니다. probe 세트(43개)에 들지 않는 나머지 2개 AI 서비스(Azure OpenAI · Modal)도 probe하지 않습니다.',
+    's4.resp.na1': 'AI 앱은 probe 대상이 아닙니다. 코딩 에이전트는 대표성 있는 엔드포인트가 있으면 직접 probe하며(예: Grok Build (Cursor)), Claude Code·Codex는 기반 API(Claude·OpenAI)의 응답성을 상속받습니다. probe 세트(43개)에 들지 않는 나머지 3개 AI 서비스(Azure OpenAI · Modal · AI Studio)도 probe하지 않습니다.',
     's4.resp.na2': '이 경우 80점 만점을 100점으로 환산합니다(가용 컴포넌트만으로 산정).',
     's4.resp.naFormula': 'probe-less: base 80 → 100 환산',
     's4.resp.insufficient': '추가된 지 일주일이 안 됐거나 장애가 길었던 경우처럼 최근 7일 중 제대로 측정되지 않은 날이 있으면 5% 페널티를 적용합니다.',
@@ -628,11 +628,11 @@ const i18n = {
     's4.noUptime.formulaSub': '— uptime 40점 제외',
     's4.grades.title': '등급 기준',
     's5.title': '레이턴시 (Probe RTT)',
-    's5.lead': '43개 AI 서비스의 엔드포인트를 Cloudflare Workers 엣지에서 5분 간격으로 직접 측정합니다. p50 / p75 / p95 분위수를 산출합니다.',
+    's5.lead': '43개 AI 서비스의 엔드포인트를 Cloudflare Workers 엣지에서 5분 간격으로 직접 측정합니다. p50 / p75 / p95 분위수를 산출합니다. 대시보드의 레이턴시 화면은 서비스마다 최근 24시간 측정의 중앙값을 보여 주고, 가장 최근 측정값을 옆에 함께 표시합니다.',
     's5.limit.label': '핵심 한계 — 네트워크 RTT ≠ 추론 레이턴시',
     's5.limit.body': 'Probe RTT는 <strong>네트워크 왕복 시간</strong>을 측정합니다. 모델의 추론(토큰 생성) 레이턴시가 아닙니다. "이 서비스가 얼마나 빨리 토큰을 만드나"가 아니라 "엔드포인트가 네트워크 계층에서 얼마나 빨리 응답하나"를 나타냅니다.',
     's5.limit.failed': '<strong>측정 실패:</strong> 응답이 없거나(타임아웃) 서버 오류(HTTP 5xx)가 돌아온 측정은 레이턴시 값과 분위수에 넣지 않고 실패로 따로 셉니다. 서버가 오류를 내는 데 걸린 시간은 그 서비스의 응답 속도가 아니기 때문입니다. 인증 없이 보낸 요청에 4xx가 돌아온 경우는 서버가 응답한 것이므로 측정값으로 씁니다.',
-    's5.limit.probe': '<strong>Probe 미적용:</strong> 레이턴시 랭킹은 앱을 제외한 모든 분야에서 엔드포인트를 직접 probe하는 서비스를 대상으로 합니다. 대표성 있는 엔드포인트를 찾지 못해 probe하지 않는 서비스(AI 앱, 일부 코딩 에이전트, Azure OpenAI · Modal)는 제외됩니다.',
+    's5.limit.probe': '<strong>Probe 미적용:</strong> 레이턴시 화면은 앱을 제외한 모든 분야에서 엔드포인트를 직접 probe하는 서비스를 대상으로 합니다. probe하지 않는 서비스(AI 앱, 일부 코딩 에이전트, Azure OpenAI · Modal · AI Studio)는 목록에 없습니다.',
     's6.title': '인시던트 · MTTR · 탐지',
     's6.counting.title': '인시던트 집계',
     's6.counting.body': '인시던트 수는 서비스별 영향 컴포넌트를 모두 반영합니다. 제공사마다 인시던트를 세분화하는 정도가 다릅니다 — 한 장애를 컴포넌트별로 따로 올리는 곳(예: Mistral)은 서비스 단위로 묶어 보고하는 곳보다 건수가 부풀려집니다. 따라서 건수가 많다고 신뢰도가 낮은 것은 아니며, 제공사끼리 비교할 때는 이 세분화 차이를 감안해야 합니다.',
@@ -711,7 +711,7 @@ const i18n = {
     's4.resp.desc': 'Measures actual endpoint speed and stability via 5-minute health-check probes (43 AI services). Combines response speed and consistency.',
     's4.resp.speed': 'Speed (0–10) — exp decay on p50 RTT',
     's4.resp.stability': 'Stability (0–10) — exp decay on combined coefficient of variation',
-    's4.resp.na1': 'AI apps aren\\'t probed. Coding agents are probed directly when they expose a representative endpoint (e.g. Grok Build (Cursor)), and Claude Code / Codex inherit the responsiveness of their underlying API (Claude, OpenAI). 2 other AI services outside the 43-service probe set (Azure OpenAI, Modal) are not probed either.',
+    's4.resp.na1': 'AI apps aren\\'t probed. Coding agents are probed directly when they expose a representative endpoint (e.g. Grok Build (Cursor)), and Claude Code / Codex inherit the responsiveness of their underlying API (Claude, OpenAI). 3 other AI services outside the 43-service probe set (Azure OpenAI, Modal, AI Studio) are not probed either.',
     's4.resp.na2': 'Their score is rescaled from the 80-point base to 100 (computed on the available components).',
     's4.resp.naFormula': 'probe-less: rescale base 80 → 100',
     's4.resp.insufficient': 'A probed service receives a 5% penalty while any of the last 7 days has no usable probe data, as in its first week or after a long outage.',
@@ -722,11 +722,11 @@ const i18n = {
     's4.noUptime.formulaSub': '— uptime 40 points excluded',
     's4.grades.title': 'Grade thresholds',
     's5.title': 'Latency (Probe RTT)',
-    's5.lead': 'We measure the endpoints of 43 AI services directly from the Cloudflare Workers edge every 5 minutes, producing p50 / p75 / p95 percentiles.',
+    's5.lead': 'We measure the endpoints of 43 AI services directly from the Cloudflare Workers edge every 5 minutes, producing p50 / p75 / p95 percentiles. The dashboard’s Latency page lists the median of each service’s last 24 hours of measurements, with the latest one beside it.',
     's5.limit.label': 'Key limit — network RTT ≠ inference latency',
     's5.limit.body': 'Probe RTT measures <strong>network round-trip time</strong>, NOT a model\\\'s inference (token-generation) latency. It reflects how fast the endpoint responds at the network layer, not how fast the service generates tokens.',
     's5.limit.failed': '<strong>Failed probes:</strong> A probe that gets no response (timeout) or a server error (HTTP 5xx) is left out of the latency value and its percentiles and counted as a failure instead — the time a server takes to fail is not how fast the service responds. A 4xx answer to our unauthenticated request means the server responded, so it is kept as a measurement.',
-    's5.limit.probe': '<strong>No probe:</strong> The latency ranking covers services whose endpoint we probe directly, in every category except apps. Services with no representative endpoint we can probe (AI apps, some coding agents, Azure OpenAI and Modal) are excluded.',
+    's5.limit.probe': '<strong>No probe:</strong> The Latency page covers services whose endpoint we probe directly, in every category except apps. Services we do not probe (AI apps, some coding agents, Azure OpenAI, Modal and AI Studio) are not listed.',
     's6.title': 'Incidents · MTTR · Detection',
     's6.counting.title': 'Incident counting',
     's6.counting.body': 'Incident counts reflect all affected components per service. Providers differ in reporting granularity — those that file one outage per component (e.g. Mistral) inflate their totals versus service-level reporters. A higher count does not mean lower reliability; adjust for granularity before comparing across providers.',

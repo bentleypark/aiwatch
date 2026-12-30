@@ -101,7 +101,7 @@ export function LatencySkeleton() {
   return (
     <div role="status" aria-label={t('modal.loading')}>
       <span className="sr-only">{t('modal.loading')}</span>
-      <div className="grid grid-cols-1 md:grid-cols-3" style={{ gap: '10px', marginBottom: '20px' }}>
+      <div className="grid grid-cols-3" style={{ gap: '10px', marginBottom: '20px' }}>
         <StatSkeleton label={t('latency.fastest')} />
         <StatSkeleton label={t('latency.average')} />
         <StatSkeleton label={t('latency.slowest')} />

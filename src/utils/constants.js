@@ -23,6 +23,8 @@ export const VALID_LANGS = ['ko', 'en']
 
 export const SETTINGS_STORAGE_KEY = 'aiwatch-settings'
 
+export const LATENCY_PICKS_STORAGE_KEY = 'aiwatch-latency-services'
+
 export const VALID_PERIODS = ['7d', '30d', '90d']
 
 // API services (latency tracked)

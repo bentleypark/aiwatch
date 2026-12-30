@@ -1,4 +1,4 @@
-// Overview — summary stats, service grid, recent incidents, latency rankings, AI panel.
+// Overview — summary stats, service grid, recent incidents, AI panel.
 // Design mockup: svc-card with left border, provider, 3-col metrics, variable-height history bars.
 
 import { useState, useEffect, useMemo, useId, useRef, Fragment } from 'react'
@@ -29,7 +29,6 @@ import StatusPill from '../components/StatusPill'
 import { resolveStatusDisplay, sourceFlagsOf, displayStatusOf, isDisplayAffected, isDisplayOperational } from '../utils/statusDisplay'
 import EmptyState from '../components/EmptyState'
 import { showRecoveredChip } from '../utils/liveIncident'
-import { rankedByLatency } from '../utils/latencyRanking'
 import { latencyCardState, overviewLatencyCell, latestProbeData } from '../utils/latencyCard'
 import { mergeReferenceRows, openReferenceRows } from '../utils/referenceIncidents'
 import { buildAffectedEntries, buildOpenIncidentEntries, entryFallbackGroups, hasPopoverApi, isEntryExpandable, issueSort, otherOpenIncidentsOf } from '../utils/affectedServices'
@@ -174,6 +173,7 @@ function ServiceCard({ service, index, onClick, t, lang, isRecovered, latencyCel
             <span className={uptimeColor}>{uptimeStr}</span>
             {!incidentsBlanked && incidentCount > 0 && <>{' · '}<span className="text-[var(--red)]">{incidentCount}{t('overview.card.incidents.compact')}</span></>}
             {!incidentsBlanked && scoreStr && <>{' · '}{scoreStr}</>}
+            {latencyCell.failed && <>{' · '}<span className={latencyCell.colorClass}>{t('overview.card.latency.compact').replace('{f}', latencyCell.text)}</span></>}
           </span>
           {maintenanceChip}
         </div>
@@ -688,24 +688,6 @@ function ReferenceEntry({ row, lang, t }) {
   )
 }
 
-// Latency bar with colored fill per speed tier
-function LatencyBar({ service, maxLatency }) {
-  const widthPct = maxLatency > 0 ? Math.round((service.latency / maxLatency) * 100) : 0
-  const fillCls = service.latency < 500 ? 'bg-[var(--green)]' : service.latency < 800 ? 'bg-[var(--amber)]' : 'bg-[var(--red)]'
-  const valColor = service.latency < 500 ? '' : service.latency < 800 ? 'text-[var(--amber)]' : 'text-[var(--red)]'
-  return (
-    <div className="flex items-center" style={{ gap: '10px' }}>
-      <span className="mono text-[10px] text-[var(--text1)] shrink-0 whitespace-nowrap truncate" style={{ width: '90px' }}>{service.name}</span>
-      <div className="flex-1 bg-[var(--bg3)] rounded-sm overflow-hidden" style={{ height: '4px' }}>
-        <div className={`h-full rounded-sm ${fillCls}`} style={{ width: `${widthPct}%` }} />
-      </div>
-      <span className={`mono text-[10px] shrink-0 text-right ${valColor || 'text-[var(--text1)]'}`} style={{ width: '40px' }}>
-        {service.latency != null ? `${service.latency}ms` : '—'}
-      </span>
-    </div>
-  )
-}
-
 // Panel wrapper matching design mockup (header + body)
 function Panel({ title, dotColor, subtitle, children }) {
   return (
@@ -1020,8 +1002,6 @@ export default function Overview() {
   // `catServices` — a category filter scopes the stats/sections, but the incidents panel is a
   // cross-category "what's happening right now" view, so picking a category must not hide live incidents
   // from other categories. (Still honors the user's enabled-services subset via `services`.)
-  // #798 — Latency Rankings (below) is ALSO cross-category for the same reason: it ranks fastest/slowest
-  // across everything, so it uses `services`, not `catServices` — only stats + the service grid scope.
   const incMap = liveIncidentMap(services, (inc, s) => ({ ...inc, serviceName: s.name }))
   mergeReferenceRows(incMap, services)
   // Apply flap grouping (#496): BetterStack services emit many same-title incidents per day
@@ -1033,8 +1013,6 @@ export default function Overview() {
       .sort(compareIncidents)
   ).sort(compareGroupedRows).slice(0, 5)
 
-  const sortedByLatency = rankedByLatency(services, probeServiceIds) // #798 — all services, not catServices (cross-category like Recent Incidents)
-  const maxLatency = sortedByLatency.length ? sortedByLatency[sortedByLatency.length - 1].latency : 1
   const latestProbe = latestProbeData(probe24h)
 
   return (
@@ -1189,15 +1167,6 @@ export default function Overview() {
           </Panel>
         )}
       </div>
-
-      {/* ── Latency Rankings — full width, at the very bottom ── */}
-      <Panel title={t('overview.latency.title')} dotColor="var(--teal)" subtitle={t('overview.panel.latency.sub')}>
-        <div className="flex flex-col" style={{ gap: '8px' }}>
-          {sortedByLatency.map((svc) => (
-            <LatencyBar key={svc.id} service={svc} maxLatency={maxLatency} />
-          ))}
-        </div>
-      </Panel>
 
     </div>
   )

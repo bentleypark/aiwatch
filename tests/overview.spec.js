@@ -164,8 +164,6 @@ test.describe('Overview page', () => {
     await expect(claudeCard.getByText('150ms')).toBeVisible()
     await expect(bedrockCard.getByText('304ms')).toHaveCount(0)
     await expect(page.locator('main').getByText(/^status page$|^상태 페이지$/)).toHaveCount(0)
-    // The Latency Rankings panel lists the probed service only.
-    await expect(page.locator('main').getByText('304ms')).toHaveCount(0)
   })
 
   test('Analyze button shows Coming Soon or Beta based on analysis data', async ({ page }) => {
@@ -224,7 +222,7 @@ test.describe('Overview page', () => {
     // The category filter scopes the stats/sections to one bucket, but Recent Incidents is a
     // cross-category "what's live right now" panel: picking a category must NOT hide an active incident
     // from another category. Pre-#676 it iterated the category-filtered list, so an LLM filter hid an
-    // app outage from the panel. (Latency Rankings is likewise cross-category — see the #798 test below.)
+    // app outage from the panel.
     const appInc = { id: 'app-outage-676', title: 'ChatGPT app outage 676', status: 'investigating', impact: 'major', startedAt: new Date(Date.now() - 60_000).toISOString(), duration: null, timeline: [] }
     const mock = { json: { services: [
       { id: 'claude', category: 'api', name: 'Claude API', provider: 'Anthropic', status: 'operational', latency: 120, uptime30d: 99.9, calendarDays: 30, incidents: [] },
@@ -243,30 +241,6 @@ test.describe('Overview page', () => {
     await expect(page.getByTestId('service-card').filter({ hasText: 'ChatGPT' })).toHaveCount(0)
     // …but its incident is STILL listed in Recent Incidents (cross-category panel, #676).
     await expect(page.locator('main').getByText(/ — ChatGPT app outage 676/).first()).toBeVisible()
-  })
-
-  test('Latency Rankings spans all categories — a category filter does not hide other-category latency (#798)', async ({ page }) => {
-    // Mirror of #676 for the Latency Rankings panel: it ranks fastest/slowest across EVERYTHING, so a
-    // category filter must not drop another category's latency bar. Pre-#798 it iterated the
-    // category-filtered catServices, so an LLM filter hid a non-LLM bar from the rankings.
-    const mock = { json: { services: [
-      { id: 'claude', category: 'api', name: 'Claude API', provider: 'Anthropic', status: 'operational', latency: 120, uptime30d: 99.9, calendarDays: 30, incidents: [] },
-      { id: 'cursor', category: 'agent', name: 'Cursor', provider: 'Anysphere', status: 'operational', latency: 150, uptime30d: 99.5, calendarDays: 30, incidents: [] },
-    ], probe24h: [{ data: { claude: { rtt: 120 }, cursor: { rtt: 150 } } }], lastUpdated: new Date().toISOString() } }
-    await page.route('**/api/status**', (route) => route.fulfill(mock))
-    await page.route('**/api/status/cached', (route) => route.fulfill(mock))
-    await page.goto('/')
-    await waitForDataLoad(page)
-    // Under 'all', the Cursor card is in the grid (a <button>).
-    await expect(page.locator('main button').filter({ hasText: 'Cursor' }).first()).toBeVisible({ timeout: 10000 })
-    // Filter to LLM → the Cursor CARD leaves the grid (it's a coding agent)…
-    const tablist = page.getByRole('tablist', { name: /Services|서비스/ })
-    await tablist.getByRole('tab', { name: /LLM/ }).click()
-    await page.waitForTimeout(200)
-    await expect(page.locator('main button').filter({ hasText: 'Cursor' })).toHaveCount(0)
-    // …but its latency bar (a non-button <span> name) is STILL in the Latency Rankings panel (#798).
-    // With the card gone, the only remaining Cursor text in main is the latency-bar label.
-    await expect(page.locator('main').getByText('Cursor', { exact: true }).first()).toBeVisible()
   })
 
   test('Recent Incidents date label exposes contextual label via tooltip (#406)', async ({ page }) => {

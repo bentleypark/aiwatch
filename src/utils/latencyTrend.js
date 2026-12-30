@@ -38,6 +38,17 @@ export function gapSegment(rtts, pointOf = (i) => i) {
   return { borderColor: hide, backgroundColor: hide }
 }
 
+/** A service's mean RTT (`points`) and failed-probe count (`failed`) per `halfHourSlots` slot. */
+export function slotSeries(slots, serviceId) {
+  const series = { points: [], failed: [] }
+  for (const { points } of slots) {
+    const rtts = points.map((s) => measuredRtt(s.data?.[serviceId])).filter((rtt) => rtt != null)
+    series.points.push(rtts.length > 0 ? Math.round(rtts.reduce((a, b) => a + b, 0) / rtts.length) : null)
+    series.failed.push(failedProbes(points, serviceId).filter(Boolean).length)
+  }
+  return series
+}
+
 /** Groups snapshots into clock half hours, in the order given. */
 export function halfHourSlots(snapshots) {
   const slots = []
@@ -50,4 +61,42 @@ export function halfHourSlots(snapshots) {
     else slots.push({ points: [s], h, half })
   }
   return slots
+}
+
+/** Chart.js datasets for the picked services: one line each, then one row of failure marks each on the hidden
+ *  `failed` axis. `picked` rows carry `slotSeries` and a `color` slot into `colors.series`. */
+export function trendDatasets(picked, slots, snapshots, colors) {
+  const slotOfProbe = slots.flatMap(({ points }, slot) => points.map(() => slot))
+  const lines = picked.map((row) => ({
+    label: row.name,
+    data: row.points,
+    borderColor: colors.series[row.color],
+    backgroundColor: colors.series[row.color],
+    borderWidth: 2,
+    pointRadius: 1,
+    pointHoverRadius: 4,
+    tension: 0.3,
+    spanGaps: true,
+    segment: gapSegment(snapshots.map((s) => measuredRtt(s.data?.[row.id])), (i) => slotOfProbe[i]),
+  }))
+  const marks = picked.map((row, i) => ({
+    label: row.name,
+    data: row.failed.map((n) => (n > 0 ? i * 0.06 : null)),
+    failed: row.failed,
+    yAxisID: 'failed',
+    showLine: false,
+    clip: false,
+    pointStyle: 'rect',
+    pointRadius: colors.markRadius,
+    pointHoverRadius: colors.markRadius + 2,
+    borderColor: colors.failed,
+    backgroundColor: colors.failed,
+  }))
+  return [...lines, ...marks]
+}
+
+export function trendTooltipLabel(dataset, index, y, t) {
+  return dataset.failed
+    ? `${dataset.label}: ${t('latency.trend.failedCount').replace('{n}', dataset.failed[index])}`
+    : `${dataset.label}: ${y}ms`
 }

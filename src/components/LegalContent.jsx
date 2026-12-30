@@ -31,6 +31,7 @@ export function PrivacyContent() {
         · Theme preference (dark/light)<br />
         · Language preference (ko/en)<br />
         · Dashboard settings (monitoring period, SLA target, enabled services)<br />
+        · Services picked on the Latency page<br />
         · Cookie consent choice (aiwatch-cookie-consent)<br />
         · PWA install banner dismissal<br />
         · Discord webhook URL — entered voluntarily for alert notifications. Your alert filter preferences are kept in localStorage; the webhook URL itself, after you confirm control of the channel, is stored on our server <strong>encrypted (AES-GCM)</strong> so we can deliver alerts to it. See "Third-Party Services" below for how it is used and deleted.</p>
@@ -86,6 +87,7 @@ export function PrivacyContent() {
         · 테마 설정 (다크/라이트)<br />
         · 언어 설정 (한국어/영어)<br />
         · 대시보드 설정 (모니터링 기간, SLA 목표, 활성화된 서비스)<br />
+        · 레이턴시 화면에서 선택한 서비스<br />
         · 쿠키 동의 선택 (aiwatch-cookie-consent)<br />
         · PWA 설치 배너 닫기 여부<br />
         · Discord Webhook URL — 알림 수신을 위해 사용자가 직접 입력. 알림 필터 설정은 localStorage에 보관되며, Webhook URL 자체는 채널 소유 확인 후 알림 전송을 위해 서버에 <strong>암호화(AES-GCM)되어</strong> 저장됩니다. 사용 목적·삭제 방법은 아래 "개인정보 처리 위탁" 참고.</p>

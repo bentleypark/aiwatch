@@ -290,14 +290,16 @@ describe('renderMethodologyPage', () => {
     // #1633 — the non-probed list is asserted inside the two paragraphs that carry it, in every copy:
     // a page-wide toContain was met by unrelated copy (s1.src.rss names "Azure OpenAI").
     const probed = new Set(PROBE_TARGETS.map((t) => t.id))
-    const nonProbedApi = SERVICES.filter((s) => s.category === 'api' && !probed.has(s.id)).map((s) => s.name)
-    expect(nonProbedApi).toEqual(['Azure OpenAI', 'Modal'])
+    const nonProbed = SERVICES.filter((s) => (s.category === 'api' || s.category === 'builder') && !probed.has(s.id)).map((s) => s.name)
+    expect(nonProbed).toEqual(['Azure OpenAI', 'Modal', 'AI Studio'])
+    for (const text of [inline('s4.resp.na1', 'p'), entry(enBlock, 's4.resp.na1')]) expect(text).toContain(`${nonProbed.length} other AI services`)
+    expect(entry(koBlock, 's4.resp.na1')).toContain(`나머지 ${nonProbed.length}개 AI 서비스`)
     const lists = [
       ['s4.resp.na1 EN inline', inline('s4.resp.na1', 'p')], ['s4.resp.na1 KO', entry(koBlock, 's4.resp.na1')], ['s4.resp.na1 EN', entry(enBlock, 's4.resp.na1')],
       ['s5.limit.probe EN inline', inline('s5.limit.probe', 'p')], ['s5.limit.probe KO', entry(koBlock, 's5.limit.probe')], ['s5.limit.probe EN', entry(enBlock, 's5.limit.probe')],
     ] as const
     for (const [where, text] of lists) {
-      for (const svc of nonProbedApi) expect(text, `${where} should name ${svc}`).toContain(svc)
+      for (const svc of nonProbed) expect(text, `${where} should name ${svc}`).toContain(svc)
       expect(text, `${where} — Bedrock is probed (#1633)`).not.toContain('Bedrock')
     }
     // Formerly unprobed services must NOT appear in the doc (Runway/Pinecone/LangSmith appear

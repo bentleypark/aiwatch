@@ -204,7 +204,7 @@ describe('service-count lockstep across public surfaces (#1074)', () => {
     // #678 test checks the probe count with two `toContain` EXISTENCE assertions, so nearly all of its
     // copies could read 99 while one KO and one EN stayed correct — and the suite passed. An earlier
     // revision of this file claimed that test pinned it; the claim was false. #678 keeps its own
-    // coverage of the non-probed SERVICE LIST (Bedrock/Azure OpenAI/Modal), not duplicated here.
+    // coverage of the non-probed SERVICE LIST, not duplicated here.
     //
     // NO occurrence COUNT is asserted in prose here, deliberately. Enumerating "N mentions" by grepping
     // the CURRENT value structurally cannot see a STALE copy — which is how the EN `33-service probe
